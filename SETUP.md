@@ -16,7 +16,6 @@ Add variables in Vercel → Project → Settings → Environment Variables (Prod
 Then:
 - Vercel → Settings → Deployment Protection → set Vercel Authentication to **Only Preview Deployments** (or off), otherwise practices and QR scanners hit a Vercel login.
 - Supabase → Authentication → URL Configuration: Site URL = `APP_URL`; add redirect `https://chairside-studio-five.vercel.app/auth/confirm`.
-- Supabase → Authentication → Passwords: turn on leaked-password protection.
 
 Already set: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `AWS_REGION=eu-west-2`.
 
@@ -33,6 +32,8 @@ Already set: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
 | Social scheduling (Ayrshare Business) | `AYRSHARE_API_KEY`, `AYRSHARE_PRIVATE_KEY`, `AYRSHARE_DOMAIN`, `AYRSHARE_WEBHOOK_SECRET` | Posts marked "published (simulated)"; no engagement figures |
 | Subscriptions (Stripe) | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` (£100/month recurring price), `STRIPE_WEBHOOK_SECRET`, optional `STRIPE_AUTOMATIC_TAX=1` | Labelled "simulate subscription" button; nothing charged |
 | Other regions | `REGION_MODULES` (e.g. `uk,eu`) | UK only |
+
+Later (needs Supabase Pro): turn on leaked-password protection. Deferred for the pilot; the app already requires 12+ character passwords.
 
 Short links and QR codes are first-party and already live (no Bitly needed).
 
