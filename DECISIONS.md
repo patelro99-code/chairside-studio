@@ -20,3 +20,15 @@ Short log of choices made while building. Newest last.
 - **Logo palette via sharp** (quantised pixels, near-white/near-black filtered) blended with CSS colours; confidence score reported to the user.
 - **Fonts**: Google Fonts names with derived web and print fallbacks (serif vs sans). Previews load Google Fonts CSS — public resource, no personal data sent.
 - **Logos upload direct from browser to `brand-assets/{practice_id}/…`** under Storage RLS; a server action validates the path shape before recording it.
+
+## Sprint 3 — clinical media, connectors, Clinical Vault
+
+- **One ingestion path** (`lib/media/process.ts`) for uploads and every cloud source. Bytes are re-encoded by sharp before anything is stored: EXIF (incl. GPS, camera serial), XMP, IPTC dropped; orientation baked in; long edge capped at 4096 px. Camera file names are never stored (random UUID object names).
+- **Raw uploads land in `clinical-inbox`** (insert-only for owners/clinicians, unreadable via API) and are deleted right after sanitising.
+- **Anonymise-first.** Standard photos start `needs_review`; content tools (Sprint 4) only use `confirmed` assets. Confirmation is a SECURITY DEFINER RPC restricted to owners/clinicians and resets on every re-edit. Redactions are burned in *before* cropping. Rekognition DetectFaces (eu-west-2) assists when AWS keys exist; manual confirmation is always required.
+- **Identifiable photos only in the Vault** (DB constraint). Vault = per-patient DEK → per-practice KEK → master key (`VAULT_MASTER_KEY`, outside the DB). AES-256-GCM with AAD binding each ciphertext/wrapped key to practice+patient+asset. Wrapped keys and OAuth tokens are excluded from API roles via column grants (tested).
+- **Crypto-shredding** = `shred_vault_patient()` nulls the wrapped DEK (owner only), then the server deletes objects. Backups of ciphertext become unreadable.
+- **Sandbox vault key** derived via HKDF from the service secret, recorded as `mk_source='sandbox'` and flagged in the UI. Re-wrapping existing practice KEKs under a real master key is a one-off script when `VAULT_MASTER_KEY` is added (KEKs are random, so no data re-encryption is needed). Changing `VAULT_MASTER_KEY` later without re-wrapping makes the vault unreadable: treat it as permanent.
+- **Connectors**: Dropbox, Google Drive (`drive.readonly`, a Google "restricted" scope needing verification before public launch; consider Google Picker + `drive.file`), OneDrive (Graph `Files.Read`, photos folder). State cookie scoped to the callback path, refresh tokens sealed with an HKDF-derived key. Without client keys, "Connect" serves synthetic sample images.
+- **iCloud Photos and Adobe Lightroom** have no practice-safe library API: supported as export-to-folder → upload/import workflows (documented in-app).
+- Known gap: superseded edited copies stay in storage until the asset is deleted (paths are unique per edit). Add a cleanup job in Sprint 5.

@@ -70,5 +70,27 @@ export function integrationStatuses(): IntegrationStatus[] {
       envVars: ["BREVO_API_KEY", "EMAIL_FROM"],
       sandboxBehaviour: "One-time sign-in links are shown to the inviter to share privately.",
     },
+    {
+      key: "vault",
+      label: "Clinical Vault master key",
+      live: has("VAULT_MASTER_KEY"),
+      required: false,
+      envVars: ["VAULT_MASTER_KEY"],
+      sandboxBehaviour: "Vault works with a derived sandbox key; practices are told not to store real patient photos.",
+    },
+    ...(
+      [
+        ["dropbox", "Dropbox import", "DROPBOX_CLIENT_ID", "DROPBOX_CLIENT_SECRET"],
+        ["google_drive", "Google Drive import", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+        ["onedrive", "OneDrive import", "MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"],
+      ] as const
+    ).map(([key, label, id, secret]) => ({
+      key,
+      label,
+      live: has(id, secret),
+      required: false,
+      envVars: [id, secret],
+      sandboxBehaviour: "Connect opens a library of synthetic sample photos.",
+    })),
   ];
 }

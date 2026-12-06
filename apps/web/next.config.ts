@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // The RAG package is TypeScript source inside the monorepo.
-  transpilePackages: ["@chairside/rag", "@chairside/brand"],
+  transpilePackages: ["@chairside/rag", "@chairside/brand", "@chairside/media"],
   // Parsers that read files from node_modules at runtime stay external to the server bundle.
   serverExternalPackages: ["unpdf", "mammoth", "jszip", "sharp"],
   poweredByHeader: false,

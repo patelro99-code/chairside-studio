@@ -15,6 +15,7 @@ export default async function PracticeLayout({
   const base = `/app/${practice.id}`;
   const nav = [
     { href: base, label: "Overview" },
+    { href: `${base}/media`, label: "Photos" },
     { href: `${base}/brand`, label: "Brand kit" },
     { href: `${base}/team`, label: "Team", show: role === "owner" || role === "super_admin" },
   ].filter((n) => n.show !== false);
