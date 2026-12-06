@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -38,10 +39,15 @@ export default async function AdminHome() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold">Practices</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Practices</h1>
+        <Link href="/admin/practices/new" className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white">
+          New practice
+        </Link>
+      </div>
       <p className="mt-1 text-sm text-stone-600">
         Pilot dates are visible only here. Practices see no pricing, billing or countdowns until you move them to
-        Conversion required (the paywall switch ships in Sprint 5).
+        Conversion required.
       </p>
 
       {error && <p className="mt-6 text-sm text-red-700">Could not load practices: {error.message}</p>}
@@ -66,13 +72,17 @@ export default async function AdminHome() {
           {rows.length === 0 && (
             <tr>
               <td colSpan={5} className="px-4 py-6 text-center text-stone-500">
-                No practices yet. Practice onboarding arrives in Sprint 2.
+                No practices yet. Create one with “New practice”.
               </td>
             </tr>
           )}
           {rows.map((r) => (
             <tr key={r.practice_id} className="border-t border-stone-100">
-              <td className="px-4 py-2">{r.practice_name}</td>
+              <td className="px-4 py-2">
+                <Link href={`/admin/practices/${r.practice_id}`} className="text-brand hover:underline">
+                  {r.practice_name}
+                </Link>
+              </td>
               <td className="px-4 py-2 uppercase">{r.region}</td>
               <td className="px-4 py-2">
                 {STATE_LABEL[r.state] ?? r.state}

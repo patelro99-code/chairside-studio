@@ -32,6 +32,10 @@ export function supabaseSecretConfigured(): boolean {
   return has("SUPABASE_SECRET_KEY");
 }
 
+export function emailConfigured(): boolean {
+  return has("BREVO_API_KEY", "EMAIL_FROM");
+}
+
 export function integrationStatuses(): IntegrationStatus[] {
   return [
     {
@@ -57,6 +61,14 @@ export function integrationStatuses(): IntegrationStatus[] {
       required: false,
       envVars: ["INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"],
       sandboxBehaviour: "Jobs run inside the request after the response is sent.",
+    },
+    {
+      key: "brevo",
+      label: "Brevo (invitation and reset emails)",
+      live: emailConfigured(),
+      required: false,
+      envVars: ["BREVO_API_KEY", "EMAIL_FROM"],
+      sandboxBehaviour: "One-time sign-in links are shown to the inviter to share privately.",
     },
   ];
 }

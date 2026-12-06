@@ -1,0 +1,118 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireSuperAdmin } from "@/lib/auth";
+import { createInvitation, createPasswordReset } from "@/lib/invitations";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export type ActionState = { ok: boolean; message: string | null; link?: string | null; practiceId?: string };
+
+const REGION_DEFAULTS = {
+  uk: { locale: "en-GB", currency: "GBP", paper_size: "A4", timezone: "Europe/London" },
+  eu: { locale: "pt-PT", currency: "EUR", paper_size: "A4", timezone: "Europe/Lisbon" },
+  br: { locale: "pt-BR", currency: "BRL", paper_size: "A4", timezone: "America/Sao_Paulo" },
+  us: { locale: "en-US", currency: "USD", paper_size: "LETTER", timezone: "America/New_York" },
+  au: { locale: "en-AU", currency: "AUD", paper_size: "A4", timezone: "Australia/Sydney" },
+} as const;
+
+const createSchema = z.object({
+  name: z.string().trim().min(2).max(200),
+  region: z.enum(["uk", "eu", "br", "us", "au"]),
+  nhsStatus: z.enum(["nhs", "mixed", "private", ""]).transform((v) => v || null),
+  ownerEmail: z.email().max(320),
+  websiteUrl: z.string().trim().max(500).optional().transform((v) => v || null),
+});
+
+function slugify(name: string): string {
+  return name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "practice";
+}
+
+export async function createPracticeWithOwner(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const admin = await requireSuperAdmin();
+  const parsed = createSchema.safeParse({
+    name: formData.get("name"),
+    region: formData.get("region"),
+    nhsStatus: formData.get("nhsStatus") ?? "",
+    ownerEmail: formData.get("ownerEmail"),
+    websiteUrl: formData.get("websiteUrl") ?? "",
+  });
+  if (!parsed.success) return { ok: false, message: "Check the practice name and owner email." };
+  const d = parsed.data;
+
+  if (d.region !== "uk") {
+    return { ok: false, message: "Only the UK cell is live. Other regions open in Phase 3." };
+  }
+
+  const db = createAdminClient();
+  let slug = slugify(d.name);
+  const { data: clash } = await db.from("practices").select("id").eq("slug", slug).maybeSingle();
+  if (clash) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const { data: practice, error } = await db
+    .from("practices")
+    .insert({ name: d.name, slug, region: d.region, nhs_status: d.nhsStatus, created_by: admin.id, ...REGION_DEFAULTS[d.region] })
+    .select("id, name")
+    .single();
+  if (error || !practice) return { ok: false, message: `Could not create the practice: ${error?.message}` };
+
+  if (d.websiteUrl) {
+    await db.from("practice_brand_profiles").update({ website_url: d.websiteUrl.startsWith("http") ? d.websiteUrl : `https://${d.websiteUrl}` }).eq("practice_id", practice.id);
+  }
+
+  try {
+    const invite = await createInvitation({
+      practiceId: practice.id,
+      practiceName: practice.name,
+      email: d.ownerEmail,
+      role: "owner",
+      invitedBy: admin.id,
+      inviterName: "Chairside Studio",
+    });
+    revalidatePath("/admin");
+    return {
+      ok: true,
+      practiceId: practice.id,
+      link: invite.link,
+      message: invite.emailed
+        ? `${practice.name} created and an invitation emailed to ${d.ownerEmail}.`
+        : `${practice.name} created. Email isn't set up yet, so send this one-time link to ${d.ownerEmail} yourself:`,
+    };
+  } catch (err) {
+    return { ok: false, practiceId: practice.id, message: `Practice created, but the invitation failed: ${(err as Error).message}` };
+  }
+}
+
+const inviteSchema = z.object({
+  practiceId: z.uuid(),
+  email: z.email().max(320),
+  role: z.enum(["owner", "clinician", "marketing"]),
+});
+
+export async function adminInvite(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const admin = await requireSuperAdmin();
+  const parsed = inviteSchema.safeParse({
+    practiceId: formData.get("practiceId"),
+    email: formData.get("email"),
+    role: formData.get("role"),
+  });
+  if (!parsed.success) return { ok: false, message: "Enter a valid email and role." };
+  const { data: practice } = await createAdminClient().from("practices").select("name").eq("id", parsed.data.practiceId).single();
+  if (!practice) return { ok: false, message: "Practice not found." };
+  try {
+    const r = await createInvitation({ ...parsed.data, practiceName: practice.name, invitedBy: admin.id, inviterName: "Chairside Studio" });
+    revalidatePath(`/admin/practices/${parsed.data.practiceId}`);
+    return { ok: true, link: r.link, message: r.emailed ? "Invitation emailed." : "Send this one-time link yourself:" };
+  } catch (err) {
+    return { ok: false, message: (err as Error).message };
+  }
+}
+
+export async function adminPasswordReset(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireSuperAdmin();
+  const email = z.email().safeParse(formData.get("email"));
+  if (!email.success) return { ok: false, message: "Invalid email." };
+  const r = await createPasswordReset(email.data);
+  if (!r.emailed && !r.link) return { ok: false, message: "No account with that email." };
+  return { ok: true, link: r.link, message: r.emailed ? "Reset link emailed." : "Send this one-time reset link yourself:" };
+}

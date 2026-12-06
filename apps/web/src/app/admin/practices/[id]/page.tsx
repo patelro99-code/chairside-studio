@@ -1,0 +1,86 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireSuperAdmin } from "@/lib/auth";
+import { ROLE_LABEL, type PracticeRole } from "@/lib/practice";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { AdminInviteForm, AdminResetForm } from "./forms";
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminPracticePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireSuperAdmin();
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  const db = createAdminClient();
+
+  const [{ data: practice }, { data: members }, { data: invitations }, { data: brand }] = await Promise.all([
+    db.from("practices").select("id, name, region, nhs_status, onboarding_completed_at, created_at").eq("id", id).maybeSingle(),
+    db.from("practice_members").select("user_id, role, created_at").eq("practice_id", id),
+    db.from("practice_invitations").select("id, email, role, delivery, created_at, accepted_at, revoked_at").eq("practice_id", id).order("created_at", { ascending: false }),
+    db.from("practice_brand_profiles").select("source, approved_at, website_url, version").eq("practice_id", id).maybeSingle(),
+  ]);
+  if (!practice) notFound();
+
+  const userIds = (members ?? []).map((m) => m.user_id);
+  const emails = new Map<string, string>();
+  for (const uid of userIds) {
+    const { data } = await db.auth.admin.getUserById(uid);
+    if (data.user?.email) emails.set(uid, data.user.email);
+  }
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <Link href="/admin" className="text-sm text-stone-500 hover:text-brand">
+          ← Practices
+        </Link>
+        <h1 className="mt-2 text-2xl font-semibold">{practice.name}</h1>
+        <p className="mt-1 text-sm text-stone-600">
+          {practice.region.toUpperCase()} · {practice.nhs_status ?? "NHS status not set"} ·{" "}
+          {practice.onboarding_completed_at ? "onboarding complete" : "onboarding in progress"} · brand kit{" "}
+          {brand?.approved_at ? `approved (v${brand.version})` : brand?.source === "extracted" ? "extracted, awaiting approval" : "not set up"}
+        </p>
+        <Link href={`/app/${practice.id}`} className="mt-2 inline-block text-sm text-brand underline">
+          Open practice workspace
+        </Link>
+      </div>
+
+      <section>
+        <h2 className="font-semibold">Team</h2>
+        <table className="mt-2 w-full rounded-lg border border-stone-200 bg-white text-sm">
+          <tbody>
+            {(members ?? []).map((m) => (
+              <tr key={m.user_id} className="border-t border-stone-100">
+                <td className="px-4 py-2">{emails.get(m.user_id) ?? m.user_id}</td>
+                <td className="px-4 py-2">{ROLE_LABEL[m.role as PracticeRole]}</td>
+                <td className="px-4 py-2 text-stone-500">since {new Date(m.created_at).toLocaleDateString("en-GB")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2 className="font-semibold">Invitations</h2>
+        <table className="mt-2 w-full rounded-lg border border-stone-200 bg-white text-sm">
+          <tbody>
+            {(invitations ?? []).map((i) => (
+              <tr key={i.id} className="border-t border-stone-100">
+                <td className="px-4 py-2">{i.email}</td>
+                <td className="px-4 py-2">{ROLE_LABEL[i.role as PracticeRole]}</td>
+                <td className="px-4 py-2">
+                  {i.accepted_at ? "accepted" : i.revoked_at ? "replaced / revoked" : `pending (${i.delivery === "email" ? "emailed" : "link shared"})`}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <AdminInviteForm practiceId={practice.id} />
+        <AdminResetForm />
+      </div>
+    </div>
+  );
+}
