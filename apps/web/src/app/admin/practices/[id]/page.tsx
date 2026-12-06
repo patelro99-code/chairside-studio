@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { requireSuperAdmin } from "@/lib/auth";
 import { ROLE_LABEL, type PracticeRole } from "@/lib/practice";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { practiceValue } from "@/lib/value";
+import { BillingControls } from "./billing-panel";
 import { AdminInviteForm, AdminResetForm } from "./forms";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +22,9 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
     db.from("practice_brand_profiles").select("source, approved_at, website_url, version").eq("practice_id", id).maybeSingle(),
   ]);
   if (!practice) notFound();
+  const value = await practiceValue(id);
+  const v = value.summary;
+  const b = value.billing;
 
   const userIds = (members ?? []).map((m) => m.user_id);
   const emails = new Map<string, string>();
@@ -44,6 +49,44 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
           Open practice workspace
         </Link>
       </div>
+
+      <section className="rounded-lg border border-stone-200 bg-white p-5">
+        <div className="flex flex-wrap items-start justify-between gap-6">
+          <div>
+            <h2 className="font-semibold">Day-30 value summary</h2>
+            <p className="text-sm text-stone-600">
+              Day {v.daysInPilot} · {b?.state?.replace(/_/g, " ")} · eligible {b?.eligible_at ? new Date(b.eligible_at).toLocaleDateString("en-GB") : "–"}
+              {v.healthy ? " · healthy adoption" : " · low adoption"}
+            </p>
+          </div>
+          {b && <BillingControls practiceId={practice.id} state={b.state} eligible={!!b.eligible_at && new Date(b.eligible_at) <= new Date()} />}
+        </div>
+        <dl className="mt-4 grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
+          {[
+            ["Approved assets", v.approvedAssets],
+            ["Drafts created", v.adoption.drafts],
+            ["Hours saved (estimate)", v.hoursSavedEstimate],
+            ["Break-even rate", v.breakEvenHourlyRate ? `£${v.breakEvenHourlyRate}/h` : "–"],
+            ["Photos processed", v.adoption.photos],
+            ["Metadata stripped", v.adoption.metadataStripped],
+            ["Photos confirmed anonymised", value.photosConfirmed],
+            ["Active users (30d)", v.adoption.activeUsers],
+            ["QR scans", v.engagement.qrScans],
+            ["Link clicks", v.engagement.clicks],
+            ["Unique visitors", v.engagement.uniqueVisitors],
+            ["Posts published", `${v.engagement.postsPublished}${value.simulatedPosts ? ` (+${value.simulatedPosts} simulated)` : ""}`],
+          ].map(([k, val]) => (
+            <div key={k as string}>
+              <dt className="text-xs uppercase tracking-wide text-stone-500">{k}</dt>
+              <dd className="text-lg font-semibold tabular-nums">{val}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-xs text-stone-500">
+          Hours saved assumes typical hands-on minutes per approved asset:{" "}
+          {Object.entries(value.assumptions).map(([f, m]) => `${f.replace("_", " ")} ${m}`).join(", ")}. Practices never see this panel or any pricing until you switch on the paywall.
+        </p>
+      </section>
 
       <section>
         <h2 className="font-semibold">Team</h2>

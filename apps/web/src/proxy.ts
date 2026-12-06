@@ -6,6 +6,8 @@ import { NextResponse, type NextRequest } from "next/server";
  * on each request. Authorisation itself happens in layouts and server actions.
  */
 export async function proxy(request: NextRequest) {
+  // Lets layouts know the path (used to keep the billing page reachable behind the paywall).
+  request.headers.set("x-pathname", request.nextUrl.pathname);
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -31,5 +33,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/inngest|l/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/inngest|api/webhooks|l/).*)"],
 };

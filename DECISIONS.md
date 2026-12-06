@@ -43,3 +43,14 @@ Short log of choices made while building. Newest last.
 - **Video in the browser.** Reels (1080×1920) and TV loops (1920×1080) are rendered client-side from the same frames with canvas + MediaRecorder (MP4 where supported, else WebM). Avoids shipping ffmpeg to serverless; a server renderer can replace it later behind the same button.
 - **First-party short links + QR.** `/l/{slug}` resolves via a SECURITY DEFINER RPC callable with the publishable key (works even without the service key). Events store channel (QR via `?q=1`), coarse device, referrer host, country header and a daily-rotating salted visitor hash — no IPs or full user agents. QR codes use the brand colour only when contrast ≥ 4.5:1, error correction Q.
 - **Photos in content** must be `confirmed` anonymised or come from the Vault with recorded consent (identifiable without consent blocks approval).
+
+## Sprint 5 — scheduling, analytics, Day-30 value summary, paywall
+
+- **Ayrshare as the social connector** (one Business profile per practice, profile key sealed with the app key). Ayrshare holds the schedule (`scheduleDate`); we confirm status by API (Inngest cron every 5 min, webhook nudge, and on page view). Webhook payloads are treated only as a prompt to re-check, authenticated with a URL token.
+- **Only approved content can be scheduled** (DB trigger + server check). Rendered PNGs go to the private `published-media` bucket and are handed to the publisher as 7-day signed URLs.
+- **Reels/videos are not auto-scheduled yet**: they are rendered in the browser, so for now practices download and upload them in their social app. A server renderer would let them join the queue.
+- **Sandbox scheduling** marks posts "published (simulated)" at their time. **No engagement numbers are ever invented**: engagement panels stay empty until Ayrshare is live.
+- **Analytics** are first-party: QR vs link, uniques (daily salted hash), device, referrer, top links; bots excluded.
+- **Day-30 value summary** is computed from counts in the database; "hours saved" is the only estimate and its per-format assumptions are printed beside it.
+- **Paywall** = the existing billing state machine. The founder switches `pilot_active → conversion_required` (force allowed before day 30). Practices see no pricing until then (`workspace_flags.show_billing`). Lockout is enforced twice: the layout swaps pages for a paywall screen, and `requirePracticeRole()` refuses every write while `access ≠ full` (billing actions excepted).
+- **Stripe without an SDK**: Checkout + Customer Portal via REST; webhook signature verified on the raw body (5-min tolerance), idempotent on `billing.stripe_events`, and the only actor that can set `paid_active`/`past_due`. Sandbox: an owner-only, clearly labelled "simulate subscription" button records a `stripe_webhook` transition noted `SANDBOX`; it is disabled the moment Stripe keys exist.

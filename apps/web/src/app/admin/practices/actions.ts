@@ -116,3 +116,42 @@ export async function adminPasswordReset(_prev: ActionState, formData: FormData)
   if (!r.emailed && !r.link) return { ok: false, message: "No account with that email." };
   return { ok: true, link: r.link, message: r.emailed ? "Reset link emailed." : "Send this one-time reset link yourself:" };
 }
+
+// ---------------------------------------------------------------------------
+// Day-30 paywall switch (founder only). The state machine enforces the rules.
+// ---------------------------------------------------------------------------
+
+const billingSchema = z.object({
+  practiceId: z.uuid(),
+  action: z.enum(["trigger", "extend", "cancel"]),
+  days: z.coerce.number().int().min(1).max(90).optional(),
+  force: z.enum(["on"]).optional(),
+  note: z.string().max(300).optional(),
+});
+
+export async function changeBilling(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const admin = await requireSuperAdmin();
+  const parsed = billingSchema.safeParse({
+    practiceId: formData.get("practiceId"),
+    action: formData.get("action"),
+    days: formData.get("days") || undefined,
+    force: formData.get("force") || undefined,
+    note: formData.get("note") || undefined,
+  });
+  if (!parsed.success) return { ok: false, message: "Invalid request." };
+  const { practiceId, action, days, force, note } = parsed.data;
+  const { transition } = await import("@/lib/billing");
+  try {
+    if (action === "trigger") await transition(practiceId, "conversion_required", "founder", { user: admin.id, note: note ?? "Day-30 conversion", force: force === "on" });
+    if (action === "extend") await transition(practiceId, "pilot_active", "founder", { user: admin.id, note: note ?? "Pilot extended", extendDays: days ?? 14 });
+    if (action === "cancel") await transition(practiceId, "cancelled", "founder", { user: admin.id, note: note ?? "Cancelled by founder" });
+  } catch (err) {
+    return { ok: false, message: (err as Error).message };
+  }
+  revalidatePath(`/admin/practices/${practiceId}`);
+  revalidatePath("/admin");
+  return {
+    ok: true,
+    message: action === "trigger" ? "Paywall on. The practice now sees the subscription screen." : action === "extend" ? `Pilot extended by ${days ?? 14} days.` : "Practice cancelled.",
+  };
+}

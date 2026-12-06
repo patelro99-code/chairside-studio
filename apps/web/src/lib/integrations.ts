@@ -92,5 +92,21 @@ export function integrationStatuses(): IntegrationStatus[] {
       envVars: [id, secret],
       sandboxBehaviour: "Connect opens a library of synthetic sample photos.",
     })),
+    {
+      key: "ayrshare",
+      label: "Ayrshare (social scheduling + engagement)",
+      live: has("AYRSHARE_API_KEY"),
+      required: false,
+      envVars: ["AYRSHARE_API_KEY", "AYRSHARE_PRIVATE_KEY", "AYRSHARE_DOMAIN", "AYRSHARE_WEBHOOK_SECRET"],
+      sandboxBehaviour: "Posts are queued and marked published (simulated) at their time; no engagement numbers are invented.",
+    },
+    {
+      key: "stripe",
+      label: "Stripe (£100/month subscription)",
+      live: has("STRIPE_SECRET_KEY", "STRIPE_PRICE_ID"),
+      required: false,
+      envVars: ["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET"],
+      sandboxBehaviour: "Practices see a clearly labelled simulated checkout; nothing is charged.",
+    },
   ];
 }

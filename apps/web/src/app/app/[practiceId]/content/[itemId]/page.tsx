@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FORMATS, framesFor, type ContentFormat } from "@chairside/content";
+import { FORMATS, framesFor, PLATFORMS, platformsFor, type ContentFormat } from "@chairside/content";
+import { ScheduleForm } from "../../schedule/schedule-form";
 import { ITEM_COLUMNS, type ContentItemRow } from "@/lib/content/context";
 import { shortUrlFor } from "@/lib/links";
 import { requirePractice } from "@/lib/practice";
@@ -114,6 +115,14 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
           brand={brand!}
         />
         <div className="space-y-4">
+          {item.status === "approved" && ["social_post", "carousel", "story"].includes(format) && (role === "owner" || role === "marketing" || role === "super_admin") && (
+            <ScheduleForm
+              practiceId={practiceId}
+              itemId={itemId}
+              caption={[item.body.caption, item.body.hashtags.join(" "), item.compliance.disclosures?.join(" · ")].filter(Boolean).join("\n\n").slice(0, 2200)}
+              platforms={platformsFor(format).map((k) => ({ key: k, label: PLATFORMS[k].label }))}
+            />
+          )}
           <div className="rounded-lg border border-stone-200 bg-white p-4 text-sm">
             <h3 className="font-semibold">Short link &amp; QR</h3>
             {link ? (

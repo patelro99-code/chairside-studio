@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   // Fonts for server-side SVG → PNG rendering travel with the content download route.
   outputFileTracingIncludes: {
     "/app/[practiceId]/content/[itemId]/download/[kind]": ["./fonts/**/*"],
+    "/app/[practiceId]/content/[itemId]": ["./fonts/**/*"],
+    "/api/inngest": ["./fonts/**/*"],
   },
   async headers() {
     return [

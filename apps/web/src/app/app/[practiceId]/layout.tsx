@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { getSessionUser } from "@/lib/auth";
+import { workspaceFlags } from "@/lib/billing";
 import { requirePractice, ROLE_LABEL } from "@/lib/practice";
 
 export default async function PracticeLayout({
@@ -13,14 +15,20 @@ export default async function PracticeLayout({
   const { practice, role } = await requirePractice(practiceId);
   const user = await getSessionUser();
   const base = `/app/${practice.id}`;
+  const flags = await workspaceFlags(practice.id);
+  const path = (await headers()).get("x-pathname") ?? "";
+  const locked = flags.access !== "full" && role !== "super_admin" && !path.startsWith(`${base}/billing`);
   const nav = [
     { href: base, label: "Overview" },
     { href: `${base}/create`, label: "Create" },
     { href: `${base}/content`, label: "Content" },
     { href: `${base}/media`, label: "Photos" },
+    { href: `${base}/schedule`, label: "Schedule" },
+    { href: `${base}/analytics`, label: "Analytics" },
     { href: `${base}/brand`, label: "Brand kit" },
     { href: `${base}/clinicians`, label: "Clinicians" },
     { href: `${base}/team`, label: "Team", show: role === "owner" || role === "super_admin" },
+    { href: `${base}/billing`, label: "Billing", show: flags.show_billing },
   ].filter((n) => n.show !== false);
 
   return (
@@ -49,7 +57,25 @@ export default async function PracticeLayout({
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
+      <main className="mx-auto max-w-6xl px-6 py-8">
+        {locked ? (
+          <div className="mx-auto max-w-lg space-y-4 py-16 text-center">
+            <h1 className="text-2xl font-semibold">{flags.access === "paywall" ? "Your pilot has finished" : "This workspace is closed"}</h1>
+            <p className="text-stone-600">
+              {flags.access === "paywall"
+                ? "Thanks for piloting Chairside Studio. Everything you've made is safe."
+                : "Your account was closed. Contact us if you'd like to reopen it."}
+            </p>
+            {flags.access === "paywall" && (
+              <Link href={`${base}/billing`} className="inline-block rounded-md bg-brand px-5 py-2.5 font-medium text-white">
+                See how to continue
+              </Link>
+            )}
+          </div>
+        ) : (
+          children
+        )}
+      </main>
     </div>
   );
 }

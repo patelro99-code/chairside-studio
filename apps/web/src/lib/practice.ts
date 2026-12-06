@@ -53,10 +53,20 @@ export const requirePractice = cache(async (practiceId: string): Promise<Practic
   return { practice, role, userId: user.id };
 });
 
-/** Throws a 404 unless the user has one of the roles (super-admins always pass). */
-export async function requirePracticeRole(practiceId: string, roles: PracticeRole[]): Promise<PracticeContext> {
+/**
+ * Throws a 404 unless the user has one of the roles (super-admins always pass).
+ * Also the server-side paywall: once a practice is at conversion (or cancelled),
+ * write actions stop working unless explicitly allowed (billing actions).
+ */
+export async function requirePracticeRole(practiceId: string, roles: PracticeRole[], opts: { allowLocked?: boolean } = {}): Promise<PracticeContext> {
   const ctx = await requirePractice(practiceId);
   if (ctx.role !== "super_admin" && !roles.includes(ctx.role)) notFound();
+  if (!opts.allowLocked && ctx.role !== "super_admin") {
+    const supabase = await createClient();
+    const { data } = await supabase.rpc("workspace_flags", { p_practice_id: practiceId });
+    const access = (data as { access?: string } | null)?.access ?? "full";
+    if (access !== "full") throw new Error("Your workspace is paused. Visit Billing to continue.");
+  }
   return ctx;
 }
 
