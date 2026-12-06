@@ -1,0 +1,17 @@
+node_modules/
+.next/
+.turbo/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets and local test data
+.env
+.env.local
+.env.*.local
+apps/web/.verify-users.json
+apps/web/test-ucl-seminar.pdf
+
+# supabase local state
+supabase/.temp/
+supabase/.branches/

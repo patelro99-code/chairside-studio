@@ -1,0 +1,100 @@
+import { requireSuperAdmin } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export const dynamic = "force-dynamic";
+
+interface OverviewRow {
+  practice_id: string;
+  practice_name: string;
+  region: string;
+  state: string;
+  pilot_started_at: string;
+  eligible_at: string;
+  is_eligible: boolean;
+  days_since_start: number;
+  conversion_triggered_at: string | null;
+}
+
+const STATE_LABEL: Record<string, string> = {
+  pilot_active: "Pilot (free, no billing UI)",
+  conversion_required: "Conversion required",
+  paid_active: "Paid",
+  past_due: "Past due",
+  cancelled: "Cancelled",
+};
+
+export default async function AdminHome() {
+  await requireSuperAdmin();
+  const admin = createAdminClient();
+
+  const { data, error } = await admin
+    .schema("billing")
+    .from("founder_overview")
+    .select("*")
+    .order("pilot_started_at", { ascending: true });
+
+  const rows = (data ?? []) as OverviewRow[];
+  const eligible = rows.filter((r) => r.state === "pilot_active" && r.is_eligible).length;
+
+  return (
+    <div>
+      <h1 className="text-2xl font-semibold">Practices</h1>
+      <p className="mt-1 text-sm text-stone-600">
+        Pilot dates are visible only here. Practices see no pricing, billing or countdowns until you move them to
+        Conversion required (the paywall switch ships in Sprint 5).
+      </p>
+
+      {error && <p className="mt-6 text-sm text-red-700">Could not load practices: {error.message}</p>}
+
+      <div className="mt-6 grid grid-cols-3 gap-4">
+        <Stat label="Practices" value={rows.length} />
+        <Stat label="In pilot" value={rows.filter((r) => r.state === "pilot_active").length} />
+        <Stat label="Pilot ended (day 30+)" value={eligible} />
+      </div>
+
+      <table className="mt-8 w-full overflow-hidden rounded-lg border border-stone-200 bg-white text-sm">
+        <thead className="bg-stone-100 text-left text-stone-600">
+          <tr>
+            <th className="px-4 py-2 font-medium">Practice</th>
+            <th className="px-4 py-2 font-medium">Region</th>
+            <th className="px-4 py-2 font-medium">State</th>
+            <th className="px-4 py-2 font-medium">Day</th>
+            <th className="px-4 py-2 font-medium">Eligible from</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.length === 0 && (
+            <tr>
+              <td colSpan={5} className="px-4 py-6 text-center text-stone-500">
+                No practices yet. Practice onboarding arrives in Sprint 2.
+              </td>
+            </tr>
+          )}
+          {rows.map((r) => (
+            <tr key={r.practice_id} className="border-t border-stone-100">
+              <td className="px-4 py-2">{r.practice_name}</td>
+              <td className="px-4 py-2 uppercase">{r.region}</td>
+              <td className="px-4 py-2">
+                {STATE_LABEL[r.state] ?? r.state}
+                {r.state === "pilot_active" && r.is_eligible && (
+                  <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">ready for paywall</span>
+                )}
+              </td>
+              <td className="px-4 py-2">{r.days_since_start}</td>
+              <td className="px-4 py-2">{new Date(r.eligible_at).toLocaleDateString("en-GB")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-lg border border-stone-200 bg-white p-4">
+      <div className="text-sm text-stone-600">{label}</div>
+      <div className="mt-1 text-2xl font-semibold">{value}</div>
+    </div>
+  );
+}

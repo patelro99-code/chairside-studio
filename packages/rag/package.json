@@ -1,0 +1,27 @@
+{
+  "name": "@chairside/rag",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1185.0",
+    "jszip": "^3.10.2",
+    "mammoth": "^1.13.1",
+    "unpdf": "^2.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "docx": "^9.16.2",
+    "pdf-lib": "^1.17.1",
+    "pptxgenjs": "^4.0.1",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

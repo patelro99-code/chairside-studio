@@ -1,0 +1,18 @@
+{
+  "name": "@chairside/db-tests",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs every Supabase migration in an in-memory Postgres (PGlite + pgvector) and checks RLS, roles, billing and audit rules. No Docker needed.",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@electric-sql/pglite-pgvector": "^0.1.1",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2",
+    "@chairside/rag": "workspace:*",
+    "pdf-lib": "^1.17.1"
+  }
+}
