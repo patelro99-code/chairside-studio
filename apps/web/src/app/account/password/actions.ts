@@ -16,7 +16,7 @@ export async function setPassword(_prev: PasswordState, formData: FormData): Pro
 
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
-  if (!data.user) redirect("/sign-in");
+  if (!data.user) redirect("/login");
 
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { error: error.message };

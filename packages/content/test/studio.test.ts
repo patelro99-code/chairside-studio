@@ -154,3 +154,22 @@ describe("autopilot weekly pack and cloud folder discovery", () => {
     expect(tagsFromName("IMG_1234.jpg")).toEqual([]);
   });
 });
+
+describe("private knowledge base never leaks", () => {
+  it("removes sentences that mention the seminar source", async () => {
+    const { scrubInternalRefs } = await import("../src/index");
+    const b = scrubInternalRefs({
+      title: "Implants",
+      hook: "As taught at the UCL Eastman seminar, implants heal over months.",
+      caption: "Healing takes three to six months.\n\nSee slide 14 of the lecture.",
+      callToAction: "Ask us.",
+      altText: "Graphic",
+      frames: [{ heading: "UCL seminar notes", body: "Smoking affects healing. This was covered in the treatment planning seminar." }],
+      sections: [{ heading: "Healing", body: "From the lecture slides 4-6." }],
+    });
+    expect(JSON.stringify(b)).not.toMatch(/UCL|Eastman|seminar|lecture|slide/i);
+    expect(b.frames[0]).toEqual({ heading: "Good to know", body: "Smoking affects healing." });
+    expect(b.caption).toBe("Healing takes three to six months.");
+    expect(b.sections).toEqual([]);
+  });
+});

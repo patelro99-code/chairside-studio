@@ -30,7 +30,7 @@ export interface PracticeContext {
  */
 export const requirePractice = cache(async (practiceId: string): Promise<PracticeContext> => {
   const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
+  if (!user) redirect("/login");
   if (!/^[0-9a-f-]{36}$/.test(practiceId)) notFound();
 
   const supabase = await createClient();

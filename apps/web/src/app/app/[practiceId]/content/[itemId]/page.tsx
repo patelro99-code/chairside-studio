@@ -141,16 +141,21 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
             )}
           </div>
           <div className="rounded-lg border border-stone-200 bg-white p-4 text-sm">
-            <h3 className="font-semibold">Sources</h3>
-            <ul className="mt-2 space-y-1 text-xs text-stone-600">
-              {(item.citations as Array<{ documentTitle: string; heading: string | null; evidenceLevel: string | null }>).map((c, i) => (
-                <li key={i}>
-                  [{i + 1}] {c.documentTitle}
-                  {c.heading ? ` — ${c.heading}` : ""}
-                  {c.evidenceLevel ? ` (${c.evidenceLevel.replace(/_/g, " ")})` : ""}
-                </li>
-              ))}
-            </ul>
+            <h3 className="font-semibold">Evidence</h3>
+            {role === "super_admin" ? (
+              <ul className="mt-2 space-y-1 text-xs text-stone-600">
+                {(item.citations as Array<{ documentTitle: string; heading: string | null; evidenceLevel: string | null }>).map((c, i) => (
+                  <li key={i}>
+                    [{i + 1}] {c.documentTitle}
+                    {c.heading ? ` — ${c.heading}` : ""}
+                    {c.evidenceLevel ? ` (${c.evidenceLevel.replace(/_/g, " ")})` : ""}
+                  </li>
+                ))}
+                {(item.citations as unknown[]).length === 0 && <li>Tier 2: mainstream UK guidance ({item.engine}).</li>}
+              </ul>
+            ) : (
+              <p className="mt-2 text-xs text-stone-600">Written from peer-reviewed clinical evidence and mainstream UK guidance, then checked against GDC and ASA rules.</p>
+            )}
           </div>
         </div>
       </section>

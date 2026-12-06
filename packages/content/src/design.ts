@@ -89,7 +89,7 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
   // Palette per aesthetic, harmonised from brand colours.
   const P = {
     modern_editorial: { bg: t.color_surface, bg2: t.color_surface, ink: t.bodyColor, head: t.headingColor, accent: t.color_accent, line: mix(t.color_primary, t.color_surface, 0.75) },
-    vibrant_clinic: { bg: t.color_primary, bg2: mix(t.color_primary, t.color_accent, 0.85), ink: "", head: "", accent: mix(t.color_accent, "#FFFFFF", 0.15), line: "#FFFFFF" },
+    vibrant_clinic: { bg: t.color_primary, bg2: mix(t.color_secondary, t.color_primary, 0.45), ink: "", head: "", accent: mix(t.color_accent, "#FFFFFF", 0.15), line: "#FFFFFF" },
     warm_family: { bg: mix(t.color_accent, "#FFFFFF", 0.88), bg2: mix(t.color_secondary, "#FFFFFF", 0.7), ink: "", head: "", accent: t.color_accent, line: mix(t.color_secondary, "#FFFFFF", 0.4) },
     luxury_minimalist: { bg: mix(t.color_primary, "#0B0B0B", 0.72), bg2: mix(t.color_primary, "#0B0B0B", 0.86), ink: "", head: "", accent: mix(t.color_accent, "#D4B483", 0.55), line: mix(t.color_accent, "#D4B483", 0.55) },
   }[a];
@@ -105,12 +105,22 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
     : { x: pad, y: pad + Math.round(unit * 0.09), w: W - pad * 2, h: Math.round((H - footerH) * 0.44) };
   const textX = landscape ? pad : pad;
   const textW = landscape ? (hasImg ? Math.round(W * 0.52) - pad * 2 : W - pad * 2) : W - pad * 2;
-  const top = landscape ? pad + Math.round(unit * 0.12) : hasImg ? imgBox.y + imgBox.h + Math.round(unit * 0.09) : pad + Math.round(unit * 0.2);
   const headingSize = Math.round(unit * (landscape ? 0.082 : hasImg ? 0.068 : 0.085) * (a === "luxury_minimalist" ? 0.92 : 1));
   const bodySize = Math.round(headingSize * (a === "luxury_minimalist" ? 0.48 : 0.5));
   const headLines = wrap(frame.heading, Math.max(10, Math.floor(textW / (headingSize * 0.56))), 3);
   const bodyLines = wrap(frame.body, Math.max(16, Math.floor(textW / (bodySize * 0.52))), landscape ? 5 : hasImg ? 5 : 8);
   const anchor = a === "luxury_minimalist" && !landscape ? "middle" : "start";
+  // Vertical layout: heading baseline `top`; text-only designs centre the block in the space.
+  const blockH = headLines.length * headingSize * 1.12 + headingSize * 0.35 + bodySize * 0.9 + bodyLines.length * bodySize * 1.42;
+  const kickerGap = unit * 0.075;
+  let top: number;
+  if (landscape) top = pad + unit * 0.06 + kickerGap + headingSize;
+  else if (hasImg) top = imgBox.y + imgBox.h + Math.round(unit * 0.09);
+  else {
+    const areaTop = pad + unit * 0.08;
+    const areaBottom = H - footerH - pad - (o.qrSvgInner ? unit * 0.25 : unit * 0.05);
+    top = Math.max(areaTop + kickerGap + headingSize, areaTop + (areaBottom - areaTop - blockH) / 2 + headingSize);
+  }
   const tx = anchor === "middle" ? W / 2 : textX;
 
   // --- Background layers -----------------------------------------------------
@@ -166,7 +176,7 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
   // --- Kicker, icon, counter -----------------------------------------------------
   const deco: string[] = [];
   const kicker = (o.kicker ?? "").toUpperCase().slice(0, 28);
-  const kickerY = landscape ? pad + unit * 0.06 : hasImg ? pad + unit * 0.045 : pad + unit * 0.09;
+  const kickerY = landscape ? pad + unit * 0.06 : hasImg ? pad + unit * 0.045 : top - headingSize - kickerGap * 0.55;
   if (kicker) {
     const kw = Math.max(unit * 0.16, kicker.length * unit * 0.019 + unit * 0.06);
     const kx = anchor === "middle" ? W / 2 - kw / 2 : textX;

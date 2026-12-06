@@ -271,3 +271,32 @@ export function tagsFromName(name: string): string[] {
   if (/\bafter\b/.test(t)) tags.add("after");
   return [...tags];
 }
+
+// ---------------------------------------------------------------------------
+// Never expose the private knowledge base to practices or patients.
+// ---------------------------------------------------------------------------
+
+const INTERNAL = /\b(UCL|Eastman|seminar|lecture|lecturer|slide deck|slides? \d+|postgraduate (course|teaching)|treatment planning seminar)\b/i;
+
+function scrubText(text: string): string {
+  if (!INTERNAL.test(text)) return text;
+  return text
+    .split(/(?<=[.!?])\s+/)
+    .filter((s) => !INTERNAL.test(s))
+    .join(" ")
+    .trim();
+}
+
+/** Removes any sentence that mentions the private source material. */
+export function scrubInternalRefs<T extends { title: string; hook: string; caption: string; callToAction: string; altText: string; frames: Array<{ heading: string; body: string }>; sections: Array<{ heading: string; body: string }> }>(b: T): T {
+  return {
+    ...b,
+    title: scrubText(b.title) || "Patient guide",
+    hook: scrubText(b.hook),
+    caption: b.caption.split("\n\n").map(scrubText).filter(Boolean).join("\n\n"),
+    callToAction: scrubText(b.callToAction),
+    altText: scrubText(b.altText),
+    frames: b.frames.map((f) => ({ ...f, heading: scrubText(f.heading) || "Good to know", body: scrubText(f.body) })),
+    sections: b.sections.map((s) => ({ ...s, heading: scrubText(s.heading) || "Good to know", body: scrubText(s.body) })).filter((s) => s.body),
+  };
+}

@@ -27,5 +27,5 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ prov
     console.error("connector callback", provider, (err as Error).message);
     return NextResponse.redirect(`${appUrl()}/app/${practiceId}/media?connect_error=${provider}`);
   }
-  return NextResponse.redirect(purpose === "watch" ? `${appUrl()}/app/${practiceId}/setup?watch=${provider}` : `${appUrl()}/app/${practiceId}/media/import/${provider}`);
+  return NextResponse.redirect(purpose === "import" ? `${appUrl()}/app/${practiceId}/media/import/${provider}` : `${appUrl()}/studio/${practiceId}?connected=${provider}`);
 }

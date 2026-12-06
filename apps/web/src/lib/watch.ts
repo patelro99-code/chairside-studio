@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { CATEGORIES, classifyTopic, isWatchableImage, LIBRARY, type Category } from "@chairside/content";
+import { CATEGORIES, classifyTopic, isWatchableImage, LIBRARY, suggestWatchFolders, tagsFromName, type Category } from "@chairside/content";
 import { DEFAULT_WATCH_FOLDER, sampleImage, watchOps, type ProviderKey } from "@chairside/media";
 import { runAutopilotForAsset } from "@/lib/autopilot";
 import { accessToken, source } from "@/lib/media/connections";
@@ -20,12 +20,16 @@ export async function folderChoices(practiceId: string, userId: string, provider
   return watchOps(provider, source(provider).live).listTopFolders(token);
 }
 
-export async function setWatchFolder(p: { practiceId: string; userId: string; provider: ProviderKey; create: boolean; folderId?: string; folderName?: string }) {
+export async function setWatchFolder(p: { practiceId: string; userId: string; provider: ProviderKey; create: boolean; auto?: boolean; folderId?: string; folderName?: string }) {
   const { live } = source(p.provider);
   const token = await accessToken(p.practiceId, p.userId, p.provider);
   if (!token) throw new Error("Connect your cloud account first.");
   const ops = watchOps(p.provider, live);
   let folder = p.create ? await ops.createFolder(token, DEFAULT_WATCH_FOLDER) : null;
+  // Auto-detect: pick the most likely clinical-photo folder, or create the default one.
+  if (!folder && p.auto) {
+    folder = suggestWatchFolders(await ops.listTopFolders(token))[0] ?? (await ops.createFolder(token, DEFAULT_WATCH_FOLDER));
+  }
   if (!folder) {
     const all = await ops.listTopFolders(token);
     folder = all.find((f) => f.id === p.folderId) ?? null;
@@ -46,6 +50,7 @@ export async function setWatchFolder(p: { practiceId: string; userId: string; pr
       last_synced_at: new Date().toISOString(),
       last_error: null,
       created_by: p.userId,
+      auto_detected: Boolean(p.auto),
     });
   if (error) throw new Error(error.message);
   return folder;
@@ -72,6 +77,10 @@ export async function syncWatchFolder(practiceId: string, max = 10): Promise<{ i
         const dl = await src.download(token, file.id);
         const r = await ingestImage({ practiceId, userId: wf.connection_user_id, bytes: dl.bytes, source: provider, kind: "intraoral", sourceRef: file.id, title: null });
         await db.from("watch_imports").update({ asset_id: r.assetId }).eq("practice_id", practiceId).eq("remote_ref_hash", hash);
+        // Auto-tag by treatment from the file name (the name itself is never stored).
+        const tags = tagsFromName(file.name);
+        const cat = classifyTopic(file.name);
+        await db.from("media_assets").update({ tags, title: `${LIBRARY[cat].label} photo`, kind: cat === "orthodontics" || cat === "bonding" || cat === "whitening" ? "smile" : "intraoral" }).eq("id", r.assetId);
         if (!r.duplicate) await runAutopilotForAsset({ practiceId, assetId: r.assetId, source: "watch_folder", category: classifyTopic(file.name), userId: null });
         imported++;
       } catch (err) {

@@ -19,8 +19,7 @@ export default async function PracticeLayout({
   const path = (await headers()).get("x-pathname") ?? "";
   const locked = flags.access !== "full" && role !== "super_admin" && !path.startsWith(`${base}/billing`);
   const nav = [
-    { href: base, label: "Overview" },
-    { href: `${base}/create`, label: "Create" },
+    { href: `${base}/create`, label: "Advanced create" },
     { href: `${base}/content`, label: "Content" },
     { href: `${base}/media`, label: "Photos" },
     { href: `${base}/schedule`, label: "Schedule" },
@@ -36,6 +35,7 @@ export default async function PracticeLayout({
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-8">
+            <Link href={`/studio/${practice.id}`} className="rounded-full bg-gradient-to-r from-teal-600 to-sky-600 px-3 py-1 text-sm font-semibold text-white">← Studio</Link>
             <Link href={base} className="font-semibold text-brand">
               {practice.name}
             </Link>

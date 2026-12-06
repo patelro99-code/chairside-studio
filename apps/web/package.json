@@ -12,7 +12,8 @@
     "seed:practices": "tsx --env-file=.env.local scripts/seed-test-practices.ts",
     "make:test-pdf": "tsx scripts/make-test-pdf.ts",
     "verify:isolation": "tsx --env-file=.env.local scripts/verify-isolation.ts",
-    "verify:kb": "tsx --env-file=.env.local scripts/verify-kb.ts"
+    "verify:kb": "tsx --env-file=.env.local scripts/verify-kb.ts",
+    "test": "vitest run"
   },
   "dependencies": {
     "@chairside/rag": "workspace:*",
@@ -39,6 +40,7 @@
     "pdf-lib": "^1.17.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
   }
 }

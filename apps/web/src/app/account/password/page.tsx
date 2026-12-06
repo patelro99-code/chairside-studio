@@ -4,7 +4,7 @@ import { PasswordForm } from "./password-form";
 
 export default async function PasswordPage({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
   const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
+  if (!user) redirect("/login");
   const { welcome } = await searchParams;
 
   return (

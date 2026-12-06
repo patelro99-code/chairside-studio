@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { loginRedirect, routeAccess } from "@/lib/routes";
 
 /**
  * Next.js 16 proxy (formerly middleware): refreshes the Supabase session cookie
@@ -28,7 +29,11 @@ export async function proxy(request: NextRequest) {
   );
 
   // Touching the user triggers a token refresh when needed.
-  await supabase.auth.getUser();
+  const { data } = await supabase.auth.getUser();
+  if (!data.user && routeAccess(request.nextUrl.pathname) === "protected" && !request.nextUrl.pathname.startsWith("/api/")) {
+    const url = new URL(loginRedirect(request.nextUrl.pathname, request.nextUrl.search), request.url);
+    return NextResponse.redirect(url);
+  }
   return response;
 }
 

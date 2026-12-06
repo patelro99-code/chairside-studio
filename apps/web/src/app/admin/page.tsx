@@ -35,6 +35,7 @@ export default async function AdminHome() {
     .order("pilot_started_at", { ascending: true });
 
   const rows = (data ?? []) as OverviewRow[];
+  const { data: requests } = await admin.from("pilot_requests").select("id, name, practice_name, email, role, message, status, created_at").order("created_at", { ascending: false }).limit(25);
   const eligible = rows.filter((r) => r.state === "pilot_active" && r.is_eligible).length;
 
   return (
@@ -96,6 +97,27 @@ export default async function AdminHome() {
           ))}
         </tbody>
       </table>
+      <section className="mt-10">
+        <h2 className="text-lg font-semibold">Pilot invitation requests</h2>
+        {(requests ?? []).length === 0 ? (
+          <p className="mt-2 text-sm text-stone-500">No requests yet. They arrive from the public homepage form.</p>
+        ) : (
+          <table className="mt-3 w-full rounded-lg border border-stone-200 bg-white text-sm">
+            <tbody>
+              {requests!.map((r) => (
+                <tr key={r.id} className="border-t border-stone-100 align-top">
+                  <td className="px-4 py-2 font-medium">{r.name}</td>
+                  <td className="px-4 py-2">{r.practice_name}</td>
+                  <td className="px-4 py-2"><a className="text-brand underline" href={`mailto:${r.email}`}>{r.email}</a></td>
+                  <td className="px-4 py-2 text-stone-600">{r.role}</td>
+                  <td className="max-w-xs px-4 py-2 text-stone-600">{r.message}</td>
+                  <td className="px-4 py-2 text-stone-500">{new Date(r.created_at).toLocaleDateString("en-GB")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
     </div>
   );
 }

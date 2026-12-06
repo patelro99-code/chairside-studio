@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { safeNextPath } from "@/lib/app-url";
 import { createClient } from "@/lib/supabase/server";
 
 const credentials = z.object({
@@ -25,5 +26,6 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
   // Same message for unknown email and wrong password: don't reveal which accounts exist.
   if (error) return { error: "Those details don't match an account." };
 
-  redirect("/portal");
+  const next = safeNextPath(String(formData.get("next") ?? ""), "/portal");
+  redirect(next);
 }

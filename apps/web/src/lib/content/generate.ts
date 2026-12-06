@@ -8,6 +8,8 @@ import {
   generalPrompt,
   libraryDraft,
   parseDraft,
+  scrubInternalRefs,
+  type Aesthetic,
   type Category,
   type Citation,
   type ContentBody,
@@ -108,7 +110,11 @@ export interface GenerateInput {
   clinicianIds: string[];
   callToAction?: string;
   category?: Category;
-  origin?: "manual" | "autopilot";
+  origin?: "manual" | "autopilot" | "command";
+  aesthetic?: Aesthetic | null;
+  commandId?: string | null;
+  plannedFor?: Date | null;
+  shortLinkId?: string | null;
   batchId?: string | null;
   seed?: string;
 }
@@ -119,7 +125,7 @@ export async function generateContent(input: GenerateInput): Promise<string> {
   if (!enabledRegions(process.env.REGION_MODULES).includes(region)) {
     throw new GenerateError(`Content generation for the ${region.toUpperCase()} region isn't enabled yet.`);
   }
-  const { body, engine, citations, category } = await draftBody({
+  const { body: drafted, engine, citations, category } = await draftBody({
     format: input.format,
     topic: input.topic,
     category: input.category,
@@ -130,6 +136,7 @@ export async function generateContent(input: GenerateInput): Promise<string> {
     callToAction: input.callToAction,
   });
 
+  let body = scrubInternalRefs(drafted);
   body.frames = body.frames.map((f, i) => ({ ...f, imageAssetId: input.mediaAssetIds.length ? input.mediaAssetIds[i % input.mediaAssetIds.length] : null }));
 
   const compliance = await runCompliance({ practice_id: input.practiceId, region, body, media_asset_ids: input.mediaAssetIds, clinician_ids: input.clinicianIds });
@@ -155,6 +162,10 @@ export async function generateContent(input: GenerateInput): Promise<string> {
       origin: input.origin ?? "manual",
       category,
       autopilot_batch_id: input.batchId ?? null,
+      aesthetic: input.aesthetic ?? null,
+      command_id: input.commandId ?? null,
+      planned_for: input.plannedFor?.toISOString() ?? null,
+      short_link_id: input.shortLinkId ?? null,
     })
     .select("id")
     .single();
