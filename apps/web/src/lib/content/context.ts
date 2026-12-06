@@ -1,0 +1,109 @@
+import "server-only";
+import {
+  checkCompliance,
+  draftText,
+  resolveTheme,
+  type BrandTokens,
+  type ComplianceResult,
+  type ContentBody,
+  type Region,
+  type ResolvedTheme,
+  type ThemeOverride,
+} from "@chairside/content";
+import { readAsset } from "@/lib/media/process";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export interface ContentItemRow {
+  id: string;
+  practice_id: string;
+  format: string;
+  paper_size: string | null;
+  topic: string;
+  audience: string;
+  region: Region;
+  engine: string;
+  body: ContentBody;
+  citations: unknown[];
+  compliance: ComplianceResult;
+  compliance_passed: boolean;
+  override_theme: boolean;
+  theme_override: ThemeOverride | null;
+  media_asset_ids: string[];
+  clinician_ids: string[];
+  short_link_id: string | null;
+  status: string;
+  approved_at: string | null;
+  created_at: string;
+}
+
+export const ITEM_COLUMNS =
+  "id, practice_id, format, paper_size, topic, audience, region, engine, body, citations, compliance, compliance_passed, override_theme, theme_override, media_asset_ids, clinician_ids, short_link_id, status, approved_at, created_at";
+
+export interface RenderContext {
+  practiceName: string;
+  theme: ResolvedTheme;
+  disclosure: string;
+  logo: { bytes: Buffer; contentType: string } | null;
+  images: Array<{ bytes: Buffer; contentType: string }>;
+  shortUrl: string | null;
+}
+
+/** Brand + practice + clinicians for an item. Service role; caller must have authorised. */
+export async function loadPracticeBits(practiceId: string) {
+  const db = createAdminClient();
+  const [{ data: practice }, { data: brand }, { data: clinicians }] = await Promise.all([
+    db.from("practices").select("name, nhs_status, region, locale").eq("id", practiceId).single(),
+    db.from("practice_brand_profiles").select("*").eq("practice_id", practiceId).single(),
+    db.from("practice_clinicians").select("id, display_name, registration_number, specialist_list, active").eq("practice_id", practiceId),
+  ]);
+  return { practice: practice!, brand: brand!, clinicians: clinicians ?? [] };
+}
+
+export async function runCompliance(item: Pick<ContentItemRow, "practice_id" | "region" | "body" | "media_asset_ids" | "clinician_ids">): Promise<ComplianceResult> {
+  const db = createAdminClient();
+  const { practice, clinicians } = await loadPracticeBits(item.practice_id);
+  const named = clinicians.filter((c) => item.clinician_ids.includes(c.id));
+  let identifiable = false;
+  let consent = true;
+  if (item.media_asset_ids.length) {
+    const { data: assets } = await db.from("media_assets").select("bucket, anonymisation_status, vault_patient_id").in("id", item.media_asset_ids);
+    for (const a of assets ?? []) {
+      if (a.bucket === "clinical-vault") {
+        identifiable = true;
+        const { data: p } = await db.from("vault_patients").select("consent_recorded_at").eq("id", a.vault_patient_id).maybeSingle();
+        if (!p?.consent_recorded_at) consent = false;
+      }
+    }
+  }
+  const text = draftText(item.body);
+  return checkCompliance(text, {
+    region: item.region,
+    practiceName: practice.name,
+    nhsStatus: practice.nhs_status,
+    clinicians: named.map((c) => ({ name: c.display_name, registration: c.registration_number, specialistList: c.specialist_list })),
+    usesPatientImage: item.media_asset_ids.length > 0,
+    isBeforeAfter: /\bbefore\b.*\bafter\b/i.test(text),
+    identifiableImage: identifiable,
+    consentRecorded: consent,
+    mentionsPrice: /£\s?\d|\bprice|\bcost/i.test(text),
+  });
+}
+
+export async function buildRenderContext(item: ContentItemRow, shortUrl: string | null): Promise<RenderContext> {
+  const { practice, brand } = await loadPracticeBits(item.practice_id);
+  const theme = resolveTheme(brand as BrandTokens, item.theme_override, item.override_theme);
+  const db = createAdminClient();
+  let logo: RenderContext["logo"] = null;
+  if (brand.logo_primary_path) {
+    const { data } = await db.storage.from("brand-assets").download(brand.logo_primary_path);
+    if (data) logo = { bytes: Buffer.from(await data.arrayBuffer()), contentType: data.type || "image/png" };
+  }
+  const images: RenderContext["images"] = [];
+  for (const id of item.media_asset_ids.slice(0, 10)) {
+    const f = await readAsset(id, "edited");
+    if (f) images.push(f);
+  }
+  return { practiceName: practice.name, theme, disclosure: item.compliance.disclosures?.join(" · ") || practice.name, logo, images, shortUrl };
+}
+
+export const dataUrl = (f: { bytes: Buffer; contentType: string }) => `data:${f.contentType};base64,${f.bytes.toString("base64")}`;

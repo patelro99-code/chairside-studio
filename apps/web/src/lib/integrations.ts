@@ -52,7 +52,7 @@ export function integrationStatuses(): IntegrationStatus[] {
       live: awsConfigured(),
       required: false,
       envVars: ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION"],
-      sandboxBehaviour: "Offline word-matching search and template-based drafts.",
+      sandboxBehaviour: "Offline word-matching search; drafts are assembled from source sentences. Set BEDROCK_TEXT_MODEL_ID to choose the Claude model.",
     },
     {
       key: "inngest",

@@ -27,7 +27,9 @@
     "@chairside/brand": "workspace:*",
     "sharp": "^0.35.0",
     "@chairside/media": "workspace:*",
-    "@aws-sdk/client-rekognition": "^3.900.0"
+    "@aws-sdk/client-rekognition": "^3.900.0",
+    "@chairside/content": "workspace:*",
+    "@aws-sdk/client-bedrock-runtime": "^3.900.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",

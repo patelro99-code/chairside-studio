@@ -1,0 +1,172 @@
+import { FORMATS, type Citation, type ContentBody, type ContentFormat } from "./formats";
+
+/**
+ * Turns retrieved seminar passages into a structured draft. Two engines share
+ * one contract (`ContentBody`):
+ *   - LLM (live): `buildPrompt()` → Claude on Bedrock, JSON out, validated by `parseDraft()`.
+ *   - Extractive (sandbox): `extractiveDraft()` composes the draft only from
+ *     sentences in the sources, so it never invents clinical claims.
+ */
+
+export interface SourcePassage {
+  documentTitle: string;
+  heading: string | null;
+  content: string;
+  location: Record<string, unknown>;
+  evidenceLevel: string | null;
+}
+
+export interface Voice {
+  formality?: string;
+  person?: string;
+  spelling?: string;
+  readingAge?: number;
+  do?: string[];
+  avoid?: string[];
+}
+
+export interface DraftRequest {
+  format: ContentFormat;
+  topic: string;
+  audience: "patients" | "referring_dentists";
+  sources: SourcePassage[];
+  voice: Voice;
+  practiceName: string;
+  callToAction?: string;
+}
+
+const MAX_SENT = 220;
+
+export function splitSentences(text: string): string[] {
+  return text
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9“"(])/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 30 && s.length < MAX_SENT && !/^(fig|table|ref|doi|et al)/i.test(s) && !/https?:\/\//.test(s));
+}
+
+/** Sentences scored by topic-word overlap; keeps original order within each source. */
+export function rankSentences(topic: string, sources: SourcePassage[], limit: number): Array<{ s: string; src: number }> {
+  const words = new Set(topic.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+  const scored = sources.flatMap((p, src) =>
+    splitSentences(p.content).map((s, i) => {
+      const tokens = s.toLowerCase().match(/[a-z]{4,}/g) ?? [];
+      const overlap = tokens.filter((t) => words.has(t)).length;
+      return { s, src, score: overlap * 2 + (src === 0 ? 1 : 0) - i * 0.05 };
+    }),
+  );
+  const seen = new Set<string>();
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .filter((x) => (seen.has(x.s.slice(0, 60)) ? false : (seen.add(x.s.slice(0, 60)), true)))
+    .slice(0, limit);
+}
+
+const toHashtag = (w: string) => `#${w.replace(/[^a-z0-9]/gi, "")}`;
+
+function titleCase(s: string): string {
+  return s.replace(/\s+/g, " ").trim().replace(/^\w/, (c) => c.toUpperCase());
+}
+
+export function extractiveDraft(req: DraftRequest): ContentBody {
+  const spec = FORMATS[req.format];
+  const frameCount = spec.frames ? Math.min(spec.frames.max, Math.max(spec.frames.min, 5)) : 0;
+  const picked = rankSentences(req.topic, req.sources, Math.max(6, frameCount + 3));
+  const sentences = picked.map((p) => p.s);
+  const cta = req.callToAction ?? (req.audience === "patients" ? `Ask the ${req.practiceName} team at your next visit.` : `Refer with confidence to ${req.practiceName}.`);
+  const title = titleCase(req.topic);
+  const hook = req.audience === "patients" ? `${title}: what to expect` : `${title}: key points from the evidence`;
+
+  const frames =
+    frameCount > 0
+      ? Array.from({ length: frameCount }, (_, i) => {
+          if (i === 0) return { heading: hook, body: sentences[0] ?? "", seconds: 4 };
+          if (i === frameCount - 1) return { heading: "Next step", body: cta, seconds: 4 };
+          return { heading: `${i}.`, body: sentences[i] ?? sentences[i % Math.max(1, sentences.length)] ?? "", seconds: 5 };
+        })
+      : [];
+
+  const sections = [
+    { heading: "In brief", body: sentences.slice(0, 2).join(" ") },
+    { heading: "What the evidence says", body: sentences.slice(2, 5).join(" ") },
+    { heading: "Next step", body: cta },
+  ].filter((s) => s.body);
+
+  const captionCore = sentences.slice(0, 3).join(" ");
+  const caption = spec.captionLimit ? `${hook}\n\n${captionCore}\n\n${cta}`.slice(0, spec.captionLimit) : "";
+  const tagWords = [...new Set((req.topic.toLowerCase().match(/[a-z]{4,}/g) ?? []).slice(0, 3))];
+  return {
+    title,
+    hook,
+    caption,
+    hashtags: [...tagWords.map(toHashtag), "#dentist", "#dentalhealth"].slice(0, 6),
+    altText: `Graphic titled "${hook}" from ${req.practiceName}.`,
+    frames,
+    sections,
+    callToAction: cta,
+  };
+}
+
+export function buildPrompt(req: DraftRequest): { system: string; user: string } {
+  const spec = FORMATS[req.format];
+  const v = req.voice;
+  const system = [
+    `You write ${spec.label} content for ${req.practiceName}, a UK dental practice.`,
+    `Use ONLY facts stated in the numbered SOURCES. If the sources don't support a claim, leave it out. Never invent statistics.`,
+    `Audience: ${req.audience === "patients" ? "patients (plain English, reading age " + (v.readingAge ?? 12) + ")" : "referring dentists (clinical register)"}.`,
+    `Voice: ${v.formality ?? "warm_professional"}, first person "${v.person ?? "we"}", ${v.spelling ?? "en-GB"} spelling.`,
+    v.do?.length ? `Always: ${v.do.join("; ")}.` : "",
+    v.avoid?.length ? `Never: ${v.avoid.join("; ")}.` : "",
+    `UK rules: no superlatives (best, leading), no guarantees, no "painless", no prescription-only medicine names (e.g. Botox), no "specialist" unless on a GDC specialist list, no pressure selling.`,
+    `Reply with JSON only matching: {"title":str,"hook":str,"caption":str,"hashtags":[str],"altText":str,"frames":[{"heading":str,"body":str,"seconds":num}],"sections":[{"heading":str,"body":str}],"callToAction":str}.`,
+    spec.frames ? `frames: ${spec.frames.min}-${spec.frames.max} items, each body under 160 characters.` : `frames: [].`,
+    spec.captionLimit ? `caption under ${spec.captionLimit} characters.` : `caption: "".`,
+    req.format === "leaflet" || req.format === "newsletter" ? `sections: 3-6, each body 40-120 words.` : `sections: 1-3 short items.`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const user = [
+    `TOPIC: ${req.topic}`,
+    req.callToAction ? `CALL TO ACTION: ${req.callToAction}` : "",
+    "SOURCES:",
+    ...req.sources.map((s, i) => `[${i + 1}] ${s.documentTitle}${s.heading ? ` — ${s.heading}` : ""}\n${s.content.slice(0, 2500)}`),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return { system, user };
+}
+
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+/** Validate untrusted model output into a ContentBody (never trust shape). */
+export function parseDraft(raw: string, format: ContentFormat): ContentBody {
+  const json = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1);
+  const o = JSON.parse(json) as Record<string, unknown>;
+  const spec = FORMATS[format];
+  const frames = Array.isArray(o.frames)
+    ? (o.frames as Record<string, unknown>[]).slice(0, spec.frames?.max ?? 0).map((f) => ({
+        heading: str(f.heading, 90),
+        body: str(f.body, 220),
+        seconds: typeof f.seconds === "number" ? Math.min(15, Math.max(2, f.seconds)) : 5,
+      }))
+    : [];
+  return {
+    title: str(o.title, 120),
+    hook: str(o.hook, 160),
+    caption: str(o.caption, spec.captionLimit || 0),
+    hashtags: Array.isArray(o.hashtags) ? (o.hashtags as unknown[]).map((h) => str(h, 40)).filter((h) => /^#\w+$/.test(h)).slice(0, 10) : [],
+    altText: str(o.altText, 300),
+    frames,
+    sections: Array.isArray(o.sections) ? (o.sections as Record<string, unknown>[]).slice(0, 8).map((s) => ({ heading: str(s.heading, 90), body: str(s.body, 1200) })) : [],
+    callToAction: str(o.callToAction, 160),
+  };
+}
+
+export function citationsFrom(sources: SourcePassage[]): Citation[] {
+  return sources.map((s) => ({ documentTitle: s.documentTitle, heading: s.heading, location: s.location, evidenceLevel: s.evidenceLevel }));
+}
+
+/** All visible text of a draft, for compliance scanning. */
+export function draftText(b: ContentBody): string {
+  return [b.title, b.hook, b.caption, b.callToAction, b.altText, ...b.frames.flatMap((f) => [f.heading, f.body]), ...b.sections.flatMap((s) => [s.heading, s.body])].join("\n");
+}
