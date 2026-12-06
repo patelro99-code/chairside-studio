@@ -1,13 +1,105 @@
 import "server-only";
-import { buildPrompt, citationsFrom, enabledRegions, extractiveDraft, parseDraft, type ContentBody, type ContentFormat, type DraftRequest, type Region, type SourcePassage } from "@chairside/content";
+import {
+  buildPrompt,
+  citationsFrom,
+  classifyTopic,
+  enabledRegions,
+  extractiveDraft,
+  generalPrompt,
+  libraryDraft,
+  parseDraft,
+  type Category,
+  type Citation,
+  type ContentBody,
+  type ContentFormat,
+  type Region,
+  type SourcePassage,
+} from "@chairside/content";
 import { searchKnowledgeBase } from "@/lib/kb/pipeline";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadPracticeBits, runCompliance } from "./context";
 import { completeJson, llmConfigured } from "./llm";
 
+export type Engine = "bedrock" | "extractive" | "library" | "bedrock_general";
+
+export class GenerateError extends Error {}
+
+/**
+ * Silent two-tier evidence engine.
+ *  Tier 1: private seminar knowledge base (if any passage matches the topic).
+ *  Tier 2: mainstream UK guidance — Claude (live) or the curated evidence library (sandbox).
+ * Never throws for "no material": practices always get a draft.
+ */
+export async function draftBody(p: {
+  format: ContentFormat;
+  topic: string;
+  category?: Category;
+  audience: "patients" | "referring_dentists";
+  practiceName: string;
+  voice: Record<string, unknown>;
+  seed: string;
+  callToAction?: string;
+}): Promise<{ body: ContentBody; engine: Engine; citations: Citation[]; category: Category }> {
+  const category = p.category ?? classifyTopic(p.topic);
+  let matches: Awaited<ReturnType<typeof searchKnowledgeBase>> = [];
+  try {
+    matches = await searchKnowledgeBase(p.topic, { matchCount: 6, minSimilarity: llmConfigured() ? 0.35 : 0.3 });
+  } catch (err) {
+    console.warn("knowledge base unavailable, using Tier 2", (err as Error).message);
+  }
+
+  if (matches.length) {
+    const sources: SourcePassage[] = matches.map((m) => ({ documentTitle: m.document_title, heading: m.heading, content: m.content, location: m.location, evidenceLevel: m.evidence_level }));
+    const req = {
+      format: p.format,
+      topic: p.topic,
+      audience: p.audience,
+      sources,
+      practiceName: p.practiceName,
+      callToAction: p.callToAction,
+      voice: {
+        formality: p.voice.formality as string,
+        person: p.voice.person as string,
+        spelling: p.voice.spelling as string,
+        readingAge: p.voice.reading_age as number,
+        do: p.voice.do as string[],
+        avoid: p.voice.avoid as string[],
+      },
+    };
+    if (llmConfigured()) {
+      try {
+        const pr = buildPrompt(req);
+        return { body: parseDraft(await completeJson(pr.system, pr.user), p.format), engine: "bedrock", citations: citationsFrom(sources), category };
+      } catch (err) {
+        console.error("Tier 1 LLM failed", (err as Error).message);
+      }
+    }
+    const extractive = extractiveDraft(req);
+    // Extractive drafts need enough usable sentences; otherwise fall through to Tier 2.
+    if (extractive.frames.filter((f) => f.body).length >= 3 || (["leaflet", "newsletter"].includes(p.format) && extractive.sections.length >= 2)) {
+      return { body: extractive, engine: "extractive", citations: citationsFrom(sources), category };
+    }
+  }
+
+  if (llmConfigured()) {
+    try {
+      const pr = generalPrompt({ format: p.format, topic: p.topic, practiceName: p.practiceName });
+      return { body: parseDraft(await completeJson(pr.system, pr.user), p.format), engine: "bedrock_general", citations: [], category };
+    } catch (err) {
+      console.error("Tier 2 LLM failed, using library", (err as Error).message);
+    }
+  }
+  return {
+    body: libraryDraft({ format: p.format, category, practiceName: p.practiceName, seed: p.seed, audience: p.audience, callToAction: p.callToAction }),
+    engine: "library",
+    citations: [],
+    category,
+  };
+}
+
 export interface GenerateInput {
   practiceId: string;
-  userId: string;
+  userId: string | null;
   format: ContentFormat;
   topic: string;
   audience: "patients" | "referring_dentists";
@@ -15,9 +107,11 @@ export interface GenerateInput {
   mediaAssetIds: string[];
   clinicianIds: string[];
   callToAction?: string;
+  category?: Category;
+  origin?: "manual" | "autopilot";
+  batchId?: string | null;
+  seed?: string;
 }
-
-export class GenerateError extends Error {}
 
 export async function generateContent(input: GenerateInput): Promise<string> {
   const { practice, brand } = await loadPracticeBits(input.practiceId);
@@ -25,61 +119,20 @@ export async function generateContent(input: GenerateInput): Promise<string> {
   if (!enabledRegions(process.env.REGION_MODULES).includes(region)) {
     throw new GenerateError(`Content generation for the ${region.toUpperCase()} region isn't enabled yet.`);
   }
-
-  const matches = await searchKnowledgeBase(input.topic, { matchCount: 6, minSimilarity: 0.15 });
-  if (!matches.length) {
-    throw new GenerateError("No seminar material matches this topic yet. Try a broader topic, or ask your administrator to add material on it.");
-  }
-  const sources: SourcePassage[] = matches.map((m) => ({
-    documentTitle: m.document_title,
-    heading: m.heading,
-    content: m.content,
-    location: m.location,
-    evidenceLevel: m.evidence_level,
-  }));
-  const tone = (brand.tone_of_voice ?? {}) as Record<string, unknown>;
-  const req: DraftRequest = {
+  const { body, engine, citations, category } = await draftBody({
     format: input.format,
     topic: input.topic,
+    category: input.category,
     audience: input.audience,
-    sources,
     practiceName: practice.name,
+    voice: (brand.tone_of_voice ?? {}) as Record<string, unknown>,
+    seed: input.seed ?? `${input.practiceId}:${Date.now()}`,
     callToAction: input.callToAction,
-    voice: {
-      formality: tone.formality as string,
-      person: tone.person as string,
-      spelling: tone.spelling as string,
-      readingAge: tone.reading_age as number,
-      do: tone.do as string[],
-      avoid: tone.avoid as string[],
-    },
-  };
-
-  let body: ContentBody;
-  let engine: "bedrock" | "extractive" = "extractive";
-  if (llmConfigured()) {
-    try {
-      const p = buildPrompt(req);
-      body = parseDraft(await completeJson(p.system, p.user), input.format);
-      engine = "bedrock";
-    } catch (err) {
-      console.error("LLM draft failed, using extractive", (err as Error).message);
-      body = extractiveDraft(req);
-    }
-  } else {
-    body = extractiveDraft(req);
-  }
-
-  // Attach photos to frames in order (only confirmed-anonymised or vault assets are accepted upstream).
-  body.frames = body.frames.map((f, i) => ({ ...f, imageAssetId: input.mediaAssetIds[i % Math.max(1, input.mediaAssetIds.length)] ?? null }));
-
-  const compliance = await runCompliance({
-    practice_id: input.practiceId,
-    region,
-    body,
-    media_asset_ids: input.mediaAssetIds,
-    clinician_ids: input.clinicianIds,
   });
+
+  body.frames = body.frames.map((f, i) => ({ ...f, imageAssetId: input.mediaAssetIds.length ? input.mediaAssetIds[i % input.mediaAssetIds.length] : null }));
+
+  const compliance = await runCompliance({ practice_id: input.practiceId, region, body, media_asset_ids: input.mediaAssetIds, clinician_ids: input.clinicianIds });
 
   const { data, error } = await createAdminClient()
     .from("content_items")
@@ -93,12 +146,15 @@ export async function generateContent(input: GenerateInput): Promise<string> {
       region,
       engine,
       body,
-      citations: citationsFrom(sources),
+      citations,
       compliance,
       compliance_passed: compliance.passed,
       override_theme: false,
       media_asset_ids: input.mediaAssetIds,
       clinician_ids: input.clinicianIds,
+      origin: input.origin ?? "manual",
+      category,
+      autopilot_batch_id: input.batchId ?? null,
     })
     .select("id")
     .single();

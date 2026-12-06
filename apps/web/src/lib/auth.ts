@@ -33,7 +33,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
  */
 export async function requireSuperAdmin(): Promise<SessionUser> {
   const user = await getSessionUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/sign-in");
   if (!user.isSuperAdmin) notFound();
   return user;
 }

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PracticePicker() {
   const user = await getSessionUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/sign-in");
   const supabase = await createClient();
   const { data } = await supabase.from("practice_members").select("role, practices(id, name)").eq("user_id", user.id);
   const practices = (data ?? [])

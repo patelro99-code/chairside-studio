@@ -88,7 +88,7 @@ export async function schedulePost(p: { practiceId: string; practiceName: string
   const live = ayrshareConfigured();
   const { data: row, error } = await db
     .from("scheduled_posts")
-    .insert({ practice_id: p.practiceId, content_item_id: p.itemId, platforms: p.platforms, caption: p.caption, scheduled_for: p.scheduledFor.toISOString(), provider: live ? "ayrshare" : "sandbox", created_by: p.userId })
+    .insert({ practice_id: p.practiceId, content_item_id: p.itemId, platforms: p.platforms, caption: p.caption, scheduled_for: p.scheduledFor.toISOString(), provider: live ? "ayrshare" : "sandbox", created_by: p.userId || null })
     .select("id")
     .single();
   if (error || !row) throw new Error(error?.message ?? "Couldn't schedule");

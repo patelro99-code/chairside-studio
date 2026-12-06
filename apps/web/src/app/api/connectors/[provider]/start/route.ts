@@ -12,7 +12,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ prov
   await requirePracticeRole(practiceId, ["owner", "clinician"]);
 
   const nonce = randomBytes(24).toString("base64url");
-  const state = `${nonce}.${practiceId}`;
+  const purpose = req.nextUrl.searchParams.get("purpose") === "watch" ? "watch" : "import";
+  const state = `${nonce}.${practiceId}.${purpose}`;
   (await cookies()).set(`oauth_${provider}`, state, {
     httpOnly: true,
     secure: true,

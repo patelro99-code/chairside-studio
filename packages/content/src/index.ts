@@ -6,3 +6,7 @@ export * from "./render";
 export * from "./print";
 export * from "./qr";
 export * from "./integrations";
+export * from "./library";
+export * from "./autopilot";
+export * from "./orchestrator";
+export * from "./design";

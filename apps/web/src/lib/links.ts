@@ -18,7 +18,7 @@ export async function createShortLink(p: { practiceId: string; userId: string; d
     const slug = newSlug();
     const { data, error } = await db
       .from("short_links")
-      .insert({ practice_id: p.practiceId, slug, destination: finalDest, label: p.label ?? null, content_item_id: p.contentItemId ?? null, created_by: p.userId })
+      .insert({ practice_id: p.practiceId, slug, destination: finalDest, label: p.label ?? null, content_item_id: p.contentItemId ?? null, created_by: p.userId || null })
       .select("id, slug")
       .single();
     if (!error && data) return data as { id: string; slug: string };

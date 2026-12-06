@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const tokenHash = params.get("token_hash");
   const type = params.get("type") as EmailOtpType | null;
-  const next = safeNextPath(params.get("next"), "/");
+  const next = safeNextPath(params.get("next"), "/portal");
 
   if (!tokenHash || !type || !ALLOWED.includes(type)) {
     return NextResponse.redirect(new URL("/login?error=link", request.url));

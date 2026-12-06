@@ -11,6 +11,9 @@ const nextConfig: NextConfig = {
     "/app/[practiceId]/content/[itemId]/download/[kind]": ["./fonts/**/*"],
     "/app/[practiceId]/content/[itemId]": ["./fonts/**/*"],
     "/api/inngest": ["./fonts/**/*"],
+    "/app/[practiceId]": ["./fonts/**/*"],
+    "/app/[practiceId]/setup": ["./fonts/**/*"],
+    "/app/[practiceId]/designs": ["./fonts/**/*"],
   },
   async headers() {
     return [

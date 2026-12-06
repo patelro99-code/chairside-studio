@@ -171,7 +171,8 @@ export function googleDriveSource(c: ProviderCredentials, f: Fetch = fetch): Pho
         access_type: "offline",
         prompt: "consent",
         include_granted_scopes: "true",
-        scope: "https://www.googleapis.com/auth/drive.readonly",
+        // drive.readonly reads the watch folder; drive.file lets us create it.
+        scope: "https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file",
         state,
       })}`,
     exchangeCode: async (code, redirectUri) =>
@@ -221,7 +222,8 @@ export function googleDriveSource(c: ProviderCredentials, f: Fetch = fetch): Pho
 
 export function oneDriveSource(c: ProviderCredentials, f: Fetch = fetch): PhotoSource {
   const AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0";
-  const SCOPE = "offline_access Files.Read User.Read";
+  // Files.ReadWrite is needed only to create the watch folder; we never write files.
+  const SCOPE = "offline_access Files.ReadWrite User.Read";
   type Item = { id: string; name: string; size?: number; lastModifiedDateTime?: string; file?: { mimeType?: string } };
   return {
     key: "onedrive",

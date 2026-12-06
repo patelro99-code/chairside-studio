@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ prov
   const ok = expected.length > 0 && expected.length === state.length && timingSafeEqual(Buffer.from(expected), Buffer.from(state));
   if (!ok || !code) return new NextResponse("This sign-in link has expired. Please try connecting again.", { status: 400 });
 
-  const practiceId = state.split(".")[1];
+  const [, practiceId, purpose] = state.split(".");
   const { userId } = await requirePracticeRole(practiceId, ["owner", "clinician"]);
   const { source: src, live } = source(provider);
   try {
@@ -27,5 +27,5 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ prov
     console.error("connector callback", provider, (err as Error).message);
     return NextResponse.redirect(`${appUrl()}/app/${practiceId}/media?connect_error=${provider}`);
   }
-  return NextResponse.redirect(`${appUrl()}/app/${practiceId}/media/import/${provider}`);
+  return NextResponse.redirect(purpose === "watch" ? `${appUrl()}/app/${practiceId}/setup?watch=${provider}` : `${appUrl()}/app/${practiceId}/media/import/${provider}`);
 }

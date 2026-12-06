@@ -7,28 +7,10 @@ import type { ResolvedTheme } from "./theme";
  * (sharp) and the browser draw frames for video export with the same layout.
  */
 
-export function escapeXml(s: string): string {
-  return s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]!);
-}
+import { aestheticFor, escapeXml, renderDesignSvg, wrap } from "./design";
+import type { Aesthetic } from "./orchestrator";
 
-/** Greedy wrap by average glyph width (good enough for layout; fonts are proportional). */
-export function wrap(text: string, maxChars: number, maxLines: number): string[] {
-  const words = text.replace(/\s+/g, " ").trim().split(" ");
-  const lines: string[] = [];
-  let line = "";
-  for (const w of words) {
-    if ((line + " " + w).trim().length > maxChars) {
-      if (line) lines.push(line);
-      line = w;
-      if (lines.length === maxLines) break;
-    } else line = `${line} ${w}`.trim();
-  }
-  if (line && lines.length < maxLines) lines.push(line);
-  if (lines.length === maxLines && words.join(" ").length > lines.join(" ").length) {
-    lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, "…");
-  }
-  return lines;
-}
+export { escapeXml, wrap };
 
 export interface RenderOptions {
   format: ContentFormat;
@@ -37,61 +19,22 @@ export interface RenderOptions {
   disclosure: string;
   /** data: URL or absolute URL of the (anonymised) photo for this frame. */
   imageHref?: string | null;
+  /** Second photo: renders a before/after split with imageHref as "before". */
+  afterImageHref?: string | null;
   logoHref?: string | null;
+  qrSvgInner?: string | null;
+  aesthetic?: Aesthetic | null;
+  kicker?: string | null;
   index?: number;
   total?: number;
 }
 
+/** One frame of any visual format, in the asset's aesthetic (defaults from the Brand Kit style). */
 export function renderFrameSvg(frame: Frame, o: RenderOptions): string {
-  const spec = FORMATS[o.format];
-  const W = spec.width || 1080;
-  const H = spec.height || 1350;
-  const t = o.theme;
-  const pad = Math.round(W * 0.07);
-  const landscape = W > H;
-  const radius = t.style_preset === "modern_bold" ? 8 : t.style_preset === "luxury_aesthetic" ? 0 : 28;
-  const headingSize = Math.round((landscape ? H : W) * (landscape ? 0.075 : 0.068));
-  const bodySize = Math.round(headingSize * 0.52);
-  const footerH = Math.round(H * (landscape ? 0.09 : 0.075));
-  const footerSize = Math.max(18, Math.round(footerH * 0.28));
-  const imgH = o.imageHref ? Math.round((H - footerH) * (landscape ? 1 : 0.48)) : 0;
-  const imgW = o.imageHref && landscape ? Math.round(W * 0.48) : W;
-
-  const textX = landscape && o.imageHref ? imgW + pad : pad;
-  const textW = landscape && o.imageHref ? W - imgW - pad * 2 : W - pad * 2;
-  const charsPerLineHeading = Math.max(12, Math.floor(textW / (headingSize * 0.55)));
-  const charsPerLineBody = Math.max(18, Math.floor(textW / (bodySize * 0.5)));
-  const headLines = wrap(frame.heading, charsPerLineHeading, 3);
-  const bodyLines = wrap(frame.body, charsPerLineBody, landscape ? 6 : o.imageHref ? 6 : 10);
-
-  let y = landscape || !o.imageHref ? pad + headingSize * 1.6 : imgH + pad + headingSize;
-  const head = headLines
-    .map((l, i) => `<text x="${textX}" y="${y + i * headingSize * 1.15}" font-size="${headingSize}" font-weight="700" fill="${t.headingColor}" font-family="${escapeXml(t.heading_font)}, sans-serif">${escapeXml(l)}</text>`)
-    .join("");
-  y += headLines.length * headingSize * 1.15 + bodySize * 0.8;
-  const body = bodyLines
-    .map((l, i) => `<text x="${textX}" y="${y + i * bodySize * 1.4}" font-size="${bodySize}" fill="${t.bodyColor}" font-family="${escapeXml(t.body_font)}, sans-serif">${escapeXml(l)}</text>`)
-    .join("");
-
-  const image = o.imageHref
-    ? `<defs><clipPath id="ph"><rect x="0" y="0" width="${imgW}" height="${landscape ? H - footerH : imgH}" rx="${landscape ? 0 : radius}"/></clipPath></defs>
-       <image href="${escapeXml(o.imageHref)}" x="0" y="0" width="${imgW}" height="${landscape ? H - footerH : imgH}" preserveAspectRatio="xMidYMid slice" clip-path="url(#ph)"/>`
-    : `<rect x="${pad}" y="${pad}" width="${Math.round(W * 0.12)}" height="${Math.round(H * 0.008)}" fill="${t.color_accent}"/>`;
-
-  const counter = o.total && o.total > 1 ? `<text x="${W - pad}" y="${pad}" text-anchor="end" font-size="${bodySize * 0.7}" fill="${t.bodyColor}" font-family="${escapeXml(t.body_font)}, sans-serif">${(o.index ?? 0) + 1}/${o.total}</text>` : "";
-  const logo = o.logoHref
-    ? `<image href="${escapeXml(o.logoHref)}" x="${W - pad - W * 0.22}" y="${H - footerH - pad * 0.3 - H * 0.05}" width="${W * 0.22}" height="${H * 0.05}" preserveAspectRatio="xMaxYMid meet"/>`
-    : "";
-  const footerLines = wrap(o.disclosure, Math.floor((W - pad * 2) / (footerSize * 0.5)), 2);
-  const footer = `<rect x="0" y="${H - footerH}" width="${W}" height="${footerH}" fill="${t.footerBackground}"/>
-    ${footerLines
-      .map((l, i) => `<text x="${pad}" y="${H - footerH + footerH * (footerLines.length === 1 ? 0.6 : 0.4 + i * 0.36)}" font-size="${footerSize}" fill="${t.footerText}" font-family="${escapeXml(t.body_font)}, sans-serif">${escapeXml(l)}</text>`)
-      .join("")}`;
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <rect width="${W}" height="${H}" fill="${t.color_surface}"/>
-  ${image}${counter}${head}${body}${logo}${footer}
-</svg>`;
+  return renderDesignSvg(frame, {
+    ...o,
+    aesthetic: o.aesthetic ?? aestheticFor(o.theme.style_preset),
+  });
 }
 
 /** Frames to render for a format (posts become one frame from the hook). */
