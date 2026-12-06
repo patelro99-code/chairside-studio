@@ -5,10 +5,12 @@ export {
   BedrockTitanEmbedder,
   DevHashEmbedder,
   createEmbedder,
+  hasAwsCredentials,
   toPgVector,
   EMBEDDING_DIMENSIONS,
   type Embedder,
   type EmbeddingProvider,
+  type EmbedderEnv,
 } from "./embed";
 
 /** Text sent to the embedding model: document context + passage. Stored content stays clean. */

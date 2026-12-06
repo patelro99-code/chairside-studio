@@ -94,22 +94,38 @@ function fnv1a(s: string): number {
   return h >>> 0;
 }
 
-export type EmbeddingProvider = "bedrock" | "dev-hash";
+export type EmbeddingProvider = "auto" | "bedrock" | "dev-hash";
 
-export function createEmbedder(env: {
+export interface EmbedderEnv {
+  [key: string]: string | undefined;
   EMBEDDINGS_PROVIDER?: string;
   AWS_REGION?: string;
+  AWS_ACCESS_KEY_ID?: string;
+  AWS_SECRET_ACCESS_KEY?: string;
+  AWS_ROLE_ARN?: string;
+  AWS_PROFILE?: string;
   BEDROCK_EMBEDDING_MODEL_ID?: string;
-  NODE_ENV?: string;
-}): Embedder {
-  const provider = (env.EMBEDDINGS_PROVIDER ?? "bedrock") as EmbeddingProvider;
-  if (provider === "dev-hash") {
-    if (env.NODE_ENV === "production") {
-      throw new Error("EMBEDDINGS_PROVIDER=dev-hash is for local development only.");
-    }
-    return new DevHashEmbedder();
+}
+
+/** True when the AWS SDK will find credentials (keys, an OIDC role, or a CLI profile). */
+export function hasAwsCredentials(env: EmbedderEnv): boolean {
+  return Boolean(
+    (env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY) || env.AWS_ROLE_ARN || env.AWS_PROFILE,
+  );
+}
+
+/**
+ * "auto" (default): Bedrock when AWS credentials are present, otherwise the
+ * offline dev-hash sandbox. Documents record which model embedded them, so
+ * switching to Bedrock later only needs a Re-process.
+ */
+export function createEmbedder(env: EmbedderEnv): Embedder {
+  const provider = (env.EMBEDDINGS_PROVIDER || "auto") as EmbeddingProvider;
+  const useBedrock = provider === "bedrock" || (provider === "auto" && hasAwsCredentials(env));
+  if (provider !== "auto" && provider !== "bedrock" && provider !== "dev-hash") {
+    throw new Error(`Unknown EMBEDDINGS_PROVIDER "${provider}"`);
   }
-  if (provider !== "bedrock") throw new Error(`Unknown EMBEDDINGS_PROVIDER "${provider}"`);
+  if (!useBedrock) return new DevHashEmbedder();
   if (!env.AWS_REGION) throw new Error("AWS_REGION must be set for Bedrock embeddings (eu-west-2 for the UK cell).");
   return new BedrockTitanEmbedder({ region: env.AWS_REGION, modelId: env.BEDROCK_EMBEDDING_MODEL_ID });
 }

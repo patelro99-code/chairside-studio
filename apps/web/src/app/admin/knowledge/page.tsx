@@ -4,6 +4,8 @@ import { deleteDocument, reprocessDocument } from "./actions";
 import { UploadForm } from "./upload-form";
 
 export const dynamic = "force-dynamic";
+// Sandbox mode runs ingestion inside the server action after it responds.
+export const maxDuration = 300;
 
 interface DocRow {
   id: string;

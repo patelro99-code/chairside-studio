@@ -8,7 +8,6 @@ import {
   toPgVector,
   type SourceType,
 } from "@chairside/rag";
-import { serverEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const KB_BUCKET = "kb-source";
@@ -43,8 +42,7 @@ async function loadDocument(documentId: string): Promise<KbDocumentRow> {
  */
 export async function prepareChunks(documentId: string): Promise<{ chunkCount: number; pageCount: number | null }> {
   const doc = await loadDocument(documentId);
-  const env = serverEnv();
-  const embedder = createEmbedder(env);
+  const embedder = createEmbedder(process.env);
 
   await kb()
     .from("documents")
@@ -94,7 +92,7 @@ export async function prepareChunks(documentId: string): Promise<{ chunkCount: n
  */
 export async function embedNextBatch(documentId: string): Promise<number> {
   const doc = await loadDocument(documentId);
-  const embedder = createEmbedder(serverEnv());
+  const embedder = createEmbedder(process.env);
 
   const { data: pending, error } = await kb()
     .from("chunks")
@@ -159,7 +157,7 @@ export async function searchKnowledgeBase(
   query: string,
   opts: { matchCount?: number; minSimilarity?: number; topic?: string | null } = {},
 ): Promise<KbMatch[]> {
-  const embedder = createEmbedder(serverEnv());
+  const embedder = createEmbedder(process.env);
   const [vector] = await embedder.embed([query]);
   const { data, error } = await kb().rpc("match_chunks", {
     query_embedding: toPgVector(vector),

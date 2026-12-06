@@ -4,7 +4,9 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { detectSourceType, MIME_BY_SOURCE } from "@chairside/rag";
-import { inngest, KB_DOCUMENT_UPLOADED } from "@/inngest/client";
+import { KB_DOCUMENT_UPLOADED } from "@/inngest/client";
+import { dispatch } from "@/lib/jobs";
+import "@/lib/kb/jobs";
 import { requireSuperAdmin } from "@/lib/auth";
 import { EVIDENCE_LEVELS } from "@/lib/kb/constants";
 import { KB_BUCKET } from "@/lib/kb/pipeline";
@@ -121,7 +123,7 @@ export async function registerDocument(input: z.input<typeof registerSchema>): P
   }
 
   try {
-    await inngest.send({ name: KB_DOCUMENT_UPLOADED, data: { documentId: doc.id } });
+    await dispatch(KB_DOCUMENT_UPLOADED, { documentId: doc.id });
   } catch {
     await admin
       .schema("kb")
@@ -145,7 +147,7 @@ export async function reprocessDocument(formData: FormData): Promise<void> {
   const id = idSchema.parse(formData.get("id"));
   const admin = createAdminClient();
   await admin.schema("kb").from("documents").update({ status: "uploaded", error: null }).eq("id", id);
-  await inngest.send({ name: KB_DOCUMENT_UPLOADED, data: { documentId: id } });
+  await dispatch(KB_DOCUMENT_UPLOADED, { documentId: id });
   revalidatePath("/admin/knowledge");
 }
 

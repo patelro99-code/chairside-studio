@@ -12,8 +12,8 @@ export const publicEnv = z
   });
 
 const serverSchema = z.object({
-  SUPABASE_SECRET_KEY: z.string().min(20),
-  EMBEDDINGS_PROVIDER: z.enum(["bedrock", "dev-hash"]).default("bedrock"),
+  SUPABASE_SECRET_KEY: z.string().min(20).optional(),
+  EMBEDDINGS_PROVIDER: z.enum(["auto", "bedrock", "dev-hash"]).default("auto"),
   AWS_REGION: z.string().default("eu-west-2"),
   BEDROCK_EMBEDDING_MODEL_ID: z.string().default("amazon.titan-embed-text-v2:0"),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),

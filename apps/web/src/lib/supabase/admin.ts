@@ -8,7 +8,11 @@ import { publicEnv, serverEnv } from "@/lib/env";
  * and only call it after an explicit authorisation check such as requireSuperAdmin().
  */
 export function createAdminClient() {
-  return createClient(publicEnv.NEXT_PUBLIC_SUPABASE_URL, serverEnv().SUPABASE_SECRET_KEY, {
+  const key = serverEnv().SUPABASE_SECRET_KEY;
+  if (!key) {
+    throw new Error("SUPABASE_SECRET_KEY is not set. Add it in Vercel → Settings → Environment Variables and redeploy.");
+  }
+  return createClient(publicEnv.NEXT_PUBLIC_SUPABASE_URL, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }

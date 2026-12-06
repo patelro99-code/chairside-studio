@@ -1,0 +1,62 @@
+import "server-only";
+
+/**
+ * Single source of truth for which external services are live and which run
+ * in sandbox mode. Every adapter asks here; nothing else reads raw env vars
+ * to decide "live vs sandbox". Adding credentials in Vercel and redeploying
+ * flips a feature to live with no code change.
+ */
+
+const has = (...keys: string[]) => keys.every((k) => Boolean(process.env[k]?.trim()));
+
+export interface IntegrationStatus {
+  key: string;
+  label: string;
+  live: boolean;
+  required: boolean;
+  envVars: string[];
+  sandboxBehaviour: string;
+}
+
+export function awsConfigured(): boolean {
+  return (
+    has("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY") || has("AWS_ROLE_ARN") || has("AWS_PROFILE")
+  );
+}
+
+export function inngestConfigured(): boolean {
+  return has("INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY") || process.env.INNGEST_DEV === "1";
+}
+
+export function supabaseSecretConfigured(): boolean {
+  return has("SUPABASE_SECRET_KEY");
+}
+
+export function integrationStatuses(): IntegrationStatus[] {
+  return [
+    {
+      key: "supabase",
+      label: "Supabase service key",
+      live: supabaseSecretConfigured(),
+      required: true,
+      envVars: ["SUPABASE_SECRET_KEY"],
+      sandboxBehaviour: "Admin and server features cannot run without it.",
+    },
+    {
+      key: "bedrock",
+      label: "AWS Bedrock (embeddings, AI generation, face checks)",
+      live: awsConfigured(),
+      required: false,
+      envVars: ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION"],
+      sandboxBehaviour: "Offline word-matching search and template-based drafts.",
+    },
+    {
+      key: "inngest",
+      label: "Inngest (background jobs)",
+      live: inngestConfigured(),
+      required: false,
+      envVars: ["INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"],
+      sandboxBehaviour: "Jobs run inside the request after the response is sent.",
+    },
+  ];
+}
