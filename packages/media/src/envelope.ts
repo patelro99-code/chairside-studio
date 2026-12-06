@@ -32,7 +32,9 @@ export function keyFingerprint(key: Buffer): string {
 
 export function parseMasterKey(raw: string | undefined): Buffer | null {
   if (!raw?.trim()) return null;
-  const v = raw.trim();
+  // Accept keys pasted with stray formatting (quotes, backticks, Markdown link syntax).
+  const hex = raw.match(/\b[0-9a-fA-F]{64}\b/);
+  const v = hex ? hex[0] : raw.trim().replace(/^[`'"\[(]+|[`'"\])]+$/g, "");
   const buf = /^[0-9a-f]{64}$/i.test(v) ? Buffer.from(v, "hex") : Buffer.from(v, "base64");
   if (buf.length !== 32) throw new Error("VAULT_MASTER_KEY must be 32 bytes (64 hex chars or base64).");
   return buf;

@@ -125,6 +125,8 @@ describe("envelope encryption", () => {
   it("parses master keys strictly and derives a deterministic sandbox key", () => {
     expect(() => parseMasterKey("short")).toThrow();
     expect(parseMasterKey(undefined)).toBeNull();
+    expect(parseMasterKey("[" + "b".repeat(64) + "](" + "b".repeat(64) + ")")!.equals(Buffer.alloc(32, 0xbb))).toBe(true);
+    expect(parseMasterKey("`" + "c".repeat(64) + "`")!.length).toBe(32);
     expect(parseMasterKey(Buffer.alloc(32, 7).toString("base64"))!.length).toBe(32);
     expect(sandboxMasterKey("s").equals(sandboxMasterKey("s"))).toBe(true);
   });

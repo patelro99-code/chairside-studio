@@ -1,6 +1,9 @@
 /** Public base URL of this deployment, for links in emails and redirects. */
 export function appUrl(): string {
-  const explicit = process.env.APP_URL?.replace(/\/$/, "");
+  // Tolerate values pasted with formatting, e.g. "[https://x](https://x)", quotes or backticks.
+  const raw = process.env.APP_URL ?? "";
+  const match = raw.match(/https?:\/\/[^\s\])"'`<>]+/);
+  const explicit = match?.[0].replace(/\/+$/, "");
   if (explicit) return explicit;
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
