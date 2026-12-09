@@ -61,6 +61,14 @@ export async function refreshLinkedPlatforms(practiceId: string, practiceName: s
 /** Renders the item's frames to PNG, stores them privately, returns 7-day signed URLs for the publisher. */
 async function mediaUrls(item: ContentItemRow, postId: string): Promise<{ paths: string[]; urls: string[] }> {
   const db = createAdminClient();
+  if (item.edited_export_paths?.length) {
+    const urls: string[] = [];
+    for (const p of item.edited_export_paths.slice(0, 10)) {
+      const { data } = await db.storage.from("published-media").createSignedUrl(p, 7 * 86400);
+      if (data?.signedUrl) urls.push(data.signedUrl);
+    }
+    return { paths: item.edited_export_paths, urls };
+  }
   let shortUrl: string | null = null;
   if (item.short_link_id) {
     const { data } = await db.from("short_links").select("slug").eq("id", item.short_link_id).maybeSingle();

@@ -28,26 +28,37 @@ export interface WorkspaceFlags {
   show_billing: boolean;
   access: "full" | "paywall" | "read_only";
   billing_state: string | null;
+  /** Studio Pro entitlement (external editors). Never a price. */
+  pro: boolean;
 }
 
 export async function workspaceFlags(practiceId: string): Promise<WorkspaceFlags> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("workspace_flags", { p_practice_id: practiceId });
-  return (data as WorkspaceFlags) ?? { show_billing: false, access: "full", billing_state: null };
+  return { show_billing: false, access: "full", billing_state: null, pro: false, ...((data as Partial<WorkspaceFlags>) ?? {}) };
 }
 
-export async function checkoutUrl(p: { practiceId: string; email: string | null; returnBase: string }): Promise<string> {
+/** Studio Pro is offered at conversion only when its Stripe price exists. */
+export function proAvailable(): boolean {
+  return Boolean(process.env.STRIPE_PRO_PRICE_ID?.trim());
+}
+export const PRO_PRICE_LABEL = process.env.STUDIO_PRO_PRICE_LABEL?.trim() || null;
+
+export async function checkoutUrl(p: { practiceId: string; email: string | null; returnBase: string; plan?: "studio" | "studio_pro" }): Promise<string> {
+  const plan = p.plan === "studio_pro" && proAvailable() ? "studio_pro" : "studio";
   const db = createAdminClient();
   const { data: b } = await db.schema("billing").from("practice_billing").select("stripe_customer_id").eq("practice_id", p.practiceId).single();
   const form: Record<string, string> = {
     mode: "subscription",
-    "line_items[0][price]": process.env.STRIPE_PRICE_ID!,
+    "line_items[0][price]": plan === "studio_pro" ? process.env.STRIPE_PRO_PRICE_ID! : process.env.STRIPE_PRICE_ID!,
     "line_items[0][quantity]": "1",
     success_url: `${p.returnBase}/billing?status=success`,
     cancel_url: `${p.returnBase}/billing?status=cancelled`,
     client_reference_id: p.practiceId,
     "metadata[practice_id]": p.practiceId,
     "subscription_data[metadata][practice_id]": p.practiceId,
+    "metadata[plan]": plan,
+    "subscription_data[metadata][plan]": plan,
     "automatic_tax[enabled]": process.env.STRIPE_AUTOMATIC_TAX === "1" ? "true" : "false",
     billing_address_collection: "required",
     allow_promotion_codes: "true",

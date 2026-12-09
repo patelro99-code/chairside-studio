@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Logo } from "@/components/ui";
 import { EmailFrame, InstagramChrome, PaperFrame, PhoneFrame, TvFrame } from "@/components/mockups";
 import { HomeCarousel } from "@/components/home-carousel";
 import { getSessionUser } from "@/lib/auth";
@@ -16,21 +17,16 @@ export default async function Home() {
   const [user, s] = await Promise.all([getSessionUser(), showcase()]);
 
   return (
-    <div className="overflow-x-hidden bg-[#FBFAF7] text-stone-900">
+    <div className="overflow-x-hidden bg-surface text-ink">
       {/* Nav */}
-      <header className="sticky top-0 z-40 border-b border-white/40 bg-white/70 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-line bg-surface/85 backdrop-blur">
         <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-teal-500 via-sky-500 to-fuchsia-500 text-white shadow-lg" aria-hidden>
-              ✦
-            </span>
-            <span className="text-lg font-bold tracking-tight">Chairside Studio</span>
-          </Link>
+          <Logo />
           <div className="flex items-center gap-3">
-            <a href="#pilot" className="hidden rounded-full px-4 py-2 text-sm font-semibold text-stone-700 hover:text-stone-950 sm:block">
+            <a href="#pilot" className="hidden rounded-full px-4 py-2 text-sm text-stone-600 hover:text-ink sm:block">
               Invite-only clinical pilot
             </a>
-            <Link href={user ? homeFor(user) : "/login"} className="rounded-full bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-stone-700">
+            <Link href={user ? homeFor(user) : "/login"} className="rounded-full bg-ink px-5 py-2 text-sm font-medium text-white transition hover:bg-stone-800">
               {user ? "Open Studio" : "Sign In"}
             </Link>
           </div>
@@ -39,7 +35,7 @@ export default async function Home() {
 
       {/* Hero */}
       <section className="relative">
-        <div className="pointer-events-none absolute -left-40 -top-20 h-[32rem] w-[32rem] rounded-full bg-teal-300/40 blur-3xl" />
+        <div className="pointer-events-none absolute -left-40 -top-20 h-[32rem] w-[32rem] rounded-full bg-teal-200/25 blur-3xl" />
         <div className="pointer-events-none absolute -right-40 top-10 h-[34rem] w-[34rem] rounded-full bg-fuchsia-300/40 blur-3xl" />
         <div className="pointer-events-none absolute bottom-0 left-1/3 h-[24rem] w-[24rem] rounded-full bg-amber-200/50 blur-3xl" />
         <div className="relative mx-auto grid max-w-7xl gap-14 px-6 pb-20 pt-16 lg:grid-cols-[1.05fr_1fr] lg:pt-24">
@@ -49,19 +45,19 @@ export default async function Home() {
             </p>
             <h1 className="mt-6 text-5xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">
               One sentence in.
-              <span className="block bg-gradient-to-r from-teal-600 via-sky-600 to-fuchsia-600 bg-clip-text text-transparent">A week of beautiful patient content out.</span>
+              <span className="block text-stone-500">A week of beautiful patient content out.</span>
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-stone-600">
               Chairside Studio turns your clinical photos and a single request into on-brand Instagram carousels, Reels, waiting-room TV slides, leaflets and newsletters. Evidence-based, GDC- and ASA-aware, and ready to post.
             </p>
-            <div className="mt-8 rounded-3xl bg-gradient-to-r from-teal-400 via-sky-400 to-fuchsia-400 p-[2px] shadow-xl shadow-sky-500/10">
+            <div className="mt-8 rounded-3xl bg-line p-px shadow-xl shadow-stone-900/5">
               <div className="rounded-[22px] bg-white px-5 py-4">
                 <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">Try saying</p>
                 <p className="mt-1 text-lg font-medium text-stone-800">“Create an Instagram carousel, a waiting-room TV slide and an A5 reception flyer explaining dental implants using my latest implant photos.”</p>
               </div>
             </div>
             <div className="mt-8 flex flex-wrap gap-3">
-              <a href="#pilot" className="rounded-full bg-gradient-to-r from-teal-600 to-sky-600 px-7 py-3.5 font-semibold text-white shadow-lg shadow-sky-600/25 transition hover:brightness-110">
+              <a href="#pilot" className="rounded-full bg-ink px-6 py-3 font-medium text-white transition hover:bg-stone-800">
                 Join the invite-only pilot
               </a>
               <Link href="/login" className="rounded-full bg-white px-7 py-3.5 font-semibold text-stone-800 shadow-sm ring-1 ring-stone-200 hover:ring-stone-400">
@@ -167,7 +163,7 @@ export default async function Home() {
       </section>
 
       {/* Pilot */}
-      <section id="pilot" className="relative overflow-hidden bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 py-24 text-white">
+      <section id="pilot" className="relative overflow-hidden bg-ink py-24 text-white">
         <div className="pointer-events-none absolute -right-20 -top-20 h-96 w-96 rounded-full bg-white/10 blur-2xl" />
         <div className="relative mx-auto grid max-w-6xl gap-12 px-6 lg:grid-cols-2">
           <div>

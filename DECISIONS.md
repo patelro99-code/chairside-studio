@@ -67,3 +67,15 @@ Short log of choices made while building. Newest last.
 - **Two-tier evidence.** Tier 1 = private seminar KB (similarity threshold); Tier 2 = Bedrock writing to mainstream UK guidance, or the curated compliance-tested library in sandbox. Practices never see source titles, and `scrubInternalRefs()` removes any sentence mentioning UCL/Eastman/seminar/lectures from generated copy (tested).
 - **Autonomous photo sync.** Watch-folder sync (Inngest every 5 min + "Sync now") now auto-detects the likely clinical folder (`suggestWatchFolders`), and auto-tags imports by treatment from the file name without storing the name. Only the authorised folder is ever listed (tested per provider).
 - **Autopilot.** Per-photo packs (earlier attempt) plus a weekly goodwill pack (Mondays 07:15 UK) from seasonal topics and recent photos. Default is one-tap approval; "full" autopilot approves/schedules only items whose photos are confirmed and whose compliance passes.
+
+## Sprint 7: Redesign + Studio Pro editors
+
+- **One design system.** Tokens in `globals.css` (`ink`, `surface`, `line`, `accent`), DM Sans bundled locally (OFL, no runtime font fetch), shared primitives in `components/ui.tsx`. Older settings pages render inside `AppShell legacy`, which softens their controls through a `.legacy` class rather than rewriting each page.
+- **One shell, few buttons.** `AppShell` puts the logo, Settings and account menu in the header and nothing else. Every secondary destination (Brand Kit, Photos, Schedule, Analytics, Team, Billing) lives inside the Settings sheet.
+- **Cards have one primary action.** "Approve & schedule" (or "Download" once approved); everything else sits under "⋯". Clicking the image opens the editor.
+- **Built-in editor for every plan.** Text, style, accent colour and photo on/off. Saving re-runs compliance and resets approval. The disclosure line is rendered by Chairside and can't be removed from here.
+- **Studio Pro = an entitlement flag, not a price in the app.** `billing.practice_billing.plan` (`studio | studio_pro`); `workspace_flags()` exposes `pro: boolean` only. Founder grants Pro from Super-Admin during the pilot. At conversion the Pro option appears only if `STRIPE_PRO_PRICE_ID` and `STUDIO_PRO_PRICE_LABEL` are both set; the label comes from env and is never hard-coded.
+- **Canva via Connect API** (OAuth + PKCE, tokens sealed per practice+user). Round trip: render PNG → asset upload → new design → user edits in Canva → "Bring back" exports PNG pages into `published-media/{practice}/edited/{item}/`.
+- **Adobe Express via the Embed SDK** in the browser; "Save to Chairside" posts data URLs to a server action that accepts only real PNG/JPEG (magic-byte check), ≤10 pages.
+- **External edits are a compliance risk, so:** importing resets approval and sets `edited_disclosure_confirmed=false`; approval asks a clinician to confirm the GDC/NHS line is still visible. "Revert to the Chairside design" clears the edit. Downloads and social scheduling use the edited pages when present.
+- **Sandbox:** without Canva/Adobe keys the buttons show "soon" for Pro practices and the built-in editor does the job.

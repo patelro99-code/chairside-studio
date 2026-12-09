@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   // Parsers that read files from node_modules at runtime stay external to the server bundle.
   serverExternalPackages: ["unpdf", "mammoth", "jszip", "sharp"],
   poweredByHeader: false,
+  // Designs edited in Adobe Express come back as images through a server action.
+  experimental: { serverActions: { bodySizeLimit: "25mb" } },
   // Fonts for server-side SVG → PNG rendering travel with the content download route.
   outputFileTracingIncludes: {
     "/app/[practiceId]/content/[itemId]/download/[kind]": ["./fonts/**/*"],

@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Category } from "@chairside/content";
 import type { ProviderKey } from "@chairside/media";
+import { workspaceFlags } from "@/lib/billing";
+import { bringBackFromCanva, EditorError, editorsFor, importFromAdobe, openInCanva, revertEdits, saveQuickEdit, type QuickEdit } from "@/lib/editors";
 import { requirePracticeRole } from "@/lib/practice";
 import { approveAndSchedule, runCommand, runWeeklyPack, tweakItem, type ApproveResult } from "@/lib/studio";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -115,4 +117,65 @@ export async function simulatePhotoDrop(practiceId: string, category?: Category)
   await simulateDrop(practiceId, userId, category);
   revalidatePath(`/studio/${practiceId}`);
   return { ok: true, message: "A sample photo arrived, was cleaned and tagged, and a design pack was drafted." };
+}
+
+// --- Editing: built-in editor (all plans), Canva & Adobe Express (Studio Pro) ---
+
+
+export async function quickEdit(practiceId: string, itemId: string, edit: QuickEdit): Promise<StudioResult> {
+  await requirePracticeRole(practiceId, [...CREATORS]);
+  if (!uuid.safeParse(itemId).success) return { ok: false, message: "Design not found." };
+  const passed = await saveQuickEdit(practiceId, itemId, edit);
+  revalidatePath(`/studio/${practiceId}`);
+  return { ok: true, message: passed ? "Saved." : "Saved. One compliance point needs a look before approval." };
+}
+
+export async function editInCanva(practiceId: string, itemId: string): Promise<{ ok: boolean; message: string; url?: string; connect?: string }> {
+  const { userId } = await requirePracticeRole(practiceId, [...CREATORS]);
+  const flags = await workspaceFlags(practiceId);
+  if (editorsFor(flags.pro).canva !== "live") return { ok: false, message: "Canva editing is part of Studio Pro." };
+  try {
+    const url = await openInCanva(practiceId, itemId, userId);
+    if (!url) return { ok: false, message: "Connect Canva once to start editing.", connect: `/api/editors/canva/start?practice=${practiceId}&item=${itemId}` };
+    revalidatePath(`/studio/${practiceId}`);
+    return { ok: true, message: "Opened in Canva. Come back and press “Bring back” when you're done.", url };
+  } catch (err) {
+    return { ok: false, message: err instanceof EditorError ? err.message : "Canva didn't respond. Try again." };
+  }
+}
+
+export async function bringBackCanva(practiceId: string, itemId: string): Promise<StudioResult> {
+  const { userId } = await requirePracticeRole(practiceId, [...CREATORS]);
+  try {
+    const n = await bringBackFromCanva(practiceId, itemId, userId);
+    revalidatePath(`/studio/${practiceId}`);
+    return { ok: true, message: `Brought back ${n} page${n === 1 ? "" : "s"} from Canva.` };
+  } catch (err) {
+    return { ok: false, message: err instanceof EditorError ? err.message : "Couldn't fetch the design from Canva." };
+  }
+}
+
+export async function saveFromAdobe(practiceId: string, itemId: string, dataUrls: string[]): Promise<StudioResult> {
+  const { userId } = await requirePracticeRole(practiceId, [...CREATORS]);
+  if (!(await workspaceFlags(practiceId)).pro) return { ok: false, message: "Adobe Express editing is part of Studio Pro." };
+  try {
+    await importFromAdobe(practiceId, itemId, userId, z.array(z.string().max(21_000_000)).max(10).parse(dataUrls));
+    revalidatePath(`/studio/${practiceId}`);
+    return { ok: true, message: "Saved from Adobe Express." };
+  } catch (err) {
+    return { ok: false, message: err instanceof EditorError ? err.message : "Couldn't save the edited design." };
+  }
+}
+
+export async function revertDesign(practiceId: string, itemId: string): Promise<StudioResult> {
+  await requirePracticeRole(practiceId, [...CREATORS]);
+  await revertEdits(practiceId, itemId);
+  revalidatePath(`/studio/${practiceId}`);
+  return { ok: true, message: "Back to the Chairside design." };
+}
+
+export async function confirmDisclosures(practiceId: string, itemId: string): Promise<StudioResult> {
+  await requirePracticeRole(practiceId, [...CLINICAL]);
+  await createAdminClient().from("content_items").update({ edited_disclosure_confirmed: true }).eq("id", itemId).eq("practice_id", practiceId);
+  return { ok: true, message: "Confirmed." };
 }

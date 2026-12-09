@@ -58,12 +58,12 @@ describe("paywall flags", () => {
     (await as(user(who), (tx) => tx.query<{ f: Record<string, unknown> }>(`select public.workspace_flags($1) as f`, [practice]))).rows[0].f;
 
   it("hides all billing during the pilot", async () => {
-    expect(await flags(s.ids.clinicianA, s.practiceA)).toEqual({ show_billing: false, access: "full", billing_state: null });
+    expect(await flags(s.ids.clinicianA, s.practiceA)).toEqual({ show_billing: false, access: "full", billing_state: null, pro: false });
   });
 
   it("founder triggers the paywall; practice sees paywall access only", async () => {
     await db.query(`select billing.transition($1, 'conversion_required', 'founder', $2, 'day 30', true)`, [s.practiceA, s.ids.admin]);
-    expect(await flags(s.ids.ownerA, s.practiceA)).toEqual({ show_billing: true, access: "paywall", billing_state: "conversion_required" });
+    expect(await flags(s.ids.ownerA, s.practiceA)).toEqual({ show_billing: true, access: "paywall", billing_state: "conversion_required", pro: false });
     await expect(flags(s.ids.ownerB, s.practiceA)).rejects.toThrow(/not a member/);
   });
 

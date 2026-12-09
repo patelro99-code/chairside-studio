@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { AESTHETICS, FORMATS, framesFor, type ContentBody, type ContentFormat } from "@chairside/content";
 import { workspaceFlags } from "@/lib/billing";
-import { PROVIDERS, source } from "@/lib/media/connections";
+import { editorsFor } from "@/lib/editors";
 import { requirePractice } from "@/lib/practice";
 import { createClient } from "@/lib/supabase/server";
 import { AssetCard, type CardItem } from "./asset-card";
 import { CommandBar, type Chip } from "./command-bar";
 import { PhotoCheck } from "./photo-check";
-import { SettingsDrawer } from "./settings-drawer";
 
 export const dynamic = "force-dynamic";
 // Commands can draft several assets (and call the model) in one request.
@@ -46,28 +45,29 @@ interface Row {
   short_link_id: string | null;
   updated_at: string;
   body: ContentBody;
+  media_asset_ids: string[] | null;
+  edited_via: string | null;
 }
 
-export default async function StudioHome({ params }: { params: Promise<{ practiceId: string }> }) {
+export default async function StudioHome({ params, searchParams }: { params: Promise<{ practiceId: string }>; searchParams: Promise<{ edit?: string }> }) {
   const { practiceId } = await params;
+  const { edit } = await searchParams;
   const { practice, role, userId } = await requirePractice(practiceId);
   const supabase = await createClient();
   const isOwner = role === "owner" || role === "super_admin";
   const isClinical = isOwner || role === "clinician";
 
-  const [{ data: items }, { data: commands }, { data: posts }, { data: extra }, { data: watch }, { data: conns }, { data: toCheck }, { count: clinicianCount }, { data: profile }, flags] = await Promise.all([
+  const [{ data: items }, { data: commands }, { data: posts }, { data: openEdits }, { data: toCheck }, { count: clinicianCount }, { data: profile }, flags] = await Promise.all([
     supabase
       .from("content_items")
-      .select("id, format, topic, status, compliance_passed, compliance, planned_for, aesthetic, command_id, origin, short_link_id, updated_at, body")
+      .select("id, format, topic, status, compliance_passed, compliance, planned_for, aesthetic, command_id, origin, short_link_id, updated_at, body, media_asset_ids, edited_via")
       .eq("practice_id", practiceId)
       .neq("status", "archived")
       .order("created_at", { ascending: false })
       .limit(30),
     supabase.from("studio_commands").select("id, prompt, origin, status, error, created_at").eq("practice_id", practiceId).order("created_at", { ascending: false }).limit(8),
     supabase.from("scheduled_posts").select("content_item_id, scheduled_for, status").eq("practice_id", practiceId).in("status", ["queued", "published"]),
-    supabase.from("practices").select("autopilot_weekly, autopilot_mode").eq("id", practiceId).single(),
-    supabase.from("practice_watch_folders").select("folder_name, provider, last_synced_at, last_error, auto_detected").eq("practice_id", practiceId).maybeSingle(),
-    supabase.from("media_connections").select("provider").eq("practice_id", practiceId).eq("user_id", userId),
+    supabase.from("content_item_edits").select("item_id").eq("practice_id", practiceId).eq("provider", "canva").eq("status", "open"),
     isClinical
       ? supabase.from("media_assets").select("id").eq("practice_id", practiceId).eq("status", "ready").eq("bucket", "clinical-media").eq("anonymisation_status", "needs_review").order("created_at", { ascending: false }).limit(8)
       : Promise.resolve({ data: [] as { id: string }[] }),
@@ -77,7 +77,9 @@ export default async function StudioHome({ params }: { params: Promise<{ practic
   ]);
 
   const scheduled = new Map((posts ?? []).map((p) => [p.content_item_id as string, p.scheduled_for as string]));
-  const connected = new Set((conns ?? []).map((c) => c.provider));
+  const canvaOpen = new Set((openEdits ?? []).map((e) => e.item_id as string));
+  const ed = editorsFor(flags.pro);
+  const editors = { canva: ed.canva, adobe: ed.adobe_express, adobeClientId: process.env.NEXT_PUBLIC_ADOBE_EXPRESS_CLIENT_ID ?? null };
   const rows = (items ?? []) as Row[];
   const card = (r: Row): CardItem => {
     const frames = framesFor(r.format, r.body);
@@ -106,6 +108,13 @@ export default async function StudioHome({ params }: { params: Promise<{ practic
       downloads,
       detailsHref: `/app/${practiceId}/content/${r.id}`,
       aestheticLabel: r.aesthetic ? AESTHETICS[r.aesthetic].label : null,
+      aesthetic: r.aesthetic,
+      title: r.body.title,
+      callToAction: r.body.callToAction ?? "",
+      frames: (r.body.frames ?? []).map((f) => ({ heading: f.heading, body: f.body })),
+      hasPhoto: (r.media_asset_ids ?? []).length > 0,
+      editedVia: r.edited_via,
+      canvaOpen: canvaOpen.has(r.id),
     };
   };
 
@@ -114,27 +123,10 @@ export default async function StudioHome({ params }: { params: Promise<{ practic
     .filter((g) => g.items.length || g.c.status !== "done");
   const loose = rows.filter((r) => !r.command_id || !(commands ?? []).some((c) => c.id === r.command_id));
   const firstName = ((profile?.full_name as string | null | undefined) ?? "").split(/\s+/).find((w: string) => w && !/^dr\.?$/i.test(w)) ?? null;
-  const anyLive = PROVIDERS.some((p) => source(p.key).live);
 
   return (
     <main className="mx-auto max-w-7xl px-6 pb-24">
-      <div className="flex justify-end">
-        <SettingsDrawer
-          s={{
-            practiceId,
-            isOwner,
-            isClinical,
-            showBilling: flags.show_billing,
-            autopilotWeekly: Boolean(extra?.autopilot_weekly),
-            autopilotMode: (extra?.autopilot_mode as "one_tap" | "full") ?? "one_tap",
-            watch: watch ? { folder: watch.folder_name, provider: watch.provider, lastSynced: watch.last_synced_at, error: watch.last_error, auto: watch.auto_detected } : null,
-            connections: PROVIDERS.map((p) => ({ provider: p.key, label: p.label, live: source(p.key).live, connected: connected.has(p.key) })),
-            sandboxPhotos: !anyLive,
-          }}
-        />
-      </div>
-
-      <div className="pt-6">
+      <div className="pt-10">
         <CommandBar practiceId={practiceId} chips={CHIPS} canAttach={isClinical} firstName={firstName} />
       </div>
 
@@ -154,7 +146,7 @@ export default async function StudioHome({ params }: { params: Promise<{ practic
           <section key={c.id}>
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="max-w-3xl text-lg font-semibold text-stone-900">
-                {c.origin === "autopilot_weekly" ? "🤖 Autopilot · " : ""}
+                {c.origin === "autopilot_weekly" ? "Autopilot · " : ""}
                 <span className="text-stone-500">“</span>
                 {c.prompt}
                 <span className="text-stone-500">”</span>
@@ -166,7 +158,7 @@ export default async function StudioHome({ params }: { params: Promise<{ practic
             ) : (
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {its.map((r) => (
-                  <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={isClinical} />
+                  <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={isClinical} editors={editors} autoOpenEditor={edit === r.id} />
                 ))}
               </div>
             )}
@@ -177,7 +169,7 @@ export default async function StudioHome({ params }: { params: Promise<{ practic
             <h2 className="mb-4 text-lg font-semibold text-stone-900">More designs</h2>
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {loose.slice(0, 12).map((r) => (
-                <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={isClinical} />
+                <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={isClinical} editors={editors} autoOpenEditor={edit === r.id} />
               ))}
             </div>
           </section>

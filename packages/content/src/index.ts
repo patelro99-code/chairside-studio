@@ -10,3 +10,4 @@ export * from "./library";
 export * from "./autopilot";
 export * from "./orchestrator";
 export * from "./design";
+export * from "./editors";

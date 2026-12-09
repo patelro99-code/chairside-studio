@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { ActionResult } from "@/components/action-result";
 import { changeBilling, type ActionState } from "../actions";
 
-export function BillingControls({ practiceId, state, eligible }: { practiceId: string; state: string; eligible: boolean }) {
+export function BillingControls({ practiceId, state, eligible, pro }: { practiceId: string; state: string; eligible: boolean; pro: boolean }) {
   const [s, action, pending] = useActionState<ActionState, FormData>(changeBilling, { ok: false, message: null });
   return (
     <div className="space-y-3">
@@ -37,6 +37,16 @@ export function BillingControls({ practiceId, state, eligible }: { practiceId: s
           <button disabled={pending} className="text-xs text-red-700 underline">Cancel practice</button>
         </form>
       )}
+      <form action={action} className="flex items-center justify-between gap-3 rounded-xl bg-stone-50 px-3 py-2 text-sm">
+        <input type="hidden" name="practiceId" value={practiceId} />
+        <input type="hidden" name="action" value={pro ? "pro_off" : "pro_on"} />
+        <span>
+          Studio Pro <span className="text-stone-500">· Canva &amp; Adobe Express editing</span>
+        </span>
+        <button disabled={pending} className={`rounded-full px-3 py-1 text-xs font-medium ${pro ? "bg-ink text-white" : "ring-1 ring-line"}`}>
+          {pro ? "On · switch off" : "Grant"}
+        </button>
+      </form>
       <ActionResult state={s} />
     </div>
   );

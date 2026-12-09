@@ -159,9 +159,8 @@ export function CommandBar({ practiceId, chips, canAttach, firstName }: { practi
             disabled={pending}
             onClick={() => submit(c.prompt, "chip")}
             title={c.prompt}
-            className={`group flex items-center gap-2 rounded-full bg-gradient-to-r ${c.gradient} px-4 py-2 text-sm font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-50`}
+            className="rounded-full bg-white px-3.5 py-1.5 text-[13px] text-stone-600 ring-1 ring-line transition hover:text-ink hover:ring-stone-300 disabled:opacity-50"
           >
-            <span aria-hidden>{c.icon}</span>
             {c.label}
           </button>
         ))}

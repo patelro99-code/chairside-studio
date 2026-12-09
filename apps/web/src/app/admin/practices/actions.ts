@@ -123,7 +123,7 @@ export async function adminPasswordReset(_prev: ActionState, formData: FormData)
 
 const billingSchema = z.object({
   practiceId: z.uuid(),
-  action: z.enum(["trigger", "extend", "cancel"]),
+  action: z.enum(["trigger", "extend", "cancel", "pro_on", "pro_off"]),
   days: z.coerce.number().int().min(1).max(90).optional(),
   force: z.enum(["on"]).optional(),
   note: z.string().max(300).optional(),
@@ -141,6 +141,18 @@ export async function changeBilling(_prev: ActionState, formData: FormData): Pro
   if (!parsed.success) return { ok: false, message: "Invalid request." };
   const { practiceId, action, days, force, note } = parsed.data;
   const { transition } = await import("@/lib/billing");
+  if (action === "pro_on" || action === "pro_off") {
+    // Founder grants Studio Pro (Canva / Adobe Express editing) during the pilot, no charge.
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const { error } = await createAdminClient()
+      .schema("billing")
+      .from("practice_billing")
+      .update({ plan: action === "pro_on" ? "studio_pro" : "studio", plan_changed_at: new Date().toISOString(), plan_changed_by: admin.id })
+      .eq("practice_id", practiceId);
+    if (error) return { ok: false, message: error.message };
+    revalidatePath(`/admin/practices/${practiceId}`);
+    return { ok: true, message: action === "pro_on" ? "Studio Pro switched on." : "Back to Studio." };
+  }
   try {
     if (action === "trigger") await transition(practiceId, "conversion_required", "founder", { user: admin.id, note: note ?? "Day-30 conversion", force: force === "on" });
     if (action === "extend") await transition(practiceId, "pilot_active", "founder", { user: admin.id, note: note ?? "Pilot extended", extendDays: days ?? 14 });

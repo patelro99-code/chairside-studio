@@ -234,7 +234,7 @@ describe("silent pilot -> paid state machine", () => {
     const flags = await as(ownerA, (tx) =>
       tx.query<{ f: { show_billing: boolean } }>(`select public.workspace_flags($1) as f`, [practiceA]),
     );
-    expect(flags.rows[0].f).toEqual({ show_billing: false, access: "full", billing_state: null });
+    expect(flags.rows[0].f).toEqual({ show_billing: false, access: "full", billing_state: null, pro: false });
     await expect(
       as(ownerA, (tx) => tx.query(`select public.workspace_flags($1)`, [practiceB])),
     ).rejects.toThrow(/not a member/);

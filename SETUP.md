@@ -52,3 +52,16 @@ Short links and QR codes are first-party and already live (no Bitly needed).
 ## 4. Status
 
 All five sprints deployed. 124 automated tests: database/RLS 60, content & compliance 25, media & encryption 17, brand extraction 13, RAG 9. Architecture choices and known limitations: see `DECISIONS.md`.
+
+## Studio Pro editors (optional, Sprint 7)
+
+All optional. Until set, the built-in editor covers editing and Pro is grantable from Super-Admin → practice.
+
+| Variable | Where to get it |
+|---|---|
+| `CANVA_CLIENT_ID`, `CANVA_CLIENT_SECRET` | canva.com/developers → create an integration (Connect API). Scopes: asset:read, asset:write, design:content:read, design:content:write, design:meta:read. Redirect URL: `https://chairside-studio-five.vercel.app/api/editors/canva/callback` |
+| `NEXT_PUBLIC_ADOBE_EXPRESS_CLIENT_ID` | developer.adobe.com/console → new project → Adobe Express Embed SDK. Add `chairside-studio-five.vercel.app` as an allowed domain. |
+| `STRIPE_PRO_PRICE_ID` | Stripe → Products → Studio Pro → recurring price ID |
+| `STUDIO_PRO_PRICE_LABEL` | The wording shown at conversion only, e.g. "£X per month" |
+
+Redeploy after adding them.

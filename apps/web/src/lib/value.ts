@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export async function practiceValue(practiceId: string) {
   const db = createAdminClient();
   const [{ data: billing }, { data: items }, { data: media }, { data: posts }, { data: events }, { data: audit }] = await Promise.all([
-    db.schema("billing").from("practice_billing").select("state, pilot_started_at, eligible_at, conversion_triggered_at, stripe_subscription_id").eq("practice_id", practiceId).single(),
+    db.schema("billing").from("practice_billing").select("state, pilot_started_at, eligible_at, conversion_triggered_at, stripe_subscription_id, plan").eq("practice_id", practiceId).single(),
     db.from("content_items").select("format, status, created_by").eq("practice_id", practiceId),
     db.from("media_assets").select("metadata_removed, anonymisation_status").eq("practice_id", practiceId),
     db.from("scheduled_posts").select("status, provider").eq("practice_id", practiceId),

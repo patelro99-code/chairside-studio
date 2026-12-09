@@ -59,7 +59,7 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
               {v.healthy ? " · healthy adoption" : " · low adoption"}
             </p>
           </div>
-          {b && <BillingControls practiceId={practice.id} state={b.state} eligible={!!b.eligible_at && new Date(b.eligible_at) <= new Date()} />}
+          {b && <BillingControls practiceId={practice.id} state={b.state} eligible={!!b.eligible_at && new Date(b.eligible_at) <= new Date()} pro={(b as { plan?: string }).plan === "studio_pro"} />}
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
           {[

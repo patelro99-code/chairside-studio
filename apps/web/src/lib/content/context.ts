@@ -22,6 +22,9 @@ export interface ContentItemRow {
   command_id: string | null;
   planned_for: string | null;
   autopilot_batch_id: string | null;
+  edited_export_paths: string[];
+  edited_via: "canva" | "adobe_express" | null;
+  edited_disclosure_confirmed: boolean;
   id: string;
   practice_id: string;
   format: string;
@@ -45,7 +48,7 @@ export interface ContentItemRow {
 }
 
 export const ITEM_COLUMNS =
-  "id, practice_id, format, paper_size, topic, audience, region, engine, body, citations, compliance, compliance_passed, override_theme, theme_override, media_asset_ids, clinician_ids, short_link_id, status, approved_at, created_at, aesthetic, category, origin, command_id, planned_for, autopilot_batch_id";
+  "id, practice_id, format, paper_size, topic, audience, region, engine, body, citations, compliance, compliance_passed, override_theme, theme_override, media_asset_ids, clinician_ids, short_link_id, status, approved_at, created_at, aesthetic, category, origin, command_id, planned_for, autopilot_batch_id, edited_export_paths, edited_via, edited_disclosure_confirmed";
 
 export interface RenderContext {
   practiceName: string;

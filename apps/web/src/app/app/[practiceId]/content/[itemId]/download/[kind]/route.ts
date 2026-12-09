@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ITEM_COLUMNS, type ContentItemRow } from "@/lib/content/context";
 import { framePng, frameSvgs, leafletPdf, newsletterHtml, qrFor } from "@/lib/content/output";
+import { readEditedFrame } from "@/lib/editors";
 import { shortUrlFor } from "@/lib/links";
 import { requirePractice } from "@/lib/practice";
 import { createClient } from "@/lib/supabase/server";
@@ -32,6 +33,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ prac
   });
 
   const frame = /^frame-(\d+)\.(svg|png)$/.exec(kind);
+  // A design edited in Canva / Adobe Express replaces the rendered frames.
+  if (frame && item.edited_export_paths?.length) {
+    const edited = await readEditedFrame(item, Number(frame[1]));
+    if (!edited) return new NextResponse(null, { status: 404 });
+    return new NextResponse(new Uint8Array(edited.bytes), { headers: headers(edited.contentType, `${base}-${Number(frame[1]) + 1}.${edited.contentType === "image/png" ? "png" : "jpg"}`) });
+  }
   if (frame) {
     const svgs = await frameSvgs(item, shortUrl);
     const i = Number(frame[1]);

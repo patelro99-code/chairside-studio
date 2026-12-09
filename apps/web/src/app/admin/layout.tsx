@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Logo } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { integrationStatuses, supabaseSecretConfigured } from "@/lib/integrations";
 
@@ -16,24 +17,22 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/85 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
           <div className="flex items-center gap-8">
-            <Link href="/admin" className="font-semibold text-brand">
-              Chairside Studio · Super-Admin
-            </Link>
-            <nav className="flex gap-5 text-sm text-stone-700">
+            <Logo href="/admin" subtitle="Founder" />
+            <nav className="hidden gap-5 text-sm text-stone-600 md:flex">
               {NAV.map((n) => (
-                <Link key={n.href} href={n.href} className="hover:text-brand">
+                <Link key={n.href} href={n.href} className="hover:text-ink">
                   {n.label}
                 </Link>
               ))}
             </nav>
           </div>
-          <div className="flex items-center gap-4 text-sm text-stone-600">
-            <span>{user.email}</span>
+          <div className="flex items-center gap-4 text-sm text-stone-500">
+            <span className="hidden sm:inline">{user.email}</span>
             <form action="/auth/signout" method="post">
-              <button className="rounded-md border border-stone-300 px-3 py-1 hover:bg-stone-100">Sign out</button>
+              <button className="rounded-full px-3 py-1.5 text-stone-600 hover:bg-stone-100 hover:text-ink">Sign out</button>
             </form>
           </div>
         </div>
@@ -46,7 +45,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </div>
         )}
       </header>
-      <main className="mx-auto max-w-6xl px-6 py-8">
+      <main className="legacy mx-auto max-w-6xl px-6 py-10">
         {supabaseSecretConfigured() ? (
           children
         ) : (

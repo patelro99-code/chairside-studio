@@ -108,5 +108,29 @@ export function integrationStatuses(): IntegrationStatus[] {
       envVars: ["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET"],
       sandboxBehaviour: "Practices see a clearly labelled simulated checkout; nothing is charged.",
     },
+    {
+      key: "stripe_pro",
+      label: "Stripe Studio Pro price",
+      live: has("STRIPE_PRO_PRICE_ID", "STUDIO_PRO_PRICE_LABEL"),
+      required: false,
+      envVars: ["STRIPE_PRO_PRICE_ID", "STUDIO_PRO_PRICE_LABEL"],
+      sandboxBehaviour: "Studio Pro isn't offered at checkout; you can still grant it per practice from Super-Admin.",
+    },
+    {
+      key: "canva",
+      label: "Canva Connect (Studio Pro editing)",
+      live: has("CANVA_CLIENT_ID", "CANVA_CLIENT_SECRET"),
+      required: false,
+      envVars: ["CANVA_CLIENT_ID", "CANVA_CLIENT_SECRET"],
+      sandboxBehaviour: "The built-in Studio editor handles edits; the Canva button shows as coming soon.",
+    },
+    {
+      key: "adobe_express",
+      label: "Adobe Express Embed (Studio Pro editing)",
+      live: has("NEXT_PUBLIC_ADOBE_EXPRESS_CLIENT_ID"),
+      required: false,
+      envVars: ["NEXT_PUBLIC_ADOBE_EXPRESS_CLIENT_ID"],
+      sandboxBehaviour: "The built-in Studio editor handles edits; the Adobe Express button shows as coming soon.",
+    },
   ];
 }

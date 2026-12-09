@@ -1,9 +1,17 @@
 @import "tailwindcss";
 
+/* Chairside design system: one ink colour, one accent gradient, generous radius, quiet surfaces. */
 @theme {
-  --color-brand: #0f4c5c;
-  --color-brand-soft: #e7f0f2;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-ink: #0b1220;
+  --color-brand: #0b1220; /* legacy token: primary actions are ink */
+  --color-brand-soft: #eef2f6;
+  --color-accent: #0ea5a4;
+  --color-surface: #f7f7f5;
+  --color-line: #e7e5e4;
+  --radius-xl: 0.9rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.75rem;
 }
 
 html {
@@ -11,5 +19,53 @@ html {
 }
 
 body {
-  @apply bg-stone-50 text-stone-900 antialiased;
+  @apply bg-surface text-ink antialiased;
+  font-feature-settings: "ss01", "cv11";
+  letter-spacing: -0.005em;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+}
+
+@layer base {
+  /* Consistent, calm form controls everywhere (older pages inherit these). */
+  input:where(:not([type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"])),
+  select,
+  textarea {
+    @apply rounded-xl border-line bg-white transition outline-none;
+  }
+  input:where(:not([type="checkbox"], [type="radio"], [type="color"], [type="file"])):focus,
+  select:focus,
+  textarea:focus {
+    @apply border-stone-400 ring-4 ring-stone-900/5;
+  }
+  button,
+  [role="button"] {
+    @apply cursor-pointer transition;
+  }
+  button:disabled {
+    @apply cursor-not-allowed;
+  }
+  ::selection {
+    @apply bg-teal-200/60;
+  }
+}
+
+/* Older settings pages: soften legacy card and table styles into the new look. */
+@layer components {
+  .legacy main :where(.rounded-lg.border) {
+    @apply rounded-2xl border-line shadow-[0_1px_2px_rgba(15,23,42,0.04)];
+  }
+  .legacy main :where(table) {
+    @apply overflow-hidden rounded-2xl border-line;
+  }
+  .legacy main :where(button.bg-brand, a.bg-brand) {
+    @apply rounded-full px-5 shadow-sm hover:bg-stone-800;
+  }
+  .legacy main :where(h1) {
+    @apply text-3xl font-semibold tracking-tight;
+  }
 }

@@ -209,6 +209,8 @@ export interface ApproveResult {
   message: string;
   /** Photos that still need a one-tap "this is anonymous" confirmation. */
   photosToConfirm?: string[];
+  /** Edited in Canva/Adobe: a clinician must confirm the disclosures are still visible. */
+  confirmDisclosures?: boolean;
   /** A one-time setup gap (GDC numbers / NHS status) blocking every asset. */
   setupGap?: "clinicians" | "details";
 }
@@ -221,6 +223,9 @@ export async function approveAndSchedule(practiceId: string, itemId: string, use
     const { data: assets } = await db.from("media_assets").select("id, bucket, anonymisation_status").in("id", item.media_asset_ids);
     const pending = (assets ?? []).filter((a) => a.bucket === "clinical-media" && a.anonymisation_status !== "confirmed").map((a) => a.id);
     if (pending.length) return { ok: false, message: "Confirm the photo shows nothing identifying first.", photosToConfirm: pending };
+  }
+  if (item.edited_via && !item.edited_disclosure_confirmed) {
+    return { ok: false, message: "Edited outside Chairside: check the GDC disclosure line is still visible.", confirmDisclosures: true };
   }
   const compliance = await runCompliance(item);
   if (!compliance.passed) {

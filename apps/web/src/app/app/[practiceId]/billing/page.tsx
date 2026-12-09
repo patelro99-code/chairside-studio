@@ -1,12 +1,13 @@
 import { notFound, redirect } from "next/navigation";
 import { appUrl } from "@/lib/app-url";
 import { getSessionUser } from "@/lib/auth";
-import { checkoutUrl, portalUrl, PRICE_LABEL, stripeConfigured, transition, workspaceFlags } from "@/lib/billing";
+import { checkoutUrl, portalUrl, PRICE_LABEL, PRO_PRICE_LABEL, proAvailable, stripeConfigured, transition, workspaceFlags } from "@/lib/billing";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requirePractice, requirePracticeRole } from "@/lib/practice";
 
 export const dynamic = "force-dynamic";
 
-async function startCheckout(practiceId: string) {
+async function startCheckout(practiceId: string, plan: "studio" | "studio_pro") {
   "use server";
   await requirePracticeRole(practiceId, ["owner"], { allowLocked: true });
   const user = await getSessionUser();
@@ -14,10 +15,11 @@ async function startCheckout(practiceId: string) {
   if (flags.billing_state !== "conversion_required") redirect(`/app/${practiceId}`);
   if (!stripeConfigured()) {
     // Sandbox only: simulate a completed Checkout so the full flow can be tested end to end.
-    await transition(practiceId, "paid_active", "stripe_webhook", { note: "SANDBOX simulated checkout (no charge)" });
+    await transition(practiceId, "paid_active", "stripe_webhook", { note: `SANDBOX simulated checkout (${plan}, no charge)` });
+    await createAdminClient().schema("billing").from("practice_billing").update({ plan, plan_changed_at: new Date().toISOString() }).eq("practice_id", practiceId);
     redirect(`/app/${practiceId}/billing?status=success`);
   }
-  redirect(await checkoutUrl({ practiceId, email: user?.email ?? null, returnBase: `${appUrl()}/app/${practiceId}` }));
+  redirect(await checkoutUrl({ practiceId, email: user?.email ?? null, returnBase: `${appUrl()}/app/${practiceId}`, plan }));
 }
 
 async function openPortal(practiceId: string) {
@@ -60,9 +62,14 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
           </ul>
           {isOwner ? (
             <div className="flex flex-wrap items-center gap-4">
-              <form action={startCheckout.bind(null, practiceId)}>
-                <button className="rounded-md bg-brand px-5 py-2.5 font-medium text-white">{stripeConfigured() ? "Subscribe securely with Stripe" : "Simulate subscription (sandbox, no charge)"}</button>
+              <form action={startCheckout.bind(null, practiceId, "studio")}>
+                <button className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white">{stripeConfigured() ? "Subscribe securely with Stripe" : "Simulate subscription (sandbox, no charge)"}</button>
               </form>
+              {proAvailable() && PRO_PRICE_LABEL && (
+                <form action={startCheckout.bind(null, practiceId, "studio_pro")}>
+                  <button className="rounded-full px-5 py-2.5 text-sm font-medium ring-1 ring-line">Studio Pro · {PRO_PRICE_LABEL} · adds Canva &amp; Adobe Express editing</button>
+                </form>
+              )}
               <form action={decline.bind(null, practiceId)}>
                 <button className="text-sm text-stone-500 underline">No thanks, close our account</button>
               </form>
