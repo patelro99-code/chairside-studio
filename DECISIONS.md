@@ -79,3 +79,15 @@ Short log of choices made while building. Newest last.
 - **Adobe Express via the Embed SDK** in the browser; "Save to Chairside" posts data URLs to a server action that accepts only real PNG/JPEG (magic-byte check), ≤10 pages.
 - **External edits are a compliance risk, so:** importing resets approval and sets `edited_disclosure_confirmed=false`; approval asks a clinician to confirm the GDC/NHS line is still visible. "Revert to the Chairside design" clears the edit. Downloads and social scheduling use the edited pages when present.
 - **Sandbox:** without Canva/Adobe keys the buttons show "soon" for Pro practices and the built-in editor does the job.
+
+## Sprint 8 · Phase 1: cloud pipeline foundations
+
+- **One source of truth for sync.** `folder_mappings` replaces `practice_watch_folders` (kept read-only for history; existing rows backfilled). The sync engine, the practice "Find photo folder" flow and the Settings drawer all read/write mappings. A practice can now have several mapped folders.
+- **Practice-owned by default.** A practice's cloud account is a `cloud_connections` row (`owner_kind = practice`); pre-Sprint-8 tokens stay in `media_connections` via `legacy_media_connection_id`. The DB refuses to let a practice-owned account feed any other practice. Founder-owned accounts (`owner_kind = founder`) can feed any practice and are connected from Master Console → Storage.
+- **Founder OAuth reuses the existing callback** (`/api/connectors/{provider}/callback`, state purpose `founder`), so no new redirect URIs need registering with Dropbox / Google / Microsoft.
+- **Idempotent ingestion.** One `ingestion_jobs` row per `(practice, sha256(provider:file id))`; webhook and poll can both see a file and it is processed once. File names are never stored. Steps are forward-only (`new → cleaned → classified → paired → done`, any open step → `failed`, `failed → new` to retry, counting attempts).
+- **Consent gate in the database.** `clinical_cases.consent_status` is always derived by trigger: recorded only from a vault patient with consent, or an attestation by an owner/clinician of that practice. Unclassified cases count as clinical. A clinical case cannot reach `ready/generating/generated` without it.
+- **Clinician approval in the database.** A kit inherits `is_clinical` from its case; clinical kits can only be approved by an owner/clinician of the practice (`approved_via = clinician`). Autopilot can approve non-clinical kits only. Sending a kit back for review clears the approval.
+- **Clinical photo lock.** Photos used as before/after are locked by trigger; locked photos accept only crop / rotate / mirror / redaction recipes, never retouching, and the lock can't be removed.
+- **Weekly cap** lives in `practice_pipeline_settings` (founder-only writes, default 5); `case_quota()` counts kits from Monday 00:00 London.
+- **Watermark** positions are border-only by schema (`bottom_border | top_border`).

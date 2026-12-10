@@ -22,6 +22,8 @@ export interface WatchedFile {
 
 export interface WatchOps {
   listTopFolders(token: string): Promise<RemoteFolder[]>;
+  /** Direct child folders, for browsing in the Master Console. */
+  listSubfolders(token: string, folderId: string): Promise<RemoteFolder[]>;
   createFolder(token: string, name: string): Promise<RemoteFolder>;
   /** New files in the folder since `cursor`, plus the cursor to store for next time. */
   listNewFiles(token: string, folderId: string, cursor: string | null): Promise<{ files: WatchedFile[]; cursor: string | null }>;
@@ -42,6 +44,11 @@ export function dropboxWatch(f: Fetch = fetch): WatchOps {
   return {
     async listTopFolders(t) {
       const b = await j<{ entries: Entry[] }>(await f("https://api.dropboxapi.com/2/files/list_folder", { method: "POST", headers: H(t), body: JSON.stringify({ path: "", recursive: false, limit: 200 }) }), "Dropbox folders");
+      return b.entries.filter((e) => e[".tag"] === "folder").map((e) => ({ id: e.id, name: e.path_display ?? e.name }));
+    },
+    async listSubfolders(t, folderId) {
+      if (!/^id:[\w-]+$/.test(folderId)) throw new ConnectorError("Invalid folder id");
+      const b = await j<{ entries: Entry[] }>(await f("https://api.dropboxapi.com/2/files/list_folder", { method: "POST", headers: H(t), body: JSON.stringify({ path: folderId, recursive: false, limit: 200 }) }), "Dropbox folders");
       return b.entries.filter((e) => e[".tag"] === "folder").map((e) => ({ id: e.id, name: e.path_display ?? e.name }));
     },
     async createFolder(t, name) {
@@ -74,6 +81,12 @@ export function googleDriveWatch(f: Fetch = fetch): WatchOps {
   return {
     async listTopFolders(t) {
       const q = new URLSearchParams({ q: `mimeType = '${FOLDER}' and 'root' in parents and trashed = false`, fields: "files(id, name)", pageSize: "200", orderBy: "name" });
+      const b = await j<{ files: RemoteFolder[] }>(await f(`https://www.googleapis.com/drive/v3/files?${q}`, { headers: H(t) }), "Google Drive folders");
+      return b.files;
+    },
+    async listSubfolders(t, folderId) {
+      if (!/^[\w-]+$/.test(folderId)) throw new ConnectorError("Invalid folder id");
+      const q = new URLSearchParams({ q: `mimeType = '${FOLDER}' and '${folderId}' in parents and trashed = false`, fields: "files(id, name)", pageSize: "200", orderBy: "name" });
       const b = await j<{ files: RemoteFolder[] }>(await f(`https://www.googleapis.com/drive/v3/files?${q}`, { headers: H(t) }), "Google Drive folders");
       return b.files;
     },
@@ -110,6 +123,11 @@ export function oneDriveWatch(f: Fetch = fetch): WatchOps {
       const b = await j<{ value: Item[] }>(await f("https://graph.microsoft.com/v1.0/me/drive/root/children?$top=200&$select=id,name,folder", { headers: H(t) }), "OneDrive folders");
       return b.value.filter((i) => i.folder).map((i) => ({ id: i.id, name: i.name }));
     },
+    async listSubfolders(t, folderId) {
+      if (!/^[\w!.-]+$/.test(folderId)) throw new ConnectorError("Invalid folder id");
+      const b = await j<{ value: Item[] }>(await f(`https://graph.microsoft.com/v1.0/me/drive/items/${encodeURIComponent(folderId)}/children?$top=200&$select=id,name,folder`, { headers: H(t) }), "OneDrive folders");
+      return b.value.filter((i) => i.folder).map((i) => ({ id: i.id, name: i.name }));
+    },
     async createFolder(t, name) {
       const res = await f("https://graph.microsoft.com/v1.0/me/drive/root/children", {
         method: "POST",
@@ -141,7 +159,17 @@ export function oneDriveWatch(f: Fetch = fetch): WatchOps {
 /** Sandbox: one pretend folder that never has files of its own; the "simulate drop" button injects samples. */
 export function sandboxWatch(): WatchOps {
   return {
-    listTopFolders: async () => [{ id: "sandbox-folder", name: `/${DEFAULT_WATCH_FOLDER} (sandbox)` }],
+    listTopFolders: async () => [
+      { id: "sandbox-folder", name: `/${DEFAULT_WATCH_FOLDER} (sandbox)` },
+      { id: "sandbox-team", name: "/Team & Lifestyle (sandbox)" },
+    ],
+    listSubfolders: async (_t, id) =>
+      id === "sandbox-folder"
+        ? [
+            { id: "sandbox-folder/bonding", name: `/${DEFAULT_WATCH_FOLDER}/Composite bonding (sandbox)` },
+            { id: "sandbox-folder/implants", name: `/${DEFAULT_WATCH_FOLDER}/Full-arch implants (sandbox)` },
+          ]
+        : [],
     createFolder: async (_t, name) => ({ id: "sandbox-folder", name: `/${name} (sandbox)` }),
     listNewFiles: async (_t, _id, cursor) => ({ files: [], cursor }),
   };

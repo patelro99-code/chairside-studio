@@ -62,4 +62,21 @@ describe("watch folders", () => {
     expect((await w.createFolder("t", "Chairside Studio - Consented Cases")).id).toBe("sandbox-folder");
     expect((await w.listNewFiles("t", "sandbox-folder", null)).files).toEqual([]);
   });
+  it("browses subfolders on every provider, scoped to the folder and validated", async () => {
+    const d = mock([[/list_folder$/, 200, { entries: [{ ".tag": "folder", id: "id:c", name: "Bonding", path_display: "/Cases/Bonding" }, { ".tag": "file", id: "id:f", name: "a.jpg" }] }]]);
+    expect(await dropboxWatch(d.f).listSubfolders("t", "id:cases")).toEqual([{ id: "id:c", name: "/Cases/Bonding" }]);
+    expect(JSON.parse(d.calls[0].body!)).toEqual({ path: "id:cases", recursive: false, limit: 200 });
+    await expect(dropboxWatch(d.f).listSubfolders("t", "/../../etc")).rejects.toThrow(/Invalid/);
+
+    const g = mock([[/drive\/v3\/files/, 200, { files: [{ id: "g1", name: "Implants" }] }]]);
+    expect(await googleDriveWatch(g.f).listSubfolders("t", "parent_1")).toEqual([{ id: "g1", name: "Implants" }]);
+    expect(new URL(g.calls[0].url).searchParams.get("q")).toContain("'parent_1' in parents");
+    await expect(googleDriveWatch(g.f).listSubfolders("t", "x' or 1=1")).rejects.toThrow(/Invalid/);
+
+    const o = mock([[/children/, 200, { value: [{ id: "o1", name: "Cases", folder: {} }, { id: "o2", name: "a.jpg", file: {} }] }]]);
+    expect(await oneDriveWatch(o.f).listSubfolders("t", "ABC!123")).toEqual([{ id: "o1", name: "Cases" }]);
+
+    const sb = watchOps("dropbox", false);
+    expect((await sb.listSubfolders("t", "sandbox-folder")).length).toBe(2);
+  });
 });

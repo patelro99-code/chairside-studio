@@ -5,6 +5,7 @@ import { integrationStatuses, supabaseSecretConfigured } from "@/lib/integration
 
 const NAV = [
   { href: "/admin", label: "Practices" },
+  { href: "/admin/storage", label: "Storage" },
   { href: "/admin/knowledge", label: "Knowledge base" },
   { href: "/admin/knowledge/search", label: "Test retrieval" },
   { href: "/admin/integrations", label: "Integrations" },
