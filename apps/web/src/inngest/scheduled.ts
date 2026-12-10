@@ -1,7 +1,6 @@
 import { runAllWeeklyPacks } from "@/lib/studio";
 import { processDuePosts, refreshMetrics } from "@/lib/social";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { syncAllWatchFolders } from "@/lib/watch";
 import { inngest } from "./client";
 
 export const publishDuePosts = inngest.createFunction(
@@ -20,11 +19,6 @@ export const refreshEngagement = inngest.createFunction(
     for (const id of practices) n += await step.run(`metrics-${id}`, () => refreshMetrics(id));
     return { rows: n };
   },
-);
-
-export const syncWatchFolders = inngest.createFunction(
-  { id: "watch-folder-sync", name: "Watch Folder: import new photos", triggers: [{ cron: "*/5 * * * *" }], retries: 1, concurrency: [{ limit: 1 }] },
-  async ({ step }) => step.run("sync", () => syncAllWatchFolders()),
 );
 
 export const weeklyAutopilot = inngest.createFunction(

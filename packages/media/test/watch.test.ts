@@ -20,7 +20,7 @@ describe("watch folders", () => {
     ]);
     const w = dropboxWatch(f);
     const first = await w.listNewFiles("t", "id:folder", null);
-    expect(first).toEqual({ files: [{ id: "id:1", name: "a.JPG", size: 50000, createdAt: null }], cursor: "c1" });
+    expect(first).toEqual({ files: [{ id: "id:1", name: "a.JPG", size: 50000, createdAt: null, rev: null, mimeType: "image/jpeg" }], cursor: "c1" });
     expect(JSON.parse(calls[0].body!)).toEqual({ path: "id:folder", recursive: false, limit: 200 });
     const next = await w.listNewFiles("t", "id:folder", "c1");
     expect(next.files.map((x) => x.id)).toEqual(["id:2"]);

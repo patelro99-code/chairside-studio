@@ -315,7 +315,7 @@ export async function sampleImage(colour: string, label: string, withFakeGps = f
 export function mimeFromName(name: string): string {
   const ext = name.split(".").pop()?.toLowerCase();
   return (
-    { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif", tif: "image/tiff", tiff: "image/tiff" }[ext ?? ""] ??
+    { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif", tif: "image/tiff", tiff: "image/tiff", mp4: "video/mp4", mov: "video/quicktime", m4v: "video/x-m4v" }[ext ?? ""] ??
     "application/octet-stream"
   );
 }

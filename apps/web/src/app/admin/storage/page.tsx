@@ -2,6 +2,7 @@ import { requireSuperAdmin } from "@/lib/auth";
 import { mappingHealth, providerLabel, type CloudProvider } from "@/lib/cloud";
 import { PROVIDERS, source } from "@/lib/media/connections";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { IngestionFeed } from "./feed";
 import { ConnectionRow, MappingRow, MapFolder, type ConnectionView, type MappingView } from "./storage-ui";
 
 export const dynamic = "force-dynamic";
@@ -17,8 +18,8 @@ export default async function StoragePage({ searchParams }: { searchParams: Prom
   const { connected, error } = await searchParams;
   const db = createAdminClient();
   const [{ data: conns }, { data: maps }, { data: practices }] = await Promise.all([
-    db.from("cloud_connections").select("id, owner_kind, practice_id, provider, account_label, live, status, last_error, created_at").neq("status", "revoked").order("created_at"),
-    db.from("folder_mappings").select("id, connection_id, practice_id, folder_name, purpose, enabled, last_synced_at, last_error, file_count").order("created_at"),
+    db.from("cloud_connections").select("id, owner_kind, practice_id, provider, account_label, live, status, last_error, created_at, push_status, push_expires_at, last_notification_at, quota_used_bytes, quota_total_bytes, quota_checked_at").neq("status", "revoked").order("created_at"),
+    db.from("folder_mappings").select("id, connection_id, practice_id, folder_name, purpose, enabled, last_synced_at, last_event_at, last_error, file_count").order("created_at"),
     db.from("practices").select("id, name").order("name"),
   ]);
   const practiceName = new Map((practices ?? []).map((p) => [p.id as string, p.name as string]));
@@ -35,6 +36,12 @@ export default async function StoragePage({ searchParams }: { searchParams: Prom
     status: c.status,
     error: c.last_error,
     folders: (maps ?? []).filter((m) => m.connection_id === c.id).length,
+    push: c.push_status,
+    pushExpires: c.push_expires_at,
+    lastNotification: ago(c.last_notification_at),
+    quotaUsed: c.quota_used_bytes,
+    quotaTotal: c.quota_total_bytes,
+    quotaChecked: c.quota_checked_at ? ago(c.quota_checked_at) : null,
   }));
 
   const mappings: MappingView[] = (maps ?? []).map((m) => {
@@ -48,6 +55,9 @@ export default async function StoragePage({ searchParams }: { searchParams: Prom
       enabled: m.enabled,
       health: mappingHealth(m, c?.status ?? "revoked"),
       lastSynced: ago(m.last_synced_at),
+      lastEvent: m.last_event_at ? ago(m.last_event_at) : null,
+      sandbox: c?.provider === "sandbox" || !c?.live,
+      push: c?.push_status ?? "off",
       files: m.file_count,
       error: m.last_error,
     };
@@ -84,6 +94,12 @@ export default async function StoragePage({ searchParams }: { searchParams: Prom
         ) : (
           <p className="mt-3 rounded-3xl bg-white px-5 py-6 text-sm text-stone-500 ring-1 ring-line">No folders mapped yet. Connect an account, then map a folder to a practice.</p>
         )}
+      </section>
+
+      <section>
+        <h2 className="text-sm font-medium text-stone-500">Live ingestion</h2>
+        <p className="mt-1 text-xs text-stone-400">Every file, from arrival to finished. File names are never stored; each file shows a short reference.</p>
+        <IngestionFeed practices={(practices ?? []).map((p) => ({ id: p.id, name: p.name }))} />
       </section>
 
       <section>

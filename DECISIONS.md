@@ -91,3 +91,13 @@ Short log of choices made while building. Newest last.
 - **Clinical photo lock.** Photos used as before/after are locked by trigger; locked photos accept only crop / rotate / mirror / redaction recipes, never retouching, and the lock can't be removed.
 - **Weekly cap** lives in `practice_pipeline_settings` (founder-only writes, default 5); `case_quota()` counts kits from Monday 00:00 London.
 - **Watermark** positions are border-only by schema (`bottom_border | top_border`).
+
+## Sprint 8 · Phase 2: push, job queue, quota, live feed
+
+- **Listing and processing are separate.** `syncMapping` only lists a folder and creates one idempotent job per file (`unique (practice, sha256(provider:file id))`, upsert with ignore-duplicates), so a webhook and a poll seeing the same file produce one job. `processJob` moves one job forward and resumes from whatever step it reached; a failed job is claimed with a conditional update so two workers can't retry it at once.
+- **Retries are ours, not the queue's.** Backoff 1 → 5 → 30 min, stored as `next_attempt_at`; the 5-minute poll sweeps due retries. Inngest functions run with `retries: 0` for jobs so they don't stack retries on top. Manual retry from the feed allowed up to 20 attempts (DB cap).
+- **File names are read once, never stored.** Listing derives `hint_category`, `hint_tags`, `media_type` and `capture_source` (mobile/DSLR from camera naming conventions anywhere in the name), then discards the name. The provider file id is kept server-only so a retry can re-download. The feed shows `#ab12cd34` short refs.
+- **Videos are recognised and parked** (`deferred_reason = video_pipeline`) until the video pipeline (Phase 3); photos get `enhancement_status = queued` as the hook for AI polish. Paused practices queue but don't process.
+- **Push is an accelerator, polling is the guarantee.** Dropbox: app webhook, HMAC-signed with the app secret, routed by sha256 of the Dropbox account id. Google Drive: per-account `changes.watch` channel, 6-day lifetime, token = HMAC(server secret, channel id). OneDrive: Graph subscription on the drive root, 2-day lifetime, clientState = HMAC(server secret, our channel id). Channels are renewed when within 36 h of expiry (Graph extends in place; Google re-opens and stops the old one). Any push failure leaves the account on 5-minute polling with `push_status = error`.
+- **Webhook secret** is `CLOUD_WEBHOOK_SECRET` if set, otherwise derived from `VAULT_MASTER_KEY` (HMAC), so it works with zero extra setup.
+- **Bursts collapse.** Inngest debounces notifications per connection (15 s). Without Inngest, jobs run in-process after the response, and a daily Vercel cron (`/api/cron/cloud`, `CRON_SECRET`) polls, retries and renews as a safety net.

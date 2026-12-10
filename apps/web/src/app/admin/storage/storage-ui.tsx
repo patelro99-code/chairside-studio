@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { Health } from "@/lib/cloud-health";
-import { browse, disconnect, map, toggleMapping, unmap } from "./actions";
+import { formatBytes, quotaPercent } from "@/lib/storage-format";
+import { browse, disconnect, forceSync, forceSyncConnection, map, refreshPush, simulateArrival, toggleMapping, unmap } from "./actions";
 
 export interface ConnectionView {
   id: string;
@@ -16,6 +17,12 @@ export interface ConnectionView {
   status: string;
   error: string | null;
   folders: number;
+  push: "off" | "live" | "polling_only" | "error";
+  pushExpires: string | null;
+  lastNotification: string;
+  quotaUsed: number | null;
+  quotaTotal: number | null;
+  quotaChecked: string | null;
 }
 
 export interface MappingView {
@@ -27,8 +34,36 @@ export interface MappingView {
   enabled: boolean;
   health: Health;
   lastSynced: string;
+  lastEvent: string | null;
+  sandbox: boolean;
+  push: string;
   files: number;
   error: string | null;
+}
+
+const PUSH: Record<ConnectionView["push"], { label: string; cls: string }> = {
+  live: { label: "Instant", cls: "bg-emerald-50 text-emerald-800" },
+  polling_only: { label: "Every 5 min", cls: "bg-stone-100 text-stone-600" },
+  off: { label: "Not set up", cls: "bg-stone-100 text-stone-500" },
+  error: { label: "Push error · polling", cls: "bg-amber-50 text-amber-800" },
+};
+
+function Quota({ used, total, checked }: { used: number | null; total: number | null; checked: string | null }) {
+  if (used === null && total === null) return <span className="text-xs text-stone-400">Quota not read yet</span>;
+  const pct = quotaPercent(used, total);
+  return (
+    <div className="w-44" title={checked ? `Checked ${checked}` : undefined}>
+      <div className="flex justify-between text-[11px] text-stone-500">
+        <span>{formatBytes(used)}</span>
+        <span>{total ? `of ${formatBytes(total)}` : "no fixed limit"}</span>
+      </div>
+      {pct !== null && (
+        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-stone-100">
+          <div className={`h-full rounded-full ${pct >= 90 ? "bg-rose-500" : pct >= 75 ? "bg-amber-500" : "bg-ink"}`} style={{ width: `${pct}%` }} />
+        </div>
+      )}
+    </div>
+  );
 }
 
 const DOT: Record<Health, string> = { green: "bg-emerald-500", amber: "bg-amber-500", red: "bg-rose-500", pending: "bg-stone-300", paused: "bg-stone-300" };
@@ -64,9 +99,17 @@ export function MappingRow({ m }: { m: MappingView }) {
         {m.error && <p className="mt-1 text-xs text-rose-700">{m.error}</p>}
         {msg && !msg.ok && <p className="mt-1 text-xs text-rose-700">{msg.message}</p>}
       </div>
-      <span className="w-28 text-xs text-stone-500">Synced {m.lastSynced}</span>
+      <span className="w-32 text-xs text-stone-500">
+        Synced {m.lastSynced}
+        {m.lastEvent && <span className="block text-stone-400">Notified {m.lastEvent}</span>}
+      </span>
       <span className="w-20 text-xs text-stone-500">{m.files} files</span>
       <div className="flex gap-1">
+        {m.enabled && (
+          <button disabled={pending} onClick={() => run(() => (m.sandbox ? simulateArrival(m.id) : forceSync(m.id)))} className="rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            {pending ? "…" : m.sandbox ? "Simulate file" : "Force sync"}
+          </button>
+        )}
         <button disabled={pending} onClick={() => run(() => toggleMapping(m.id, !m.enabled))} className="rounded-full px-3 py-1.5 text-xs text-stone-600 hover:bg-stone-100">
           {m.enabled ? "Pause" : "Resume"}
         </button>
@@ -95,13 +138,33 @@ export function ConnectionRow({ c }: { c: ConnectionView }) {
           {!c.live && " · sandbox"}
         </p>
         {(c.error || c.status === "needs_reconnect") && <p className="mt-1 text-xs text-rose-700">{c.error ?? "Needs reconnecting."}</p>}
-        {msg && !msg.ok && <p className="mt-1 text-xs text-rose-700">{msg.message}</p>}
+        {msg && <p className={`mt-1 text-xs ${msg.ok ? "text-emerald-700" : "text-rose-700"}`}>{msg.message}</p>}
       </div>
-      {c.ownerKind === "founder" && (
-        <button disabled={pending} onClick={() => confirm("Disconnect this account? Its folders will be paused.") && run(() => disconnect(c.id))} className="rounded-full px-3 py-1.5 text-xs text-stone-500 hover:bg-stone-100">
+      <span className="w-40 text-xs" title={c.pushExpires ? `Channel renews before ${new Date(c.pushExpires).toLocaleString("en-GB")}` : undefined}>
+        <span className={`rounded-full px-2 py-0.5 ${PUSH[c.push].cls}`}>{c.live ? PUSH[c.push].label : "Sandbox"}</span>
+        <span className="mt-1 block text-stone-400">Last notice {c.lastNotification}</span>
+      </span>
+      <Quota used={c.quotaUsed} total={c.quotaTotal} checked={c.quotaChecked} />
+      <div className="flex gap-1">
+        {c.folders > 0 && c.live && (
+          <button disabled={pending} onClick={() => run(() => forceSyncConnection(c.id))} className="rounded-full px-3 py-1.5 text-xs text-stone-600 hover:bg-stone-100">
+            Sync all
+          </button>
+        )}
+        <button disabled={pending} onClick={() => run(() => refreshPush(c.id))} className="rounded-full px-3 py-1.5 text-xs text-stone-600 hover:bg-stone-100" title="Re-open the notification channel and re-read quota">
+          Refresh
+        </button>
+        <button
+          disabled={pending}
+          onClick={() =>
+            confirm(c.ownerKind === "founder" ? "Disconnect this account? Its folders will be paused." : `Disconnect ${c.owner}'s account here? Its folders will be paused until the practice reconnects.`) &&
+            run(() => disconnect(c.id))
+          }
+          className="rounded-full px-3 py-1.5 text-xs text-stone-500 hover:bg-stone-100"
+        >
           Disconnect
         </button>
-      )}
+      </div>
     </div>
   );
 }

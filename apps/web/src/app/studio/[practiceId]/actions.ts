@@ -107,9 +107,9 @@ export async function autoConnectFolder(practiceId: string, provider: ProviderKe
 
 export async function syncNow(practiceId: string): Promise<StudioResult> {
   await requirePracticeRole(practiceId, [...CLINICAL]);
-  const r = await syncWatchFolder(practiceId, 10);
+  const r = await syncWatchFolder(practiceId);
   revalidatePath(`/studio/${practiceId}`);
-  return r.error ? { ok: false, message: r.error } : { ok: true, message: r.imported ? `${r.imported} new photo(s) imported.` : "No new photos." };
+  return r.error ? { ok: false, message: r.error } : { ok: true, message: r.imported ? `${r.imported} new file(s) found. They appear here as they finish.` : "No new photos." };
 }
 
 export async function simulatePhotoDrop(practiceId: string, category?: Category): Promise<StudioResult> {

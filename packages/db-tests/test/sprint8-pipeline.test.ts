@@ -293,3 +293,46 @@ describe("existing tables", () => {
     await expect(db.query(`update public.practice_brand_profiles set watermark_position = 'center' where practice_id = $1`, [s.practiceA])).rejects.toThrow(/check/);
   });
 });
+
+describe("phase 2: push & job metadata", () => {
+  it("keeps remote file ids and push secrets server-only, exposes push status", async () => {
+    await expect(as(user(s.ids.admin), (tx) => tx.query(`select remote_file_id from public.ingestion_jobs`))).rejects.toThrow(/permission denied/);
+    const r = await as(user(s.ids.admin), (tx) => tx.query(`select push_status, last_notification_at, push_expires_at from public.cloud_connections limit 1`));
+    expect(r.rows[0]).toMatchObject({ push_status: "off" });
+    await expect(as(user(s.ids.admin), (tx) => tx.query(`select * from public.ingestion_feed`))).rejects.toThrow(/permission denied/);
+  });
+
+  it("routes channel notifications by a unique channel id", async () => {
+    await db.query(`update public.cloud_connections set webhook = '{"channelId":"chan-aaaa1111"}' where id = $1`, [founderConn]);
+    await expect(db.query(`update public.cloud_connections set webhook = '{"channelId":"chan-aaaa1111"}' where id = $1`, [connA])).rejects.toThrow(/unique/);
+    const r = await one<{ id: string }>(`select id from public.cloud_connections where webhook ->> 'channelId' = 'chan-aaaa1111'`);
+    expect(r.id).toBe(founderConn);
+  });
+
+  it("records media metadata and parks videos at new", async () => {
+    const r = await one<{ media_type: string; capture_source: string; enhancement_status: string; status: string }>(
+      `insert into public.ingestion_jobs (practice_id, mapping_id, provider, trigger, remote_ref_hash, remote_file_id, media_type, capture_source, deferred_reason, hint_category, hint_tags)
+       values ($1, $2, 'dropbox', 'webhook', $3, 'id:vid', 'video', 'mobile', 'video_pipeline', 'implants', '{implants,before}')
+       returning media_type, capture_source, enhancement_status, status`,
+      [s.practiceA, mapA, hash(50)],
+    );
+    expect(r).toEqual({ media_type: "video", capture_source: "mobile", enhancement_status: "pending", status: "new" });
+    await expect(db.query(`insert into public.ingestion_jobs (practice_id, provider, trigger, remote_ref_hash, media_type) values ($1, 'dropbox', 'poll', $2, 'audio')`, [s.practiceA, hash(51)])).rejects.toThrow(/check/);
+  });
+
+  it("caps retries and resets the retry schedule on retry", async () => {
+    const id = (await one<{ id: string }>(`insert into public.ingestion_jobs (practice_id, provider, trigger, remote_ref_hash) values ($1, 'dropbox', 'poll', $2) returning id`, [s.practiceA, hash(52)])).id;
+    await db.query(`update public.ingestion_jobs set status = 'failed', error = 'x', next_attempt_at = now() where id = $1`, [id]);
+    await db.query(`update public.ingestion_jobs set status = 'new' where id = $1`, [id]);
+    expect(await one(`select attempts, next_attempt_at, error from public.ingestion_jobs where id = $1`, [id])).toEqual({ attempts: 1, next_attempt_at: null, error: null });
+    await db.query(`update public.ingestion_jobs set status = 'failed' where id = $1`, [id]);
+    await db.query(`update public.ingestion_jobs set attempts = 20 where id = $1`, [id]);
+    await expect(db.query(`update public.ingestion_jobs set status = 'new' where id = $1`, [id])).rejects.toThrow(/all its retries/);
+  });
+
+  it("feeds the founder console with practice and folder names", async () => {
+    const r = await db.query<{ practice_name: string; folder_name: string | null; ref_short: string }>(`select practice_name, folder_name, ref_short from public.ingestion_feed where media_type = 'video'`);
+    expect(r.rows[0]).toMatchObject({ folder_name: "/Consented Cases" });
+    expect(r.rows[0].ref_short).toHaveLength(8);
+  });
+});

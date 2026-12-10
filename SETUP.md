@@ -65,3 +65,17 @@ All optional. Until set, the built-in editor covers editing and Pro is grantable
 | `STUDIO_PRO_PRICE_LABEL` | The wording shown at conversion only, e.g. "£X per month" |
 
 Redeploy after adding them.
+
+
+## Cloud ingestion (Sprint 8)
+
+Everything works without these (sandbox / manual Force Sync); each one makes it more automatic.
+
+| Variable / setting | Why |
+|---|---|
+| `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Runs the 5-minute fallback poll, hourly channel renewal and the per-file queue. Without them, a daily cron and Force Sync cover it. |
+| `CRON_SECRET` | Any long random string. Authorises the daily safety-net cron at `/api/cron/cloud`. |
+| `CLOUD_WEBHOOK_SECRET` (optional) | Signs Google/OneDrive channel tokens. If unset, derived from `VAULT_MASTER_KEY`. Changing it invalidates open channels (they re-open within the hour). |
+| Dropbox App Console → Webhooks | Add `https://chairside-studio-five.vercel.app/api/webhooks/cloud/dropbox`. Dropbox verifies it with a challenge. |
+| Google Drive | Nothing to configure: channels are opened automatically at `/api/webhooks/cloud/google` once a folder is mapped. |
+| OneDrive (Microsoft Graph) | Nothing to configure: subscriptions are created automatically at `/api/webhooks/cloud/onedrive`. |

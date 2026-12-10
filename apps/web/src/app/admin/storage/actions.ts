@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSuperAdmin } from "@/lib/auth";
 import { browseFolders, CloudError, mapFolder, removeMapping, revokeConnection, setMappingEnabled } from "@/lib/cloud";
+import { processJob, syncConnection, syncMapping } from "@/lib/ingest";
+import { ensurePush, stopPush } from "@/lib/push";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface Result {
@@ -41,6 +43,8 @@ export async function map(input: z.input<typeof mapSchema>): Promise<Result> {
   } catch (err) {
     return fail(err);
   }
+  // Turn on instant updates for the account (falls back to polling on any error).
+  await ensurePush(p.data.connectionId);
   revalidatePath("/admin/storage");
   const { data } = await createAdminClient().from("practices").select("name").eq("id", p.data.practiceId).single();
   return { ok: true, message: `Mapped ${p.data.folderName} to ${data?.name ?? "the practice"}. New photos there will flow in automatically.` };
@@ -66,7 +70,104 @@ export async function unmap(mappingId: string): Promise<Result> {
 
 export async function disconnect(connectionId: string): Promise<Result> {
   await requireSuperAdmin();
-  await revokeConnection(id.parse(connectionId));
+  await stopPush(id.parse(connectionId));
+  await revokeConnection(connectionId);
   revalidatePath("/admin/storage");
   return { ok: true, message: "Disconnected. Its folders are paused." };
+}
+
+const syncMsg = (r: { queued: number; videos: number; error?: string }): Result =>
+  r.error
+    ? { ok: false, message: r.error }
+    : { ok: true, message: r.queued ? `${r.queued} new file${r.queued === 1 ? "" : "s"} queued${r.videos ? ` (${r.videos} video${r.videos === 1 ? "" : "s"} held for the video pipeline)` : ""}.` : "Up to date: nothing new." };
+
+export async function forceSync(mappingId: string): Promise<Result> {
+  await requireSuperAdmin();
+  const r = await syncMapping(id.parse(mappingId), "force_sync");
+  revalidatePath("/admin/storage");
+  return syncMsg(r);
+}
+
+export async function forceSyncConnection(connectionId: string): Promise<Result> {
+  await requireSuperAdmin();
+  const r = await syncConnection(id.parse(connectionId), "force_sync");
+  revalidatePath("/admin/storage");
+  return syncMsg(r);
+}
+
+export async function refreshPush(connectionId: string): Promise<Result> {
+  await requireSuperAdmin();
+  const r = await ensurePush(id.parse(connectionId), { force: true });
+  revalidatePath("/admin/storage");
+  const label: Record<string, string> = { live: "Instant updates are on.", polling_only: "Instant updates aren't available for this account; it's checked every 5 minutes.", off: "Account inactive." };
+  return r.status === "error" ? { ok: false, message: r.error ?? "Couldn't turn on instant updates." } : { ok: true, message: label[r.status] ?? r.status };
+}
+
+export async function retryJob(jobId: string): Promise<Result> {
+  await requireSuperAdmin();
+  const r = await processJob(id.parse(jobId), { manual: true });
+  return r.status === "done" ? { ok: true, message: "Done." } : r.status === "busy" ? { ok: true, message: "Already retrying." } : { ok: false, message: r.error ?? `Now ${r.status}.` };
+}
+
+export interface FeedRow {
+  id: string;
+  at: string;
+  practice: string;
+  folder: string | null;
+  ref: string;
+  trigger: string;
+  provider: string;
+  mediaType: "photo" | "video";
+  capture: string;
+  sizeBytes: number | null;
+  hint: string | null;
+  status: string;
+  attempts: number;
+  error: string | null;
+  deferred: string | null;
+  enhancement: string;
+}
+
+const feedSchema = z.object({
+  status: z.enum(["all", "active", "failed", "done", "deferred"]).default("all"),
+  practiceId: z.uuid().nullable().default(null),
+});
+
+export async function feed(filter: z.input<typeof feedSchema> = {}): Promise<FeedRow[]> {
+  await requireSuperAdmin();
+  const f = feedSchema.parse(filter);
+  let q = createAdminClient().from("ingestion_feed").select("*").order("created_at", { ascending: false }).limit(60);
+  if (f.practiceId) q = q.eq("practice_id", f.practiceId);
+  if (f.status === "failed") q = q.eq("status", "failed");
+  if (f.status === "done") q = q.eq("status", "done");
+  if (f.status === "active") q = q.in("status", ["new", "cleaned", "classified", "paired"]).is("deferred_reason", null);
+  if (f.status === "deferred") q = q.not("deferred_reason", "is", null);
+  const { data } = await q;
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    at: r.updated_at,
+    practice: r.practice_name,
+    folder: r.folder_name,
+    ref: r.ref_short,
+    trigger: r.trigger,
+    provider: r.provider,
+    mediaType: r.media_type,
+    capture: r.capture_source,
+    sizeBytes: r.size_bytes,
+    hint: r.hint_category,
+    status: r.status,
+    attempts: r.attempts,
+    error: r.error,
+    deferred: r.deferred_reason,
+    enhancement: r.enhancement_status,
+  }));
+}
+
+export async function simulateArrival(mappingId: string): Promise<Result> {
+  const admin = await requireSuperAdmin();
+  const { data } = await createAdminClient().from("folder_mappings").select("practice_id").eq("id", id.parse(mappingId)).single();
+  if (!data) return { ok: false, message: "Mapping not found." };
+  const { simulateDrop } = await import("@/lib/watch");
+  await simulateDrop(data.practice_id, admin.id);
+  return { ok: true, message: "A sample photo arrived and went through the pipeline." };
 }

@@ -18,6 +18,9 @@ export interface WatchedFile {
   name: string;
   size: number | null;
   createdAt: string | null;
+  /** Provider revision (Dropbox rev, Drive md5, OneDrive cTag); used to tell an edit from a re-delivery. */
+  rev?: string | null;
+  mimeType?: string | null;
 }
 
 export interface WatchOps {
@@ -37,10 +40,32 @@ async function j<T>(res: Response, what: string): Promise<T> {
 }
 
 const IMAGE = /\.(jpe?g|png|heic|heif|webp|tiff?)$/i;
+const VIDEO = /\.(mp4|mov|m4v)$/i;
+const MEDIA = /\.(jpe?g|png|heic|heif|webp|tiff?|mp4|mov|m4v)$/i;
+
+export type MediaType = "photo" | "video";
+
+/** Photo or video from the file name / MIME type; null for anything else. */
+export function mediaTypeOf(name: string, mime?: string | null): MediaType | null {
+  if (mime?.startsWith("image/") || IMAGE.test(name)) return "photo";
+  if (mime?.startsWith("video/") || VIDEO.test(name)) return "video";
+  return null;
+}
+
+const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
+
+/** Files worth ingesting: photos 10 KB–30 MB, short clips up to 500 MB; never hidden files. */
+export function isWatchableMedia(name: string, size: number | null, mime?: string | null): boolean {
+  if (name.startsWith(".")) return false;
+  const t = mediaTypeOf(name, mime);
+  if (!t) return false;
+  if (size === null) return true;
+  return t === "photo" ? size > 10_000 && size <= 30 * 1024 * 1024 : size > 10_000 && size <= MAX_VIDEO_BYTES;
+}
 
 export function dropboxWatch(f: Fetch = fetch): WatchOps {
   const H = (t: string) => ({ authorization: `Bearer ${t}`, "content-type": "application/json" });
-  type Entry = { ".tag": string; id: string; name: string; path_display?: string; size?: number; server_modified?: string };
+  type Entry = { ".tag": string; id: string; name: string; path_display?: string; size?: number; server_modified?: string; rev?: string };
   return {
     async listTopFolders(t) {
       const b = await j<{ entries: Entry[] }>(await f("https://api.dropboxapi.com/2/files/list_folder", { method: "POST", headers: H(t), body: JSON.stringify({ path: "", recursive: false, limit: 200 }) }), "Dropbox folders");
@@ -68,7 +93,9 @@ export function dropboxWatch(f: Fetch = fetch): WatchOps {
         : await f("https://api.dropboxapi.com/2/files/list_folder", { method: "POST", headers: H(t), body: JSON.stringify({ path: folderId, recursive: false, limit: 200 }) });
       const b = await j<{ entries: Entry[]; cursor: string }>(res, "Dropbox watch folder");
       return {
-        files: b.entries.filter((e) => e[".tag"] === "file" && IMAGE.test(e.name)).map((e) => ({ id: e.id, name: e.name, size: e.size ?? null, createdAt: e.server_modified ?? null })),
+        files: b.entries
+          .filter((e) => e[".tag"] === "file" && MEDIA.test(e.name))
+          .map((e) => ({ id: e.id, name: e.name, size: e.size ?? null, createdAt: e.server_modified ?? null, rev: e.rev ?? null, mimeType: mimeFromName(e.name) })),
         cursor: b.cursor,
       };
     },
@@ -103,13 +130,16 @@ export function googleDriveWatch(f: Fetch = fetch): WatchOps {
       if (!/^[\w-]+$/.test(folderId)) throw new ConnectorError("Invalid folder id");
       const since = cursor && !Number.isNaN(Date.parse(cursor)) ? ` and createdTime > '${new Date(cursor).toISOString()}'` : "";
       const q = new URLSearchParams({
-        q: `'${folderId}' in parents and mimeType contains 'image/' and trashed = false${since}`,
-        fields: "files(id, name, size, createdTime)",
+        q: `'${folderId}' in parents and (mimeType contains 'image/' or mimeType contains 'video/') and trashed = false${since}`,
+        fields: "files(id, name, size, createdTime, mimeType, md5Checksum)",
         pageSize: "50",
         orderBy: "createdTime",
       });
-      const b = await j<{ files: Array<{ id: string; name: string; size?: string; createdTime?: string }> }>(await f(`https://www.googleapis.com/drive/v3/files?${q}`, { headers: H(t) }), "Google Drive watch folder");
-      const files = b.files.map((x) => ({ id: x.id, name: x.name, size: x.size ? Number(x.size) : null, createdAt: x.createdTime ?? null }));
+      const b = await j<{ files: Array<{ id: string; name: string; size?: string; createdTime?: string; mimeType?: string; md5Checksum?: string }> }>(
+        await f(`https://www.googleapis.com/drive/v3/files?${q}`, { headers: H(t) }),
+        "Google Drive watch folder",
+      );
+      const files = b.files.map((x) => ({ id: x.id, name: x.name, size: x.size ? Number(x.size) : null, createdAt: x.createdTime ?? null, rev: x.md5Checksum ?? null, mimeType: x.mimeType ?? null }));
       return { files, cursor: files.at(-1)?.createdAt ?? cursor };
     },
   };
@@ -117,7 +147,7 @@ export function googleDriveWatch(f: Fetch = fetch): WatchOps {
 
 export function oneDriveWatch(f: Fetch = fetch): WatchOps {
   const H = (t: string) => ({ authorization: `Bearer ${t}` });
-  type Item = { id: string; name: string; size?: number; createdDateTime?: string; folder?: unknown; file?: { mimeType?: string } };
+  type Item = { id: string; name: string; size?: number; createdDateTime?: string; cTag?: string; folder?: unknown; file?: { mimeType?: string } };
   return {
     async listTopFolders(t) {
       const b = await j<{ value: Item[] }>(await f("https://graph.microsoft.com/v1.0/me/drive/root/children?$top=200&$select=id,name,folder", { headers: H(t) }), "OneDrive folders");
@@ -144,13 +174,13 @@ export function oneDriveWatch(f: Fetch = fetch): WatchOps {
     async listNewFiles(t, folderId, cursor) {
       if (!/^[\w!.-]+$/.test(folderId)) throw new ConnectorError("Invalid folder id");
       const b = await j<{ value: Item[] }>(
-        await f(`https://graph.microsoft.com/v1.0/me/drive/items/${encodeURIComponent(folderId)}/children?$top=200&$orderby=createdDateTime&$select=id,name,size,createdDateTime,file`, { headers: H(t) }),
+        await f(`https://graph.microsoft.com/v1.0/me/drive/items/${encodeURIComponent(folderId)}/children?$top=200&$orderby=createdDateTime&$select=id,name,size,createdDateTime,file,cTag`, { headers: H(t) }),
         "OneDrive watch folder",
       );
       const since = cursor ? Date.parse(cursor) : 0;
       const files = b.value
-        .filter((i) => i.file && (i.file.mimeType?.startsWith("image/") || IMAGE.test(i.name)) && (!since || Date.parse(i.createdDateTime ?? "") > since))
-        .map((i) => ({ id: i.id, name: i.name, size: i.size ?? null, createdAt: i.createdDateTime ?? null }));
+        .filter((i) => i.file && mediaTypeOf(i.name, i.file.mimeType) && (!since || Date.parse(i.createdDateTime ?? "") > since))
+        .map((i) => ({ id: i.id, name: i.name, size: i.size ?? null, createdAt: i.createdDateTime ?? null, rev: i.cTag ?? null, mimeType: i.file?.mimeType ?? null }));
       return { files, cursor: files.at(-1)?.createdAt ?? cursor };
     },
   };
