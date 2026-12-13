@@ -17,12 +17,22 @@ export async function AppShell({ practiceId, children, legacy = false }: { pract
   const initial = (user?.email ?? "?").charAt(0).toUpperCase();
 
   return (
-    <div className={`min-h-screen ${legacy ? "legacy" : "bg-[radial-gradient(60rem_30rem_at_10%_-10%,#e0f2fe_0%,transparent_60%),radial-gradient(50rem_30rem_at_110%_110%,#fae8ff_0%,transparent_60%)]"}`}>
+    <div className={`min-h-screen bg-surface ${legacy ? "legacy" : ""}`}>
       <header className="sticky top-0 z-30 border-b border-transparent bg-surface/70 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
-          <Logo href={`/studio/${practice.id}`} subtitle={practice.name} />
+          <div className="flex items-center gap-6">
+            <Logo href={`/studio/${practice.id}`} subtitle={practice.name} />
+            <nav aria-label="Studio" className="hidden items-center gap-1 text-sm md:flex">
+              <Link href={`/studio/${practice.id}`} className="rounded-full px-3 py-1.5 text-stone-600 hover:bg-white hover:text-ink">
+                Create & review
+              </Link>
+              <Link href={`/studio/${practice.id}/video`} className="rounded-full px-3 py-1.5 text-stone-600 hover:bg-white hover:text-ink">
+                Video studio
+              </Link>
+            </nav>
+          </div>
           <div className="flex items-center gap-2">
-            {flags.pro && <span className="hidden rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 px-2.5 py-1 text-[11px] font-semibold text-white sm:inline">Studio Pro</span>}
+            {flags.pro && <span className="hidden rounded-full bg-ink px-2.5 py-1 text-[11px] font-semibold text-white sm:inline">Studio Pro</span>}
             <SettingsDrawer s={drawer} />
             <details className="relative">
               <summary aria-label="Account" className="grid h-9 w-9 cursor-pointer list-none place-items-center rounded-full bg-white text-sm font-semibold ring-1 ring-line hover:ring-stone-300 [&::-webkit-details-marker]:hidden">
@@ -49,7 +59,7 @@ export async function AppShell({ practiceId, children, legacy = false }: { pract
       {locked ? (
         <main className="mx-auto max-w-lg px-6 py-28 text-center">
           <h1 className="text-3xl font-semibold">{flags.access === "paywall" ? "Your pilot has finished" : "This workspace is closed"}</h1>
-          <p className="mt-3 text-stone-500">{flags.access === "paywall" ? "Thank you for piloting Chairside Studio. Everything you've made is safe." : "Contact us if you'd like to reopen it."}</p>
+          <p className="mt-3 text-stone-500">{flags.access === "paywall" ? "Thank you for piloting Arc. Everything you've made is safe." : "Contact us if you'd like to reopen it."}</p>
           {flags.access === "paywall" && (
             <Link href={`/app/${practice.id}/billing`} className={buttonClass("primary", "lg", "mt-8")}>
               See how to continue
@@ -59,7 +69,7 @@ export async function AppShell({ practiceId, children, legacy = false }: { pract
       ) : legacy ? (
         <main className="mx-auto max-w-5xl px-6 pb-24 pt-6">
           <Link href={`/studio/${practice.id}`} className="mb-6 inline-flex items-center gap-1 text-sm text-stone-500 hover:text-ink">
-            ← Studio
+            Back to Studio
           </Link>
           {children}
         </main>

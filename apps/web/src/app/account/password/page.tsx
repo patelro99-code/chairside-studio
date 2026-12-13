@@ -9,7 +9,7 @@ export default async function PasswordPage({ searchParams }: { searchParams: Pro
 
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-6">
-      <h1 className="text-2xl font-semibold text-brand">{welcome ? "Welcome to Chairside Studio" : "Choose a new password"}</h1>
+      <h1 className="text-2xl font-semibold text-brand">{welcome ? "Welcome to Arc" : "Choose a new password"}</h1>
       <p className="mt-2 text-sm text-stone-600">
         {welcome ? "Set a password for " : "Signed in as "}
         <strong>{user.email}</strong>. Use at least 12 characters.

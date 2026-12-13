@@ -49,7 +49,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
     <div className="mx-auto max-w-xl space-y-6 py-6">
       {flags.billing_state === "conversion_required" ? (
         <>
-          <h1 className="text-2xl font-semibold">Continue with Chairside Studio</h1>
+          <h1 className="text-2xl font-semibold">Continue with Arc</h1>
           <p className="text-stone-700">
             Your pilot for {practice.name} has finished. To keep creating content, scheduling posts and tracking your QR codes, subscribe for{" "}
             <strong>{PRICE_LABEL}</strong> (plus VAT where applicable). Cancel any time.

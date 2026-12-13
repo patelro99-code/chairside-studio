@@ -171,7 +171,7 @@ export async function revertDesign(practiceId: string, itemId: string): Promise<
   await requirePracticeRole(practiceId, [...CREATORS]);
   await revertEdits(practiceId, itemId);
   revalidatePath(`/studio/${practiceId}`);
-  return { ok: true, message: "Back to the Chairside design." };
+  return { ok: true, message: "Back to the Arc design." };
 }
 
 export async function confirmDisclosures(practiceId: string, itemId: string): Promise<StudioResult> {
@@ -239,7 +239,7 @@ export async function approveKitAction(practiceId: string, kitId: string): Promi
 
 const editRequestSchema = z.object({ kitId: uuid.nullable(), itemId: uuid.nullable(), note: z.string().trim().min(3).max(1000) });
 
-/** Send a note to the Chairside team (Master Console queue). Runs as the user; RLS stamps who asked. */
+/** Send a note to the Arc team (Master Console queue). Runs as the user; RLS stamps who asked. */
 export async function requestEdit(practiceId: string, input: { kitId: string | null; itemId: string | null; note: string }): Promise<StudioResult> {
   await requirePracticeRole(practiceId, [...CREATORS]);
   const p = editRequestSchema.safeParse(input);

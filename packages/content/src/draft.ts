@@ -107,6 +107,19 @@ export function extractiveDraft(req: DraftRequest): ContentBody {
   };
 }
 
+/**
+ * How to write for people weighing elective private treatment: lead with the life they want, keep it
+ * honest and balanced. Shared by every patient-facing prompt; the compliance checker still has the last word.
+ */
+export const PATIENT_APPEAL = [
+  "Write like a great health copywriter, not a brochure. Lead with what the patient wants to feel or do (eat what they like, smile in photos, feel confident at work), then explain the treatment simply.",
+  "Hook: the first line is under 10 words, a relatable moment or gentle question (e.g. \"Hiding your smile in photos?\"). No fear, no shame, no clickbait.",
+  "Carousels and Reels follow: hook, the everyday problem, what the treatment involves in plain words, what to expect (time, comfort described honestly), a balanced line on suitability, risks or alternatives, then the invitation.",
+  "Use \"you\", short sentences and concrete details. One idea per frame.",
+  "Treatment angles, only where the sources support them: implants (eating, speaking, stability; alternatives such as bridges or dentures); clear aligners (discreet, fits around work, retainers afterwards); whitening (dentist-supervised and safer than shop kits; sensitivity can happen; fillings and crowns don't whiten); composite bonding (little or no drilling, can chip or stain, needs upkeep); veneers (change shape and colour; usually involve removing some enamel, so not reversible; alternatives exist).",
+  "End with a warm, specific invitation such as booking a consultation to see if it's right for them. Never urgency, countdowns, discounts or prizes. Never invent reviews, testimonials, results or numbers.",
+].join("\n");
+
 export function buildPrompt(req: DraftRequest): { system: string; user: string } {
   const spec = FORMATS[req.format];
   const v = req.voice;
@@ -118,6 +131,7 @@ export function buildPrompt(req: DraftRequest): { system: string; user: string }
     v.do?.length ? `Always: ${v.do.join("; ")}.` : "",
     v.avoid?.length ? `Never: ${v.avoid.join("; ")}.` : "",
     `UK rules: no superlatives (best, leading), no guarantees, no "painless", no prescription-only medicine names (e.g. Botox), no "specialist" unless on a GDC specialist list, no pressure selling.`,
+    req.audience === "patients" ? PATIENT_APPEAL : "",
     `Reply with JSON only matching: {"title":str,"hook":str,"caption":str,"hashtags":[str],"altText":str,"frames":[{"heading":str,"body":str,"seconds":num}],"sections":[{"heading":str,"body":str}],"callToAction":str}.`,
     spec.frames ? `frames: ${spec.frames.min}-${spec.frames.max} items, each body under 160 characters.` : `frames: [].`,
     spec.captionLimit ? `caption under ${spec.captionLimit} characters.` : `caption: "".`,

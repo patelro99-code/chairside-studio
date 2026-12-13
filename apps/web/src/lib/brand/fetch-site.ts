@@ -15,7 +15,7 @@ import { logoPalette } from "./logo-palette";
 const MAX_BYTES = 1_500_000;
 const TIMEOUT_MS = 8000;
 const MAX_REDIRECTS = 3;
-const USER_AGENT = "ChairsideStudioBrandBot/1.0 (+brand kit import; contact via practice)";
+const USER_AGENT = "ArcStudioBrandBot/1.0 (+brand kit import; contact via practice)";
 
 const resolveAll = async (host: string) => (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
 

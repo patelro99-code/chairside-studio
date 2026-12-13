@@ -26,7 +26,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ prac
   }
   const base = `${item.topic.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}${item.status === "approved" ? "" : "-DRAFT"}`;
   const inline = req.nextUrl.searchParams.get("inline") === "1";
-  // A patient's photos leave Chairside only where the consent covers that use. Once consent is withdrawn
+  // A patient's photos leave Arc only where the consent covers that use. Once consent is withdrawn
   // or expired, even the in-Studio preview of the design stops (the clinical record itself is unaffected).
   if (item.case_id) {
     const { consentCheck } = await import("@/lib/consent");

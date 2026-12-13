@@ -62,7 +62,7 @@ export function designSize(format: ContentFormat, paper?: "A4" | "A5" | "LETTER"
 
 export function canvaDesignBody(p: { assetId: string; title: string; format: ContentFormat; paper?: "A4" | "A5" | "LETTER" | null }) {
   const s = designSize(p.format, p.paper);
-  return { design_type: { type: "custom", width: s.width, height: s.height }, asset_id: p.assetId, title: p.title.slice(0, 255) || "Chairside design" };
+  return { design_type: { type: "custom", width: s.width, height: s.height }, asset_id: p.assetId, title: p.title.slice(0, 255) || "Arc design" };
 }
 
 /**

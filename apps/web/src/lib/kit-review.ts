@@ -76,7 +76,7 @@ export async function approveKit(practiceId: string, kitId: string, userId: stri
   }
   const kitStatus = await syncKitStatus(kitId, userId);
   if (photos.size || disclosures.length) {
-    return { ok: false, message: photos.size ? "Confirm the photos show nothing identifying, then approve." : "Some designs were edited outside Chairside: confirm the disclosure line is visible.", approved, skipped, photosToConfirm: [...photos], confirmDisclosures: disclosures, kitStatus };
+    return { ok: false, message: photos.size ? "Confirm the photos show nothing identifying, then approve." : "Some designs were edited outside Arc: confirm the disclosure line is visible.", approved, skipped, photosToConfirm: [...photos], confirmDisclosures: disclosures, kitStatus };
   }
   const left = skipped.length ? ` ${skipped.length} need${skipped.length === 1 ? "s" : ""} revision first.` : "";
   return { ok: approved > 0 || !skipped.length, message: approved ? `Approved ${approved} design${approved === 1 ? "" : "s"}; social posts are scheduled.${left}` : `Nothing new to approve.${left}`, approved, skipped, kitStatus };
@@ -120,7 +120,7 @@ export async function buildKitPack(practiceId: string, kitId: string): Promise<{
   for (const f of plan.files) {
     const item = byId.get(f.itemId)!;
     if (f.kind === "frame_png") {
-      // A design finished in Canva/Adobe ships its edited pages; otherwise the Chairside render.
+      // A design finished in Canva/Adobe ships its edited pages; otherwise the Arc render.
       const edited = item.edited_export_paths?.length ? await readEditedFrame(item, f.frame ?? 0) : null;
       if (edited) {
         entries.push({ path: f.path, data: edited.bytes });

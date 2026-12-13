@@ -20,7 +20,7 @@ export function PilotForm() {
       </select>
       <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
       <textarea name="message" rows={2} placeholder="Anything we should know? (optional)" className={`${input} sm:col-span-2`} />
-      <button disabled={pending} className="rounded-xl bg-white px-6 py-3 font-semibold text-indigo-700 shadow-lg transition hover:bg-amber-50 disabled:opacity-60 sm:col-span-2">
+      <button disabled={pending} className="rounded-full bg-white px-6 py-3.5 font-semibold text-ink transition hover:bg-gum disabled:opacity-60 sm:col-span-2">
         {pending ? "Sending…" : "Request an invitation"}
       </button>
       {s.message && <p className="text-sm text-rose-100 sm:col-span-2">{s.message}</p>}

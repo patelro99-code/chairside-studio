@@ -38,7 +38,7 @@ export interface KitView {
   brandPrimary: string;
   /** Patient case behind a clinical campaign (for withdrawal). */
   caseId: string | null;
-  /** Set when consent was withdrawn or expired: nothing more leaves Chairside. */
+  /** Set when consent was withdrawn or expired: nothing more leaves Arc. */
   consentBlocked: string | null;
 }
 
@@ -304,7 +304,7 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
         {kit.openRequests.map((r, i) =>
           r.response ? (
             <p key={i} className="w-full text-xs text-stone-600">
-              <span className="font-medium">You asked:</span> {r.note} — <span className="font-medium">Chairside:</span> {r.response}
+              <span className="font-medium">You asked:</span> {r.note} — <span className="font-medium">Arc:</span> {r.response}
             </p>
           ) : null,
         )}

@@ -112,7 +112,7 @@ export function automationStatuses(env: Env, beats: Heartbeat[], now = new Date(
     missing: [...(social ? [] : ["AYRSHARE_API_KEY"]), ...(inngest ? [] : ["INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"])],
     everyMin: social && inngest ? 5 : null,
     schedule: inngest ? "Every 5 minutes" : "When the Studio or Schedule page is opened",
-    note: social ? "Publishing through Ayrshare." : "Sandbox: posts are marked as published without leaving Chairside.",
+    note: social ? "Publishing through Ayrshare." : "Sandbox: posts are marked as published without leaving Arc.",
   });
   add("weekly_autopilot", "Weekly Autopilot pack", {
     configured: inngest,

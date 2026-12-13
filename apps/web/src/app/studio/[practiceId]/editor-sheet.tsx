@@ -34,7 +34,7 @@ async function loadAdobe(clientId: string) {
       document.head.appendChild(s);
     });
   }
-  return window.CCEverywhere!.initialize({ clientId, appName: "Chairside Studio" }, {});
+  return window.CCEverywhere!.initialize({ clientId, appName: "Arc" }, {});
 }
 
 async function toDataUrl(url: string): Promise<string> {
@@ -92,7 +92,7 @@ export function EditorSheet({ practiceId, item, editors, onClose }: { practiceId
               },
             },
           },
-          [{ id: "save-to-chairside", label: "Save to Chairside", action: { target: "publish" }, style: { uiType: "button" } }],
+          [{ id: "save-to-chairside", label: "Save to Arc", action: { target: "publish" }, style: { uiType: "button" } }],
         );
       } catch (e) {
         setMsg({ ok: false, text: (e as Error).message });
@@ -131,7 +131,7 @@ export function EditorSheet({ practiceId, item, editors, onClose }: { practiceId
           <div className="flex-1 space-y-5 px-6 py-5">
             {external ? (
               <p className="rounded-2xl bg-white p-4 text-sm text-stone-600 ring-1 ring-line">
-                This design was finished in {item.editedVia === "canva" ? "Canva" : "Adobe Express"}. Edit it there, or go back to the Chairside version.
+                This design was finished in {item.editedVia === "canva" ? "Canva" : "Adobe Express"}. Edit it there, or go back to the Arc version.
               </p>
             ) : (
               <>
@@ -205,7 +205,7 @@ export function EditorSheet({ practiceId, item, editors, onClose }: { practiceId
               )}
               {external && (
                 <button disabled={pending} onClick={() => start(async () => { const r = await revertDesign(practiceId, item.id); setMsg({ ok: r.ok, text: r.message }); router.refresh(); onClose(); })} className="mt-3 block text-sm text-stone-500 hover:underline">
-                  Revert to the Chairside design
+                  Revert to the Arc design
                 </button>
               )}
             </div>

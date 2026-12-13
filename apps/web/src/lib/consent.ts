@@ -147,7 +147,7 @@ export async function withdrawConsent(caseId: string, reason: string | null): Pr
   const message = [
     "Consent withdrawn. Nothing more will be made, scheduled or downloaded from this case.",
     r.cancelled ? `${r.cancelled} scheduled post${r.cancelled === 1 ? "" : "s"} cancelled.` : "",
-    providerFailures ? `${providerFailures} couldn't be confirmed as cancelled at the social network yet; we'll keep retrying and the Chairside team is alerted if it stalls.` : "",
+    providerFailures ? `${providerFailures} couldn't be confirmed as cancelled at the social network yet; we'll keep retrying and the Arc team is alerted if it stalls.` : "",
     pub ? `${pub} post${pub === 1 ? " is" : "s are"} already live: please take ${pub === 1 ? "it" : "them"} down (listed below).` : "",
   ]
     .filter(Boolean)

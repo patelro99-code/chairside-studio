@@ -29,7 +29,7 @@ export default async function EditRequestsPage({ searchParams }: { searchParams:
       {takedowns.length > 0 && (
         <section className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
           <h2 className="font-semibold">Take these down: patient consent was withdrawn or expired</h2>
-          <p className="mt-1 text-red-800">Chairside cancelled everything still queued. These were already live and need removing by hand, then telling the practice.</p>
+          <p className="mt-1 text-red-800">Arc cancelled everything still queued. These were already live and need removing by hand, then telling the practice.</p>
           <ul className="mt-3 space-y-1">
             {takedowns.map((t) => (
               <li key={t.postId}>

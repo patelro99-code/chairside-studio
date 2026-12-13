@@ -79,6 +79,14 @@ async function build() {
     renderDesignSvg({ heading: "Is bonding right for you?", body: "Ask us at your next visit and we'll talk through every option, including whitening first." }, { ...opts(violet, "vibrant_clinic"), format: "carousel", index: 2, total: 3 }),
   ].map(dataUri);
 
+  // The homepage Reel: patient-led copy, 9:16 so nothing is letterboxed.
+  const reelOpts = { ...opts(lux, "luxury_minimalist"), format: "story" as const };
+  const reel = [
+    renderDesignSvg({ heading: "Hiding your smile in photos?", body: "Small chips and gaps can often be softened in a single visit." }, { ...reelOpts, kicker: "Composite bonding", imageHref: smileIllustration("before", "#E9D5C3") }),
+    renderDesignSvg({ heading: "What's involved", body: "Tooth-coloured material is shaped onto your teeth, usually with little or no drilling." }, { ...reelOpts, imageHref: smileIllustration("after", "#E9D5C3"), index: 1, total: 3 }),
+    renderDesignSvg({ heading: "Is it right for you?", body: "Bonding can chip or stain over time and needs upkeep. We'll talk through every option, including whitening first." }, { ...reelOpts, index: 2, total: 3 }),
+  ].map(dataUri);
+
   const story = dataUri(
     renderDesignSvg({ heading: "Bleeding gums? Don't ignore them.", body: "Bleeding when you brush can be an early sign of gum inflammation. Clean between your teeth daily and book a hygiene visit." }, {
       ...opts(teal, "vibrant_clinic"),
@@ -111,5 +119,5 @@ async function build() {
   const newsletter = renderNewsletterHtml({ ...news, title: "Thinking about whitening this spring?" }, teal, { practiceName: DEMO_PRACTICE, disclosure: DISCLOSURE, link: "https://chairside-studio-five.vercel.app" });
   const leaflet = libraryDraft({ format: "leaflet", category: "implants", practiceName: DEMO_PRACTICE, seed: "home-leaflet" });
 
-  return { carousel, story, tv, warmPost, newsletter, leaflet, qr, practice: DEMO_PRACTICE, disclosure: DISCLOSURE, leafletTheme: lux };
+  return { carousel, reel, smile: smileIllustration("after", "#E9D5C3"), story, tv, warmPost, newsletter, leaflet, qr, practice: DEMO_PRACTICE, disclosure: DISCLOSURE, leafletTheme: lux };
 }

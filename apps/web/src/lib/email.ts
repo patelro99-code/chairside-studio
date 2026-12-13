@@ -54,11 +54,11 @@ function escapeHtml(s: string): string {
 export function inviteEmail(opts: { practiceName: string; role: string; link: string; inviterName?: string | null }): Omit<EmailMessage, "to"> {
   const who = opts.inviterName ? `${opts.inviterName} has` : "You've been";
   const verb = opts.inviterName ? "invited you" : "invited";
-  const subject = `You're invited to ${opts.practiceName} on Chairside Studio`;
-  const text = `${who} ${verb} to join ${opts.practiceName} on Chairside Studio as ${opts.role}.\n\nSet up your account: ${opts.link}\n\nThis link works once. If you weren't expecting it, you can ignore this email.`;
+  const subject = `You're invited to ${opts.practiceName} on Arc`;
+  const text = `${who} ${verb} to join ${opts.practiceName} on Arc as ${opts.role}.\n\nSet up your account: ${opts.link}\n\nThis link works once. If you weren't expecting it, you can ignore this email.`;
   const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;color:#1b1b1b">
 <h2 style="color:#0f4c5c">Join ${escapeHtml(opts.practiceName)}</h2>
-<p>${escapeHtml(who)} ${verb} to join <strong>${escapeHtml(opts.practiceName)}</strong> on Chairside Studio as <strong>${escapeHtml(opts.role)}</strong>.</p>
+<p>${escapeHtml(who)} ${verb} to join <strong>${escapeHtml(opts.practiceName)}</strong> on Arc as <strong>${escapeHtml(opts.role)}</strong>.</p>
 <p><a href="${escapeHtml(opts.link)}" style="display:inline-block;background:#0f4c5c;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Set up my account</a></p>
 <p style="font-size:13px;color:#555">This link works once. If you weren't expecting it, you can ignore this email.</p></div>`;
   return { subject, html, text };
@@ -66,7 +66,7 @@ export function inviteEmail(opts: { practiceName: string; role: string; link: st
 
 export function resetEmail(link: string): Omit<EmailMessage, "to"> {
   return {
-    subject: "Reset your Chairside Studio password",
+    subject: "Reset your Arc password",
     text: `Use this link to choose a new password: ${link}\n\nIf you didn't ask for this, ignore this email.`,
     html: `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto"><p>Use this link to choose a new password:</p><p><a href="${escapeHtml(link)}">Reset my password</a></p><p style="font-size:13px;color:#555">If you didn't ask for this, ignore this email.</p></div>`,
   };

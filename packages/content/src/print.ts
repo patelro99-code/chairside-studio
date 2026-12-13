@@ -61,8 +61,8 @@ export async function renderLeafletPdf(b: ContentBody, o: LeafletOptions): Promi
   const doc = await PDFDocument.create();
   doc.setTitle(winAnsiSafe(b.title));
   doc.setAuthor(winAnsiSafe(o.practiceName));
-  doc.setCreator("Chairside Studio");
-  doc.setProducer("Chairside Studio");
+  doc.setCreator("Arc");
+  doc.setProducer("Arc");
   const { width: W, height: H } = PAPER[o.paper];
   const t = o.theme;
   const serifHead = isSerif(t.heading_font_print_fallback, t.heading_font);

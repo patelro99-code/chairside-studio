@@ -31,12 +31,12 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const CHIPS: Chip[] = [
-  { icon: "🦷", label: "Implant Education Pack", gradient: "from-teal-500 to-cyan-500", prompt: "Implant education pack: an Instagram carousel, a story, a waiting-room TV slide and an A5 leaflet explaining dental implants using our latest implant photos." },
-  { icon: "📺", label: "Waiting-Room TV Loop", gradient: "from-indigo-500 to-violet-500", prompt: "A waiting-room TV slide loop about healthy gums and regular check-ups with a QR code." },
-  { icon: "✨", label: "Smile Makeover Carousel", gradient: "from-fuchsia-500 to-rose-500", prompt: "A vibrant before and after carousel about composite bonding using our latest bonding photos." },
-  { icon: "💌", label: "Patient Newsletter + QR", gradient: "from-amber-500 to-orange-500", prompt: "A patient newsletter about professional teeth whitening with a QR code matching our website." },
-  { icon: "🌿", label: "Week of Goodwill Posts", gradient: "from-emerald-500 to-teal-500", prompt: "A week of goodwill posts about gum health, scheduled Mon/Wed/Fri at 6pm." },
-  { icon: "👨‍👩‍👧", label: "Family Reception Flyer", gradient: "from-sky-500 to-blue-600", prompt: "A warm A5 reception flyer about preventive care and check-ups for families." },
+  { icon: "", label: "Implant consultation pack", gradient: "", prompt: "Implant pack for patients considering replacing missing teeth: an Instagram carousel, a Reel, a story and an A5 leaflet about eating, speaking and smiling with confidence again, using our latest implant photos. Invite them to book a consultation." },
+  { icon: "", label: "Invisalign Reel", gradient: "", prompt: "A Reel and carousel for adults thinking about straightening their teeth discreetly with Invisalign, focused on fitting it around work and life. Invite them to book a smile assessment." },
+  { icon: "", label: "Bonding before & after", gradient: "", prompt: "A before and after carousel about composite bonding using our latest bonding photos, showing how small changes can make a smile look more even and natural." },
+  { icon: "", label: "Whitening for the summer", gradient: "", prompt: "A carousel, story and newsletter about professional teeth whitening before summer events and weddings, explaining why dentist-led whitening is safer than shop kits." },
+  { icon: "", label: "Veneers explained", gradient: "", prompt: "An Instagram carousel and A5 leaflet explaining porcelain veneers honestly: who they suit, what's involved, and the alternatives, for patients unhappy with the shape or colour of their teeth." },
+  { icon: "", label: "Waiting-room loop", gradient: "", prompt: "A waiting-room TV loop introducing our cosmetic treatments (whitening, bonding, Invisalign, implants) with a QR code to book a consultation." },
 ];
 
 const ASPECT: Record<ContentFormat, string> = {
@@ -127,7 +127,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
           ? [{ label: "Email HTML", href: `${base}/newsletter.html` }]
           : frames.slice(0, 10).map((_, i) => ({ label: frames.length > 1 ? `PNG ${i + 1}` : "PNG", href: `${base}/frame-${i}.png` }));
     if (r.short_link_id) downloads.push({ label: "QR code", href: `${base}/qr.png` });
-    if (r.format === "reel" || r.format === "tv_video") downloads.push({ label: "Render video", href: `/app/${practiceId}/content/${r.id}` });
+    if (["reel", "story", "carousel", "tv_video", "social_post"].includes(r.format)) downloads.push({ label: "Make video", href: `/studio/${practiceId}/video?item=${r.id}` });
     return {
       id: r.id,
       format: r.format,
@@ -222,24 +222,44 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
 
   return (
     <main className="mx-auto max-w-7xl px-6 pb-24">
-      <header className="flex flex-wrap items-end justify-between gap-4 pt-10">
+      <section className="pt-10 sm:pt-14">
+        <CommandBar practiceId={practiceId} chips={CHIPS} canAttach={isClinical} firstName={firstName} />
+        <div className="mt-8 grid gap-3 sm:grid-cols-2">
+          <Link href={`/studio/${practiceId}/video`} className="group flex items-center gap-4 rounded-3xl bg-ink p-5 text-white hover:bg-black">
+            <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gum text-ink">
+              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor"><path d="M8 5.5v13l11-6.5z" /></svg>
+            </span>
+            <span>
+              <span className="block font-display text-lg font-semibold">Make a patient testimonial video</span>
+              <span className="block text-sm text-white/70">Upload a phone clip. Arc makes it a branded Reel.</span>
+            </span>
+          </Link>
+          <Link href={`/studio/${practiceId}/video?item=latest`} className="group flex items-center gap-4 rounded-3xl bg-white p-5 ring-1 ring-line hover:ring-stone-400">
+            <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-surface">
+              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="6" y="2.5" width="12" height="19" rx="3" /><path d="M10.5 9.5v5l4-2.5z" fill="currentColor" stroke="none" /></svg>
+            </span>
+            <span>
+              <span className="block font-display text-lg font-semibold">Turn a design into a Reel</span>
+              <span className="block text-sm text-stone-600">Motion, transitions and your closing card, in one click.</span>
+            </span>
+          </Link>
+        </div>
+      </section>
+
+      <header className="mt-16 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-10">
         <div>
-          <p className="text-sm text-stone-500">{firstName ? `Hi ${firstName}` : "Welcome back"}</p>
-          <h1 className="font-display text-3xl text-ink">Ready for review</h1>
+          <h2 className="font-display text-3xl font-semibold text-ink">Ready for review</h2>
           <p className="mt-1 text-sm text-stone-600">
             {toReview ? `${toReview} campaign${toReview === 1 ? "" : "s"} waiting for you.` : "You're all caught up. New patient cases appear here automatically."}
           </p>
         </div>
-        <a href="#create" className="rounded-full px-4 py-2 text-sm text-stone-700 ring-1 ring-line hover:bg-white">
-          Create something new
-        </a>
       </header>
 
       {(clinicianCount ?? 0) === 0 || !practice.nhs_status ? (
-        <div className="mx-auto mt-8 max-w-3xl rounded-2xl bg-white/80 px-5 py-3 text-sm text-stone-700 shadow-sm ring-1 ring-sky-100">
+        <div className="mx-auto mt-8 max-w-3xl rounded-2xl bg-white px-5 py-3 text-sm text-stone-700 ring-1 ring-line">
           <strong>One-time setup:</strong> {(clinicianCount ?? 0) === 0 ? "add your clinicians' GDC numbers" : "add your NHS/private status"} so every design carries the right disclosure.{" "}
-          <Link className="font-semibold text-sky-700 underline" href={(clinicianCount ?? 0) === 0 ? `/app/${practiceId}/clinicians` : `/app/${practiceId}/onboarding`}>
-            Do it now →
+          <Link className="font-semibold text-accent underline" href={(clinicianCount ?? 0) === 0 ? `/app/${practiceId}/clinicians` : `/app/${practiceId}/onboarding`}>
+            Do it now
           </Link>
         </div>
       ) : null}
@@ -256,15 +276,6 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
       <div className="mt-12">
         <ScheduleCalendar cal={calendar} basePath={`/studio/${practiceId}`} />
       </div>
-
-      <details id="create" className="group mt-12 rounded-3xl bg-white/60 ring-1 ring-line" open={kitViews.length === 0 && rows.length === 0}>
-        <summary className="cursor-pointer list-none px-6 py-4 text-sm font-medium text-stone-700">
-          Create something new <span className="text-stone-400 group-open:hidden">· describe it, or pick an idea</span>
-        </summary>
-        <div className="px-2 pb-6">
-          <CommandBar practiceId={practiceId} chips={CHIPS} canAttach={isClinical} firstName={firstName} />
-        </div>
-      </details>
 
       <div className="mt-14 space-y-14">
         {groups.map(({ c, items: its }) => (

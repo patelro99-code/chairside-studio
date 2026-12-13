@@ -68,11 +68,11 @@ export function CommandBar({ practiceId, chips, canAttach, firstName }: { practi
   }
 
   return (
-    <section className="mx-auto max-w-3xl">
-      <h1 className="text-center text-3xl font-bold tracking-tight text-stone-900 sm:text-4xl">
+    <section className="max-w-3xl">
+      <h1 className="font-display text-4xl font-semibold leading-[1.02] text-ink sm:text-6xl">
         What shall we make{firstName ? `, ${firstName}` : ""}?
       </h1>
-      <p className="mt-2 text-center text-stone-600">Describe it in one sentence. We&apos;ll design, write and check it for you.</p>
+      <p className="mt-3 text-lg text-stone-600">Describe it in a sentence. Arc writes, designs and checks it for you.</p>
 
       <div
         onDragOver={(e) => {
@@ -87,7 +87,7 @@ export function CommandBar({ practiceId, chips, canAttach, firstName }: { practi
           setDragging(false);
           attach(e.dataTransfer.files);
         }}
-        className={`mt-6 rounded-[28px] bg-gradient-to-r from-teal-400 via-sky-400 to-fuchsia-400 p-[2px] shadow-xl shadow-sky-500/10 transition ${dragging ? "scale-[1.01] shadow-2xl" : ""}`}
+        className={`mt-7 rounded-[28px] bg-white p-[2px] shadow-[0_20px_50px_-24px_rgba(23,32,30,0.35)] ring-1 transition ${dragging ? "ring-2 ring-accent" : "ring-line"}`}
       >
         <div className="rounded-[26px] bg-white p-3">
           <textarea
@@ -114,9 +114,9 @@ export function CommandBar({ practiceId, chips, canAttach, firstName }: { practi
                     type="button"
                     onClick={() => fileRef.current?.click()}
                     disabled={uploading || pending}
-                    className="flex items-center gap-1.5 rounded-full border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:border-teal-400 hover:text-teal-700"
+                    className="flex items-center gap-1.5 rounded-full border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:border-stone-400 hover:text-ink"
                   >
-                    <span aria-hidden>📎</span> {uploading ? "Cleaning photos…" : "Add photos"}
+                    {uploading ? "Cleaning photos…" : "Add photos"}
                   </button>
                   <input ref={fileRef} type="file" multiple accept="image/*,.heic,.heif" className="hidden" onChange={(e) => e.target.files && attach(e.target.files)} />
                 </>
@@ -131,28 +131,28 @@ export function CommandBar({ practiceId, chips, canAttach, firstName }: { practi
             <button
               onClick={() => submit(text)}
               disabled={pending || text.trim().length < 3}
-              className="rounded-full bg-gradient-to-r from-teal-600 to-sky-600 px-6 py-2.5 font-semibold text-white shadow-lg shadow-sky-600/25 transition hover:brightness-110 disabled:opacity-40"
+              className="rounded-full bg-accent px-6 py-2.5 font-semibold text-white transition hover:brightness-110 disabled:opacity-40"
             >
-              {pending ? "Creating…" : "Create ✨"}
+              {pending ? "Creating…" : "Create"}
             </button>
           </div>
         </div>
       </div>
-      {canAttach && <p className="mt-2 text-center text-xs text-stone-500">Drop photos anywhere on the bar. Location and camera details are removed automatically.</p>}
+      {canAttach && <p className="mt-2 text-xs text-stone-500">Drop photos anywhere on the bar. Location and camera details are removed automatically.</p>}
 
       {pending && (
-        <div role="status" className="mt-6 flex items-center justify-center gap-3 text-sm font-medium text-sky-800">
-          <span className="h-2.5 w-2.5 animate-ping rounded-full bg-sky-500" />
+        <div role="status" className="mt-6 flex items-center gap-3 text-sm font-medium text-accent">
+          <span className="h-2.5 w-2.5 animate-ping rounded-full bg-accent" />
           {THINKING[step]}
         </div>
       )}
       {result && !pending && (
-        <p role="status" className={`mt-5 rounded-2xl px-4 py-3 text-center text-sm ${result.ok ? "bg-emerald-50 text-emerald-900" : "bg-rose-50 text-rose-900"}`}>
+        <p role="status" className={`mt-5 rounded-2xl px-4 py-3 text-sm ${result.ok ? "bg-emerald-50 text-emerald-900" : "bg-rose-50 text-rose-900"}`}>
           {result.message}
         </p>
       )}
 
-      <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+      <div className="mt-5 flex flex-wrap gap-2">
         {chips.map((c) => (
           <button
             key={c.label}

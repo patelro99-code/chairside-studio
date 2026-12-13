@@ -1,3 +1,4 @@
+import { PATIENT_APPEAL } from "./draft";
 import { FORMATS, isDocumentFormat, type ContentBody, type ContentFormat } from "./formats";
 
 /**
@@ -234,6 +235,7 @@ export function generalPrompt(p: { format: ContentFormat; topic: string; practic
       `You write ${spec.label} patient-education content for ${p.practiceName}, a UK dental practice.`,
       "Base every statement on mainstream UK guidance (NHS, Delivering Better Oral Health, British Society of Periodontology). Be conservative; never invent statistics or claim outcomes.",
       "UK rules: no superlatives, no guarantees, no 'painless', no prescription-only medicine names, no 'specialist' titles, no pressure selling. British English, warm and plain, reading age 12.",
+      PATIENT_APPEAL,
       `Reply with JSON only: {"title":str,"hook":str,"caption":str,"hashtags":[str],"altText":str,"frames":[{"heading":str,"body":str,"seconds":num}],"sections":[{"heading":str,"body":str}],"callToAction":str}.`,
       spec.frames ? `frames: ${spec.frames.min}-${spec.frames.max} items, each body under 160 characters.` : "frames: [].",
     ].join("\n"),

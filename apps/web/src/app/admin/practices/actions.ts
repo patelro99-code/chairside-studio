@@ -67,7 +67,7 @@ export async function createPracticeWithOwner(_prev: ActionState, formData: Form
       email: d.ownerEmail,
       role: "owner",
       invitedBy: admin.id,
-      inviterName: "Chairside Studio",
+      inviterName: "Arc",
     });
     revalidatePath("/admin");
     return {
@@ -100,7 +100,7 @@ export async function adminInvite(_prev: ActionState, formData: FormData): Promi
   const { data: practice } = await createAdminClient().from("practices").select("name").eq("id", parsed.data.practiceId).single();
   if (!practice) return { ok: false, message: "Practice not found." };
   try {
-    const r = await createInvitation({ ...parsed.data, practiceName: practice.name, invitedBy: admin.id, inviterName: "Chairside Studio" });
+    const r = await createInvitation({ ...parsed.data, practiceName: practice.name, invitedBy: admin.id, inviterName: "Arc" });
     revalidatePath(`/admin/practices/${parsed.data.practiceId}`);
     return { ok: true, link: r.link, message: r.emailed ? "Invitation emailed." : "Send this one-time link yourself:" };
   } catch (err) {

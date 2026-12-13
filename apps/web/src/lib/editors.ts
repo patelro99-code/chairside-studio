@@ -81,7 +81,7 @@ export async function openInCanva(practiceId: string, itemId: string, userId: st
   const token = await canvaToken(practiceId, userId);
   if (!token) return null;
   const item = await loadItem(practiceId, itemId);
-  // Patient photos only leave Chairside where the consent covers that use.
+  // Patient photos only leave Arc where the consent covers that use.
   const { consentCheck } = await import("@/lib/consent");
   const blocked = await consentCheck(item.case_id, item.format);
   if (blocked) throw new Error(blocked);

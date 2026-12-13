@@ -233,7 +233,7 @@ export async function approveAndSchedule(practiceId: string, itemId: string, use
     if (pending.length) return { ok: false, message: "Confirm the photo shows nothing identifying first.", photosToConfirm: pending };
   }
   if (item.edited_via && !item.edited_disclosure_confirmed) {
-    return { ok: false, message: "Edited outside Chairside: check the GDC disclosure line is still visible.", confirmDisclosures: true };
+    return { ok: false, message: "Edited outside Arc: check the GDC disclosure line is still visible.", confirmDisclosures: true };
   }
   const compliance = await runCompliance(item);
   if (!compliance.passed) {

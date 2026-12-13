@@ -5,8 +5,8 @@ import type { ComponentProps, ReactNode } from "react";
 
 type Variant = "primary" | "secondary" | "quiet" | "accent";
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-ink text-white shadow-sm hover:bg-stone-800",
-  accent: "bg-gradient-to-r from-teal-500 to-sky-600 text-white shadow-md shadow-sky-600/20 hover:brightness-110",
+  primary: "bg-ink text-white shadow-sm hover:bg-black",
+  accent: "bg-accent text-white shadow-sm shadow-indigo-900/10 hover:brightness-110",
   secondary: "bg-white text-ink ring-1 ring-line hover:ring-stone-300",
   quiet: "text-stone-600 hover:bg-stone-100 hover:text-ink",
 };
@@ -50,15 +50,23 @@ export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "good
   return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${t}`}>{children}</span>;
 }
 
+/** The smile-arc mark: one confident curve, the shape every cosmetic case is planned around. */
+export function ArcMark({ className = "h-8 w-8" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden className={className}>
+      <rect width="32" height="32" rx="10" fill="var(--color-ink)" />
+      <path d="M7 13.5c5.6 7.6 12.4 7.6 18 0" fill="none" stroke="var(--color-gum)" strokeWidth="3.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function Logo({ href = "/", subtitle }: { href?: string; subtitle?: string }) {
   return (
     <Link href={href} className="flex items-center gap-2.5">
-      <span aria-hidden className="grid h-8 w-8 place-items-center rounded-[10px] bg-ink text-[15px] text-white">
-        ✦
-      </span>
+      <ArcMark />
       <span className="leading-tight">
-        <span className="block text-[15px] font-semibold tracking-tight">{subtitle ?? "Chairside Studio"}</span>
-        {subtitle && <span className="block text-[11px] text-stone-500">Chairside Studio</span>}
+        <span className={subtitle ? "block text-[15px] font-semibold tracking-tight" : "font-display block text-[22px] font-semibold"}>{subtitle ?? "Arc"}</span>
+        {subtitle && <span className="block text-[11px] text-stone-500">Arc</span>}
       </span>
     </Link>
   );

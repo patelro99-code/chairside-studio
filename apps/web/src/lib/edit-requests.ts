@@ -83,7 +83,7 @@ export interface Takedown {
 }
 
 /**
- * Posts that are live although the patient's consent was withdrawn or expired. Chairside never
+ * Posts that are live although the patient's consent was withdrawn or expired. Arc never
  * un-publishes automatically (v1); these need a person to take them down.
  */
 export async function listTakedowns(): Promise<Takedown[]> {
