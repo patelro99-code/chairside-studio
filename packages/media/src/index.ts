@@ -7,3 +7,4 @@ export * from "./push";
 export * from "./capture";
 export * from "./polish";
 export * from "./video";
+export * from "./zip";

@@ -1,5 +1,20 @@
 import Link from "next/link";
-import { AESTHETICS, FORMATS, framesFor, type ContentBody, type ContentFormat, isEmailFormat } from "@chairside/content";
+import {
+  AESTHETICS,
+  badgeFor,
+  buildCalendar,
+  FORMATS,
+  framesFor,
+  isEmailFormat,
+  kitCardModel,
+  parseAnchor,
+  sortFeed,
+  type ComplianceStatus,
+  type ContentBody,
+  type ContentFormat,
+  type KitStatus,
+} from "@chairside/content";
+import { ScheduleCalendar } from "@/components/schedule-calendar";
 import { workspaceFlags } from "@/lib/billing";
 import { casesAwaitingConsent } from "@/lib/cases";
 import { editorsFor } from "@/lib/editors";
@@ -8,6 +23,7 @@ import { createClient } from "@/lib/supabase/server";
 import { AssetCard, type CardItem } from "./asset-card";
 import { CommandBar, type Chip } from "./command-bar";
 import { ConsentQueue } from "./consent-queue";
+import { KitCard, type KitView } from "./kit-card";
 import { PhotoCheck } from "./photo-check";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +57,7 @@ interface Row {
   topic: string;
   status: string;
   compliance_passed: boolean;
-  compliance: { findings?: Array<{ severity: string; message: string }> };
+  compliance: { findings?: Array<{ severity: string; message: string; fix?: string }>; status?: ComplianceStatus; disclosures?: string[] };
   planned_for: string | null;
   aesthetic: keyof typeof AESTHETICS | null;
   command_id: string | null;
@@ -51,26 +67,33 @@ interface Row {
   body: ContentBody;
   media_asset_ids: string[] | null;
   edited_via: string | null;
+  kit_id: string | null;
+  created_at: string;
 }
 
-export default async function StudioHome({ params, searchParams }: { params: Promise<{ practiceId: string }>; searchParams: Promise<{ edit?: string }> }) {
+const ROW_COLUMNS = "id, format, topic, status, compliance_passed, compliance, planned_for, aesthetic, command_id, origin, short_link_id, updated_at, body, media_asset_ids, edited_via, kit_id, created_at";
+const dt = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleString("en-GB", { ...o, timeZone: "Europe/London" });
+
+export default async function StudioHome({ params, searchParams }: { params: Promise<{ practiceId: string }>; searchParams: Promise<{ edit?: string; cal?: string; d?: string }> }) {
   const { practiceId } = await params;
-  const { edit } = await searchParams;
+  const { edit, cal, d } = await searchParams;
   const { practice, role, userId } = await requirePractice(practiceId);
   const supabase = await createClient();
   const isOwner = role === "owner" || role === "super_admin";
   const isClinical = isOwner || role === "clinician";
 
-  const [{ data: items }, { data: commands }, { data: posts }, { data: openEdits }, { data: toCheck }, { count: clinicianCount }, { data: profile }, flags] = await Promise.all([
+  const [{ data: kits }, { data: items }, { data: commands }, { data: posts }, { data: openEdits }, { data: toCheck }, { count: clinicianCount }, { data: profile }, flags] = await Promise.all([
+    supabase.from("campaign_kits").select("id, title, status, is_clinical, created_at").eq("practice_id", practiceId).neq("status", "archived").order("created_at", { ascending: false }).limit(12),
     supabase
       .from("content_items")
-      .select("id, format, topic, status, compliance_passed, compliance, planned_for, aesthetic, command_id, origin, short_link_id, updated_at, body, media_asset_ids, edited_via")
+      .select(ROW_COLUMNS)
       .eq("practice_id", practiceId)
+      .is("kit_id", null)
       .neq("status", "archived")
       .order("created_at", { ascending: false })
       .limit(30),
     supabase.from("studio_commands").select("id, prompt, origin, status, error, created_at").eq("practice_id", practiceId).order("created_at", { ascending: false }).limit(8),
-    supabase.from("scheduled_posts").select("content_item_id, scheduled_for, status").eq("practice_id", practiceId).in("status", ["queued", "published"]),
+    supabase.from("scheduled_posts").select("id, content_item_id, scheduled_for, status, caption, content_items(topic, format)").eq("practice_id", practiceId).in("status", ["queued", "published", "failed"]).order("scheduled_for"),
     supabase.from("content_item_edits").select("item_id").eq("practice_id", practiceId).eq("provider", "canva").eq("status", "open"),
     isClinical
       ? supabase.from("media_assets").select("id").eq("practice_id", practiceId).eq("status", "ready").eq("bucket", "clinical-media").eq("anonymisation_status", "needs_review").order("created_at", { ascending: false }).limit(8)
@@ -80,7 +103,14 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
     workspaceFlags(practiceId),
   ]);
 
-  const scheduled = new Map((posts ?? []).map((p) => [p.content_item_id as string, p.scheduled_for as string]));
+  const scheduled = new Map((posts ?? []).filter((p) => p.status !== "failed").map((p) => [p.content_item_id as string, p.scheduled_for as string]));
+  const kitIds = (kits ?? []).map((k) => k.id as string);
+  const [{ data: kitItems }, { data: requests }] = kitIds.length
+    ? await Promise.all([
+        supabase.from("content_items").select(ROW_COLUMNS).in("kit_id", kitIds).neq("status", "archived").order("created_at"),
+        supabase.from("edit_requests").select("kit_id, note, status, response").in("kit_id", kitIds).in("status", ["open", "in_progress"]),
+      ])
+    : [{ data: [] }, { data: [] }];
   const consentCases = await casesAwaitingConsent(practiceId);
   const canvaOpen = new Set((openEdits ?? []).map((e) => e.item_id as string));
   const ed = editorsFor(flags.pro);
@@ -123,6 +153,61 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
     };
   };
 
+  const canCreate = isClinical || role === "marketing";
+  const kitRows = (kitItems ?? []) as Row[];
+  const kitViews: KitView[] = sortFeed(
+    (kits ?? []).map((k) => ({ ...k, status: k.status as KitStatus, createdAt: k.created_at as string })),
+  ).map((k) => {
+    const its = kitRows.filter((r) => r.kit_id === k.id);
+    const review = {
+      id: k.id as string,
+      title: k.title as string,
+      status: k.status,
+      isClinical: k.is_clinical as boolean,
+      createdAt: k.createdAt,
+      openEditRequests: 0,
+      items: its.map((r) => ({ id: r.id, format: r.format, status: r.status, compliancePassed: r.compliance_passed, complianceStatus: r.compliance?.status ?? null, blockers: 0, scheduledFor: scheduled.get(r.id) ?? null })),
+    };
+    const m = kitCardModel(review, { canApproveClinical: isClinical });
+    const frames = its.flatMap((r) => r.body.frames ?? []);
+    const find = (re: RegExp) => frames.find((f) => re.test(`${f.heading} ${f.body}`)) ?? null;
+    return {
+      id: review.id,
+      title: review.title,
+      status: k.status,
+      statusLabel: m.statusLabel,
+      isClinical: review.isClinical,
+      createdLabel: dt(k.createdAt, { dateStyle: "medium" }),
+      counts: m.counts,
+      approvedCount: m.approvedCount,
+      total: m.total,
+      primary: m.primary,
+      canDownload: review.isClinical ? ["approved", "scheduled"].includes(k.status) : !["generating", "failed"].includes(k.status),
+      packHref: `/app/${practiceId}/kits/${review.id}/pack`,
+      disclosures: [...new Set(its.flatMap((r) => r.compliance?.disclosures ?? []))],
+      cover: review.isClinical ? (({ heading, body }) => ({ heading, body }))(find(/patient.s consent|one patient.s case/i) ?? { heading: "", body: "" }) : null,
+      risk: (({ heading, body }) => ({ heading, body }))(find(/is it right for you/i) ?? { heading: "", body: "" }),
+      openRequests: (requests ?? []).filter((q) => q.kit_id === k.id).map((q) => ({ note: q.note as string, status: q.status as string, response: (q.response as string | null) ?? null })),
+      tabs: m.tabs.map((t) => ({
+        format: t.format,
+        label: t.label,
+        badge: t.badge,
+        items: its
+          .filter((r) => t.itemIds.includes(r.id))
+          .map((r) => ({ ...card(r), findings: r.compliance?.findings ?? [], badge: badgeFor({ compliancePassed: r.compliance_passed, complianceStatus: r.compliance?.status ?? null }, review.isClinical) })),
+      })),
+    };
+  }).map((v) => ({ ...v, cover: v.cover?.heading ? v.cover : null, risk: v.risk?.heading ? v.risk : null }));
+  const toReview = kitViews.filter((k) => k.status === "ready_for_review" || k.status === "generating").length;
+  const calendar = buildCalendar(
+    cal === "week" ? "week" : "month",
+    parseAnchor(d),
+    (posts ?? []).map((p) => {
+      const ci = (Array.isArray(p.content_items) ? p.content_items[0] : p.content_items) as { topic?: string; format?: string } | null;
+      return { id: p.id as string, at: p.scheduled_for as string, title: ci?.topic ? ci.topic.replace(/_/g, " ") : ((p.caption as string | null) ?? "Post").slice(0, 40), format: ci?.format ?? "", status: p.status as string };
+    }),
+  );
+
   const groups = (commands ?? [])
     .map((c) => ({ c, items: rows.filter((r) => r.command_id === c.id) }))
     .filter((g) => g.items.length || g.c.status !== "done");
@@ -131,9 +216,18 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
 
   return (
     <main className="mx-auto max-w-7xl px-6 pb-24">
-      <div className="pt-10">
-        <CommandBar practiceId={practiceId} chips={CHIPS} canAttach={isClinical} firstName={firstName} />
-      </div>
+      <header className="flex flex-wrap items-end justify-between gap-4 pt-10">
+        <div>
+          <p className="text-sm text-stone-500">{firstName ? `Hi ${firstName}` : "Welcome back"}</p>
+          <h1 className="font-display text-3xl text-ink">Ready for review</h1>
+          <p className="mt-1 text-sm text-stone-600">
+            {toReview ? `${toReview} campaign${toReview === 1 ? "" : "s"} waiting for you.` : "You're all caught up. New patient cases appear here automatically."}
+          </p>
+        </div>
+        <a href="#create" className="rounded-full px-4 py-2 text-sm text-stone-700 ring-1 ring-line hover:bg-white">
+          Create something new
+        </a>
+      </header>
 
       {(clinicianCount ?? 0) === 0 || !practice.nhs_status ? (
         <div className="mx-auto mt-8 max-w-3xl rounded-2xl bg-white/80 px-5 py-3 text-sm text-stone-700 shadow-sm ring-1 ring-sky-100">
@@ -146,6 +240,25 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
 
       <ConsentQueue practiceId={practiceId} cases={consentCases} canConfirm={isClinical} />
       {isClinical && (toCheck ?? []).length > 0 && <PhotoCheck practiceId={practiceId} assetIds={(toCheck ?? []).map((a) => a.id)} />}
+
+      <div className="mt-8 space-y-8">
+        {kitViews.map((k) => (
+          <KitCard key={k.id} practiceId={practiceId} kit={k} canApproveClinical={isClinical} canCreate={canCreate} editors={editors} />
+        ))}
+      </div>
+
+      <div className="mt-12">
+        <ScheduleCalendar cal={calendar} basePath={`/studio/${practiceId}`} />
+      </div>
+
+      <details id="create" className="group mt-12 rounded-3xl bg-white/60 ring-1 ring-line" open={kitViews.length === 0 && rows.length === 0}>
+        <summary className="cursor-pointer list-none px-6 py-4 text-sm font-medium text-stone-700">
+          Create something new <span className="text-stone-400 group-open:hidden">· describe it, or pick an idea</span>
+        </summary>
+        <div className="px-2 pb-6">
+          <CommandBar practiceId={practiceId} chips={CHIPS} canAttach={isClinical} firstName={firstName} />
+        </div>
+      </details>
 
       <div className="mt-14 space-y-14">
         {groups.map(({ c, items: its }) => (
@@ -180,7 +293,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
             </div>
           </section>
         )}
-        {rows.length === 0 && (commands ?? []).length === 0 && (
+        {rows.length === 0 && kitViews.length === 0 && (commands ?? []).length === 0 && (
           <p className="text-center text-stone-500">Your designs will appear here. Try one of the ideas above to see it in seconds.</p>
         )}
       </div>

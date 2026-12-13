@@ -1,0 +1,165 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeDb, type FakeDb } from "./fake-db";
+
+let db: FakeDb;
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => db }));
+const approveCalls: string[] = [];
+let approveImpl: (id: string) => Record<string, unknown> = () => ({ ok: true, message: "ok" });
+vi.mock("@/lib/studio", () => ({
+  approveAndSchedule: vi.fn(async (_p: string, id: string) => {
+    approveCalls.push(id);
+    const r = approveImpl(id);
+    if (r.ok) db.tables.content_items.find((i) => i.id === id)!.status = "approved";
+    return r;
+  }),
+}));
+vi.mock("@/lib/kits", () => ({ syncKitStatus: vi.fn(async () => "approved") }));
+vi.mock("@/lib/links", () => ({ shortUrlFor: (s: string) => `https://chs.to/${s}` }));
+const edited = vi.fn(async (): Promise<{ bytes: Buffer; contentType: string } | null> => ({ bytes: Buffer.from("EDITED-PNG"), contentType: "image/png" }));
+vi.mock("@/lib/editors", () => ({ readEditedFrame: () => edited() }));
+const rendered: string[] = [];
+vi.mock("@/lib/content/output", () => ({
+  frameSvgs: vi.fn(async (item: { id: string }) => {
+    rendered.push(item.id);
+    return ["<svg>0</svg>", "<svg>1</svg>", "<svg>2</svg>"];
+  }),
+  framePng: vi.fn(async (svg: string) => Buffer.from(`PNG:${svg}`)),
+  leafletPdf: vi.fn(async () => Buffer.from("%PDF-1.7 flyer")),
+  newsletterHtml: vi.fn(async () => "<html>email</html>"),
+}));
+
+const { approveKit, buildKitPack } = await import("@/lib/kit-review");
+const { updateEditRequest } = await import("@/lib/edit-requests");
+
+const P = "11111111-1111-4111-8111-111111111111";
+const K = "22222222-2222-4222-8222-222222222222";
+const body = (frames = 3) => ({ title: "Bonding", caption: "Caption text", hashtags: ["#smile"], callToAction: "Book", frames: Array.from({ length: frames }, (_, i) => ({ heading: `H${i}`, body: "b" })) });
+const item = (id: string, format: string, over: Record<string, unknown> = {}) => ({
+  id,
+  practice_id: P,
+  kit_id: K,
+  format,
+  topic: "composite_bonding",
+  status: "draft",
+  body: body(),
+  compliance: { passed: true, status: "needs_clinician_signoff", findings: [], disclosures: ["Alpha Dental · Dr A (GDC 123456)"] },
+  compliance_passed: true,
+  paper_size: format === "leaflet" ? "A5" : null,
+  edited_export_paths: null,
+  short_link_id: null,
+  media_asset_ids: ["asset-before", "asset-after"],
+  created_at: "2026-12-13T10:00:00Z",
+  ...over,
+});
+
+const unzip = (bytes: Buffer) => {
+  const dir = mkdtempSync(join(tmpdir(), "pack-"));
+  const f = join(dir, "p.zip");
+  writeFileSync(f, bytes);
+  return JSON.parse(execFileSync("python3", ["-I", "-c", "import json,sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); print(json.dumps({i.filename: z.read(i).decode('latin-1') for i in z.infolist()}))", f]).toString()) as Record<string, string>;
+};
+
+beforeEach(() => {
+  approveCalls.length = 0;
+  rendered.length = 0;
+  approveImpl = () => ({ ok: true, message: "ok" });
+  edited.mockClear();
+  db = fakeDb({
+    campaign_kits: [{ id: K, practice_id: P, case_id: "c1", title: "Composite bonding: one patient's case", status: "ready_for_review", is_clinical: true, payloads: { gbp_post: { summary: "Hi", languageCode: "en-GB" } }, compliance_summary: {}, created_at: "2026-12-13T10:00:00Z" }],
+    content_items: [item("i-car", "carousel"), item("i-gbp", "gbp_post", { body: body(1) }), item("i-fly", "leaflet"), item("i-story", "story", { compliance: { passed: false, status: "needs_revision", findings: [{ severity: "block", message: "Remove 'pain-free'" }], disclosures: [] }, compliance_passed: false })],
+    short_links: [],
+    media_assets: [{ id: "asset-before", clinical_lock: true }],
+  });
+});
+
+describe("approve & schedule a whole kit", () => {
+  it("approves every design through the normal path and reports the ones needing revision", async () => {
+    approveImpl = (id) => (id === "i-story" ? { ok: false, message: "Fix the flagged wording first." } : { ok: true, message: "ok" });
+    const r = await approveKit(P, K, "clinician-1");
+    expect(approveCalls).toEqual(["i-car", "i-gbp", "i-fly", "i-story"]);
+    expect(r).toMatchObject({ ok: true, approved: 3, kitStatus: "approved" });
+    expect(r.skipped).toEqual([{ id: "i-story", format: "story", reason: "Fix the flagged wording first." }]);
+    expect(r.message).toMatch(/Approved 3 designs.*1 needs revision/);
+  });
+
+  it("stops for the one-time photo check and passes the photos up", async () => {
+    approveImpl = () => ({ ok: false, message: "Confirm photos", photosToConfirm: ["asset-before"] });
+    const r = await approveKit(P, K, "clinician-1");
+    expect(r.ok).toBe(false);
+    expect(r.photosToConfirm).toEqual(["asset-before"]);
+  });
+
+  it("refuses kits from another practice or in the wrong state", async () => {
+    expect((await approveKit("99999999-9999-4999-8999-999999999999", K, "u")).message).toBe("Campaign not found.");
+    db.tables.campaign_kits[0].status = "generating";
+    expect((await approveKit(P, K, "u")).ok).toBe(false);
+    expect(approveCalls).toEqual([]);
+  });
+});
+
+describe("download pack", () => {
+  it("refuses a clinical pack before a clinician has approved it", async () => {
+    const r = await buildKitPack(P, K);
+    expect(r).toEqual({ ok: false, message: expect.stringMatching(/once a clinician has approved/) });
+    expect(rendered).toEqual([]);
+  });
+
+  it("zips the approved designs with disclosures, prefers finished Canva/Adobe pages, and leaves out the rest", async () => {
+    db.tables.campaign_kits[0].status = "approved";
+    for (const i of db.tables.content_items) if (i.id !== "i-story") i.status = "approved";
+    db.tables.content_items.find((i) => i.id === "i-gbp")!.edited_export_paths = ["practice/edits/gbp-0.png"];
+    const r = await buildKitPack(P, K);
+    if (!r.ok) throw new Error(r.message);
+    expect(r.filename).toBe("composite-bonding-one-patients-case.zip");
+    const files = unzip(r.bytes);
+    expect(Object.keys(files)).toEqual([
+      "README.txt",
+      "01-carousel/slide-1.png",
+      "01-carousel/slide-2.png",
+      "01-carousel/slide-3.png",
+      "01-carousel/caption.txt",
+      "02-google-business-profile/frame-1.png",
+      "02-google-business-profile/caption.txt",
+      "02-google-business-profile/business-profile-post.json",
+      "03-flyer/flyer-a5.pdf",
+    ]);
+    expect(files["01-carousel/slide-2.png"]).toBe("PNG:<svg>1</svg>");
+    expect(files["02-google-business-profile/frame-1.png"]).toBe("EDITED-PNG");
+    expect(files["01-carousel/caption.txt"]).toContain("GDC 123456");
+    expect(JSON.parse(files["02-google-business-profile/business-profile-post.json"])).toMatchObject({ languageCode: "en-GB" });
+    expect(files["README.txt"]).toMatch(/unretouched/);
+    expect(files["README.txt"]).toMatch(/Bonding: Needs revision/);
+    expect(rendered).toEqual(["i-car"]);
+  });
+
+  it("never touches the locked clinical photos", async () => {
+    db.tables.campaign_kits[0].status = "approved";
+    for (const i of db.tables.content_items) i.status = "approved";
+    await buildKitPack(P, K);
+    expect(db.tables.media_assets).toEqual([{ id: "asset-before", clinical_lock: true }]);
+    expect(db.log.filter((l) => l.op !== "select").map((l) => l.table)).not.toContain("media_assets");
+  });
+});
+
+describe("edit request queue", () => {
+  beforeEach(() => {
+    db.tables.edit_requests = [{ id: "33333333-3333-4333-8333-333333333333", practice_id: P, kit_id: K, note: "Swap slide 2 wording", status: "open", response: null, resolved_by: null }];
+  });
+
+  it("moves a request along and resolves it with a reply", async () => {
+    expect(await updateEditRequest({ id: "33333333-3333-4333-8333-333333333333", status: "in_progress" }, "founder")).toEqual({ ok: true, message: "Updated." });
+    expect(await updateEditRequest({ id: "33333333-3333-4333-8333-333333333333", status: "done", response: "Done — slide 2 updated." }, "founder")).toEqual({ ok: true, message: "Resolved." });
+    expect(db.tables.edit_requests[0]).toMatchObject({ status: "done", response: "Done — slide 2 updated.", resolved_by: "founder" });
+  });
+
+  it("needs a reason to decline and rejects bad input", async () => {
+    expect((await updateEditRequest({ id: "33333333-3333-4333-8333-333333333333", status: "declined" }, "founder")).ok).toBe(false);
+    expect((await updateEditRequest({ id: "nope", status: "done" }, "founder")).ok).toBe(false);
+    expect((await updateEditRequest({ id: "33333333-3333-4333-8333-333333333333", status: "deleted" }, "founder")).ok).toBe(false);
+    expect(db.tables.edit_requests[0].status).toBe("open");
+  });
+});

@@ -1,0 +1,95 @@
+import { KIT_FORMAT_LABEL, type KitFormat } from "./kit";
+import { badgeFor, BADGE_LABEL, type ReviewItem } from "./review";
+import type { ContentFormat } from "./formats";
+
+/**
+ * What goes into a kit's download pack (pure; unit-tested). Rules:
+ *  - clinical kits download only once approved (nothing clinical leaves before sign-off);
+ *  - designs that need revision are never included;
+ *  - every pack carries a README with the disclosures and what was left out and why.
+ */
+
+export interface PackItem extends Pick<ReviewItem, "id" | "format" | "status" | "compliancePassed" | "complianceStatus"> {
+  frames: number;
+  paperSize?: string | null;
+  disclosures: string[];
+  title: string;
+}
+
+export interface PackFile {
+  path: string;
+  itemId: string;
+  kind: "frame_png" | "leaflet_pdf" | "email_html" | "caption_txt" | "gbp_json" | "reel_json";
+  frame?: number;
+}
+
+export interface PackPlan {
+  allowed: boolean;
+  reason?: string;
+  files: PackFile[];
+  excluded: Array<{ itemId: string; title: string; reason: string }>;
+  readme: string;
+}
+
+const SLUG: Partial<Record<ContentFormat, string>> = {
+  carousel: "carousel",
+  reel: "reel",
+  story: "story",
+  gbp_post: "google-business-profile",
+  newsletter: "newsletter",
+  follow_up_email: "follow-up-email",
+  tv_video: "waiting-room-tv",
+  leaflet: "flyer",
+  social_post: "post",
+};
+
+export function safeName(s: string): string {
+  return s.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-").toLowerCase().slice(0, 60) || "campaign";
+}
+
+export function planPack(kit: { title: string; status: string; isClinical: boolean; payloads: { gbp_post?: unknown; reel_plan?: unknown } }, items: PackItem[]): PackPlan {
+  if (kit.isClinical && !["approved", "scheduled"].includes(kit.status)) {
+    return { allowed: false, reason: "Clinical campaigns can be downloaded once a clinician has approved them.", files: [], excluded: [], readme: "" };
+  }
+  const files: PackFile[] = [];
+  const excluded: PackPlan["excluded"] = [];
+  let n = 0;
+  for (const it of items) {
+    if (it.status === "dismissed" || it.status === "archived") continue;
+    if (badgeFor(it, kit.isClinical) === "needs_revision") {
+      excluded.push({ itemId: it.id, title: it.title, reason: BADGE_LABEL.needs_revision });
+      continue;
+    }
+    if (kit.isClinical && it.status !== "approved") {
+      excluded.push({ itemId: it.id, title: it.title, reason: "Not approved" });
+      continue;
+    }
+    n++;
+    const dir = `${String(n).padStart(2, "0")}-${SLUG[it.format] ?? it.format}`;
+    if (it.format === "leaflet") files.push({ path: `${dir}/flyer-${(it.paperSize ?? "A5").toLowerCase()}.pdf`, itemId: it.id, kind: "leaflet_pdf" });
+    else if (it.format === "newsletter" || it.format === "follow_up_email") files.push({ path: `${dir}/${SLUG[it.format]}.html`, itemId: it.id, kind: "email_html" });
+    else {
+      for (let f = 0; f < Math.max(1, Math.min(10, it.frames)); f++) files.push({ path: `${dir}/${it.format === "carousel" ? "slide" : "frame"}-${f + 1}.png`, itemId: it.id, kind: "frame_png", frame: f });
+      files.push({ path: `${dir}/caption.txt`, itemId: it.id, kind: "caption_txt" });
+    }
+    if (it.format === "gbp_post" && kit.payloads.gbp_post) files.push({ path: `${dir}/business-profile-post.json`, itemId: it.id, kind: "gbp_json" });
+    if (it.format === "reel" && kit.payloads.reel_plan) files.push({ path: `${dir}/reel-shot-plan.json`, itemId: it.id, kind: "reel_json" });
+  }
+  const disclosures = [...new Set(items.flatMap((i) => i.disclosures))];
+  const readme = [
+    `${kit.title}`,
+    "",
+    kit.isClinical ? "Clinical campaign · approved by a clinician at the practice." : "Campaign pack.",
+    "",
+    "Disclosures that must stay visible wherever these are used:",
+    ...disclosures.map((d) => `  - ${d}`),
+    "",
+    kit.isClinical ? "Before/after photos are unretouched (crop/framing only). Do not edit or filter them." : "",
+    ...(excluded.length ? ["", "Not included:", ...excluded.map((e) => `  - ${e.title}: ${e.reason}`)] : []),
+    "",
+    "Formats: " + [...new Set(items.map((i) => (KIT_FORMAT_LABEL as Record<string, string>)[i.format as KitFormat] ?? i.format))].join(", "),
+  ]
+    .filter((l, i, a) => !(l === "" && a[i - 1] === ""))
+    .join("\n");
+  return { allowed: files.length > 0, reason: files.length ? undefined : "Nothing in this campaign is ready to download yet.", files, excluded, readme };
+}

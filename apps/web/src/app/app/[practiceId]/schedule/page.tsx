@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { PLATFORMS, type Platform } from "@chairside/content";
+import { buildCalendar, parseAnchor, PLATFORMS, type Platform } from "@chairside/content";
+import { ScheduleCalendar } from "@/components/schedule-calendar";
 import { requirePractice } from "@/lib/practice";
 import { ayrshareConfigured, processDuePosts } from "@/lib/social";
 import { createClient } from "@/lib/supabase/server";
@@ -9,9 +10,9 @@ export const dynamic = "force-dynamic";
 
 const fmt = (d: string) => new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" });
 
-export default async function SchedulePage({ params, searchParams }: { params: Promise<{ practiceId: string }>; searchParams: Promise<{ link?: string }> }) {
+export default async function SchedulePage({ params, searchParams }: { params: Promise<{ practiceId: string }>; searchParams: Promise<{ link?: string; cal?: string; d?: string }> }) {
   const { practiceId } = await params;
-  const { link } = await searchParams;
+  const { link, cal, d } = await searchParams;
   const { role } = await requirePractice(practiceId);
   const canPost = role === "owner" || role === "marketing" || role === "super_admin";
   await processDuePosts(practiceId).catch(() => 0);
@@ -26,6 +27,16 @@ export default async function SchedulePage({ params, searchParams }: { params: P
     supabase.from("practice_social").select("provider, platforms, linked_at").eq("practice_id", practiceId).maybeSingle(),
   ]);
   const live = ayrshareConfigured();
+  const calendar = buildCalendar(
+    cal === "week" ? "week" : "month",
+    parseAnchor(d),
+    (posts ?? [])
+      .filter((p) => p.status !== "cancelled")
+      .map((p) => {
+        const ci = (Array.isArray(p.content_items) ? p.content_items[0] : p.content_items) as { topic?: string } | null;
+        return { id: p.id as string, at: p.scheduled_for as string, title: ci?.topic ? ci.topic.replace(/_/g, " ") : ((p.caption as string | null) ?? "Post").slice(0, 40), format: "", status: p.status as string };
+      }),
+  );
 
   return (
     <div className="space-y-8">
@@ -33,6 +44,8 @@ export default async function SchedulePage({ params, searchParams }: { params: P
         <h1 className="text-2xl font-semibold">Schedule</h1>
         <p className="mt-1 text-sm text-stone-600">Approved posts, carousels and stories go out at the time you choose (UK time).</p>
       </div>
+
+      <ScheduleCalendar cal={calendar} basePath={`/app/${practiceId}/schedule`} />
 
       <section className="rounded-lg border border-stone-200 bg-white p-4 text-sm">
         <h2 className="font-semibold">Social accounts</h2>

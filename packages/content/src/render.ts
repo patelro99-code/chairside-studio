@@ -1,4 +1,4 @@
-import { FORMATS, type ContentBody, type ContentFormat, type Frame } from "./formats";
+import { type ContentBody, type ContentFormat, type Frame } from "./formats";
 import type { ResolvedTheme } from "./theme";
 
 /**

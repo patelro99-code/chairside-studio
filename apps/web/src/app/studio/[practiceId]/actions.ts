@@ -205,3 +205,31 @@ export async function declineCase(practiceId: string, caseId: string): Promise<S
   revalidatePath(`/studio/${practiceId}`);
   return { ok: true, message: "Kept out of marketing." };
 }
+
+// --- Phase 5: campaign review ---
+
+export async function approveKitAction(practiceId: string, kitId: string): Promise<import("@/lib/kit-review").KitApproveResult> {
+  if (!uuid.safeParse(kitId).success) return { ok: false, message: "Campaign not found.", approved: 0, skipped: [] };
+  const { data: kit } = await createAdminClient().from("campaign_kits").select("is_clinical").eq("id", kitId).eq("practice_id", practiceId).maybeSingle();
+  if (!kit) return { ok: false, message: "Campaign not found.", approved: 0, skipped: [] };
+  // Clinical campaigns: clinicians/owners only. Non-clinical: the creative team too.
+  const { userId } = await requirePracticeRole(practiceId, kit.is_clinical ? [...CLINICAL] : [...CREATORS]);
+  const { approveKit } = await import("@/lib/kit-review");
+  const r = await approveKit(practiceId, kitId, userId);
+  revalidatePath(`/studio/${practiceId}`);
+  return r;
+}
+
+const editRequestSchema = z.object({ kitId: uuid.nullable(), itemId: uuid.nullable(), note: z.string().trim().min(3).max(1000) });
+
+/** Send a note to the Chairside team (Master Console queue). Runs as the user; RLS stamps who asked. */
+export async function requestEdit(practiceId: string, input: { kitId: string | null; itemId: string | null; note: string }): Promise<StudioResult> {
+  await requirePracticeRole(practiceId, [...CREATORS]);
+  const p = editRequestSchema.safeParse(input);
+  if (!p.success || (!p.data.kitId && !p.data.itemId)) return { ok: false, message: "Tell us what to change (at least a few words)." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("edit_requests").insert({ practice_id: practiceId, kit_id: p.data.kitId, item_id: p.data.itemId, note: p.data.note });
+  if (error) return { ok: false, message: "Couldn't send that request." };
+  revalidatePath(`/studio/${practiceId}`);
+  return { ok: true, message: "Sent. We'll make the change and let you know here." };
+}
