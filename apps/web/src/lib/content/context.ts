@@ -12,6 +12,7 @@ import {
   type ResolvedTheme,
   type ThemeOverride,
 } from "@chairside/content";
+import { illustrativeIds } from "@/lib/arc-library";
 import { readBestImage } from "@/lib/polish";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -60,6 +61,8 @@ export interface RenderContext {
   images: Array<{ bytes: Buffer; contentType: string }>;
   shortUrl: string | null;
   watermark: { text: string; position: "bottom_border" | "top_border" } | null;
+  /** Arc library / AI images are in use: never laid out as a before/after split. */
+  illustrative: boolean;
 }
 
 /** Brand + practice + clinicians for an item. Service role; caller must have authorised. */
@@ -92,6 +95,8 @@ export async function runCompliance(
     }
   }
   const { practice, clinicians } = await loadPracticeBits(item.practice_id);
+  const illus = await illustrativeIds(item.media_asset_ids);
+  const patientMedia = item.media_asset_ids.filter((id) => !illus.has(id));
   const named = clinicians.filter((c) => item.clinician_ids.includes(c.id));
   let identifiable = false;
   let consent = true;
@@ -105,6 +110,7 @@ export async function runCompliance(
       }
     }
   }
+  if (illus.size) beforeAfter = false;
   if (beforeAfter && item.media_asset_ids.length) {
     // Before/after must be the clinical-lock originals (rendering uses framed-only derivatives for those).
     const { data: locks } = await db.from("media_assets").select("clinical_lock").in("id", item.media_asset_ids.slice(0, 2));
@@ -116,7 +122,8 @@ export async function runCompliance(
     practiceName: practice.name,
     nhsStatus: practice.nhs_status,
     clinicians: named.map((c) => ({ name: c.display_name, registration: c.registration_number, specialistList: c.specialist_list })),
-    usesPatientImage: item.media_asset_ids.length > 0,
+    usesPatientImage: patientMedia.length > 0,
+    illustrativeImages: illus.size > 0,
     isBeforeAfter: beforeAfter ?? /\bbefore\b.*\bafter\b/i.test(text),
     identifiableImage: identifiable,
     consentRecorded: consent && caseConsent !== false,
@@ -143,7 +150,8 @@ export async function buildRenderContext(item: ContentItemRow, shortUrl: string 
   }
   const b = brand as { watermark_enabled?: boolean; watermark_text?: string | null; watermark_position?: "bottom_border" | "top_border" };
   const watermark = b.watermark_enabled ? { text: b.watermark_text?.trim() || practice.name, position: b.watermark_position ?? "bottom_border" } : null;
-  return { practiceName: practice.name, theme, disclosure: item.compliance.disclosures?.join(" · ") || practice.name, logo, images, shortUrl, watermark };
+  const illustrative = (await illustrativeIds(item.media_asset_ids)).size > 0;
+  return { practiceName: practice.name, theme, disclosure: item.compliance.disclosures?.join(" · ") || practice.name, logo, images, shortUrl, watermark, illustrative };
 }
 
 export const dataUrl = (f: { bytes: Buffer; contentType: string }) => `data:${f.contentType};base64,${f.bytes.toString("base64")}`;

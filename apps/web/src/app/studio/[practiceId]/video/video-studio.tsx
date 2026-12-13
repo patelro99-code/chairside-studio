@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Brand, drawShotsFrame, drawTestimonialFrame, loadImage, recordCanvas, type Recording, sha256Hex } from "@/lib/video/compose";
 import { autoShots, channelForLayout, INTRO_SECONDS, LAYOUT_SIZE, type Layout, testimonialPhase, testimonialSeconds, totalSeconds } from "@/lib/video/timeline";
 import type { TestimonialCase, VideoBrand } from "@/lib/testimonials";
-import { approveTestimonialExport, checkWordsAction } from "./actions";
+import { takePendingVideo } from "@/lib/video/pending";
+import { approveVideoExport, checkWordsAction } from "./actions";
 
 export interface DesignChoice {
   id: string;
@@ -84,8 +85,14 @@ function TestimonialMaker({ practiceId, brand, cases, canExportTestimonials }: {
   const [treatment, setTreatment] = useState("");
   const [quote, setQuote] = useState("");
   const [title, setTitle] = useState("");
+  const [subject, setSubject] = useState<"patient" | "team" | "nobody">("patient");
   const [caseId, setCaseId] = useState("");
+  const [signedOn, setSignedOn] = useState(() => new Date().toISOString().slice(0, 10));
+  const [alsoChannels, setAlsoChannels] = useState<string[]>([]);
+  const [consentDoc, setConsentDoc] = useState<{ name: string; sha: string } | null>(null);
+  const [consentAgreed, setConsentAgreed] = useState(false);
   const [genuine, setGenuine] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [issues, setIssues] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -98,9 +105,28 @@ function TestimonialMaker({ practiceId, brand, cases, canExportTestimonials }: {
   const seconds = testimonialSeconds(trim.start, trim.end);
   const chosen = cases.find((c) => c.id === caseId) ?? null;
   const channel = channelForLayout(layout);
-  const consentBlock = !chosen ? "Choose the patient this testimonial belongs to." : channel === "social" ? chosen.social : chosen.inPractice;
+  const newPatient = subject === "patient" && !caseId;
+  const consentBlock =
+    subject !== "patient"
+      ? null
+      : newPatient
+        ? consentAgreed && firstName.trim()
+          ? null
+          : "Confirm the patient's signed consent to appear in your marketing."
+        : !chosen
+          ? "Choose the patient this testimonial belongs to."
+          : channel === "social"
+            ? chosen.social
+            : chosen.inPractice;
 
   useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+
+  // A video dropped on the Studio home arrives here.
+  useEffect(() => {
+    const f = takePendingVideo();
+    if (f) onFile(f);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Same words checks as every design (no "pain-free", "guaranteed", "best"...).
   useEffect(() => {
@@ -203,7 +229,18 @@ function TestimonialMaker({ practiceId, brand, cases, canExportTestimonials }: {
     try {
       setBusy("Checking consent…");
       const sourceSha256 = await sha256Hex(file);
-      const ok = await approveTestimonialExport(practiceId, { caseId, channel, layout, seconds, sourceSha256, genuine, words: [quote, title, treatment, firstName].join(" ") });
+      const ok = await approveVideoExport(practiceId, {
+        subject,
+        caseId: subject === "patient" && caseId ? caseId : null,
+        newPatient: newPatient ? { firstName: firstName.trim(), treatment: treatment.trim(), channels: [...new Set([channel, ...alsoChannels])], signedOn, documentSha256: consentDoc?.sha ?? null } : null,
+        channel,
+        layout,
+        seconds,
+        sourceSha256,
+        genuine,
+        words: [quote, title, treatment, firstName].join(" "),
+      });
+      if (ok.caseId) setCaseId(ok.caseId);
       if (!ok.ok) throw new Error(ok.message);
       const v = videoRef.current!;
       const a = ensureAudio();
@@ -229,19 +266,33 @@ function TestimonialMaker({ practiceId, brand, cases, canExportTestimonials }: {
     }
   }
 
-  const ready = file && !consentBlock && genuine && issues.length === 0 && firstName.trim() && canExportTestimonials;
+  const needsName = subject === "patient";
+  const ready = file && !consentBlock && genuine && issues.length === 0 && (!needsName || firstName.trim()) && (subject !== "patient" || canExportTestimonials);
 
   return (
     <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_26rem]">
       <div className="lg:sticky lg:top-24 lg:self-start">
-        <div className={`relative mx-auto overflow-hidden rounded-[2rem] bg-ink ${layout === "landscape" ? "w-full" : layout === "square" ? "max-w-md" : "max-w-xs"}`} style={{ aspectRatio: `${size.w} / ${size.h}` }}>
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            onFile(e.dataTransfer.files?.[0]);
+          }}
+          className={`relative mx-auto overflow-hidden rounded-[2rem] bg-ink transition ${dragging ? "ring-4 ring-accent" : ""} ${layout === "landscape" ? "w-full" : layout === "square" ? "max-w-md" : "max-w-xs"}`}
+          style={{ aspectRatio: `${size.w} / ${size.h}` }}
+        >
           <canvas ref={canvasRef} width={size.w} height={size.h} className="h-full w-full" aria-label="Video preview" />
           {!file && (
             <label className="absolute inset-0 grid cursor-pointer place-items-center bg-ink p-8 text-center text-white">
               <span>
-                <span className="block font-display text-2xl font-semibold">Drop a patient video here</span>
-                <span className="mt-2 block text-sm text-white/70">MP4 or MOV, straight from a phone. It stays on this computer.</span>
-                <span className="mt-6 inline-block rounded-full bg-white px-5 py-2.5 text-sm font-medium text-ink">Choose video</span>
+                <span className="block font-display text-2xl font-semibold">Drag a video here</span>
+                <span className="mt-2 block text-sm text-white/70">A patient testimonial, your team, or a tour of the practice. MP4 or MOV from a phone. It stays on this computer.</span>
+                <span className="mt-6 inline-block rounded-full bg-white px-5 py-2.5 text-sm font-medium text-ink">Or choose a file</span>
               </span>
               <input type="file" accept="video/*" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} />
             </label>
@@ -277,7 +328,7 @@ function TestimonialMaker({ practiceId, brand, cases, canExportTestimonials }: {
 
         <Step n={2} title="Add the words" done={Boolean(firstName.trim())}>
           <div className="grid gap-3 text-sm sm:grid-cols-2">
-            <Field label="Patient's first name">
+            <Field label={subject === "patient" ? "Patient's first name" : "Name on screen (optional)"}>
               <input value={firstName} maxLength={30} onChange={(e) => setFirstName(e.target.value)} className="w-full px-3 py-2" placeholder="Sarah" />
             </Field>
             <Field label="Treatment">
@@ -290,7 +341,7 @@ function TestimonialMaker({ practiceId, brand, cases, canExportTestimonials }: {
               <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} className="w-full px-3 py-2" placeholder={autoTitle} />
             </Field>
           </div>
-          <p className="mt-2 text-xs text-stone-500">Use the patient&apos;s own words. Their first name only, unless they agreed to more.</p>
+          <p className="mt-2 text-xs text-stone-500">{subject === "patient" ? "Use the patient's own words. Their first name only, unless they agreed to more." : "Keep it short. Say what's true about your practice, no superlatives."}</p>
           {issues.map((m) => (
             <p key={m} className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">
               {m}
@@ -324,25 +375,99 @@ function TestimonialMaker({ practiceId, brand, cases, canExportTestimonials }: {
           </label>
         </Step>
 
-        <Step n={4} title="Confirm consent and export" done={Boolean(result)}>
-          <Field label="Patient case">
-            <select value={caseId} onChange={(e) => setCaseId(e.target.value)} className="w-full px-3 py-2 text-sm">
-              <option value="">Choose the patient…</option>
-              {cases.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                  {(channel === "social" ? c.social : c.inPractice) ? " (consent needed)" : ""}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {caseId && consentBlock && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">{consentBlock} Record it in the Studio&apos;s consent panel.</p>}
-          {!cases.length && <p className="mt-2 text-sm text-stone-500">No patient cases yet. Patient cases appear once their photos are imported.</p>}
+        <Step n={4} title="Who's in this video?" done={Boolean(result)}>
+          <div role="radiogroup" className="grid grid-cols-3 gap-2 text-sm">
+            {(
+              [
+                ["patient", "A patient"],
+                ["team", "Me or my team"],
+                ["nobody", "Nobody identifiable"],
+              ] as const
+            ).map(([k, label]) => (
+              <button key={k} role="radio" aria-checked={subject === k} onClick={() => setSubject(k)} className={`rounded-2xl px-3 py-2.5 text-left ring-1 ${subject === k ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:ring-stone-400"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {subject === "patient" && (
+            <div className="mt-4 space-y-3 rounded-2xl bg-white p-4 text-sm ring-1 ring-line">
+              {cases.length > 0 && (
+                <Field label="Patient">
+                  <select value={caseId} onChange={(e) => setCaseId(e.target.value)} className="w-full px-3 py-2">
+                    <option value="">New patient: record their consent here</option>
+                    {cases.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                        {(channel === "social" ? c.social : c.inPractice) ? " (consent needed)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              {newPatient ? (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Consent signed on">
+                      <input type="date" value={signedOn} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setSignedOn(e.target.value)} className="w-full px-3 py-2" />
+                    </Field>
+                    <Field label="Signed form (optional)">
+                      <label className="flex cursor-pointer items-center justify-between rounded-xl bg-surface px-3 py-2 ring-1 ring-line">
+                        <span className="truncate">{consentDoc?.name ?? "Add photo or PDF"}</span>
+                        <input
+                          type="file"
+                          accept="image/*,application/pdf"
+                          className="sr-only"
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            if (f) setConsentDoc({ name: f.name, sha: await sha256Hex(f) });
+                          }}
+                        />
+                      </label>
+                    </Field>
+                  </div>
+                  <p className="text-xs text-stone-500">Only a fingerprint of the form is stored, as proof it existed. The form itself stays with you.</p>
+                  <fieldset>
+                    <legend className="text-stone-600">Their consent also covers</legend>
+                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                      {(
+                        [
+                          ["web", "Website & Google"],
+                          ["in_practice", "Waiting-room screens"],
+                          ["email", "Newsletters"],
+                        ] as const
+                      )
+                        .filter(([k]) => k !== channel)
+                        .map(([k, label]) => (
+                          <label key={k} className="flex items-center gap-2">
+                            <input type="checkbox" checked={alsoChannels.includes(k)} onChange={(e) => setAlsoChannels((xs) => (e.target.checked ? [...xs, k] : xs.filter((x) => x !== k)))} />
+                            {label}
+                          </label>
+                        ))}
+                    </div>
+                  </fieldset>
+                  <label className="flex items-start gap-3">
+                    <input type="checkbox" checked={consentAgreed} onChange={(e) => setConsentAgreed(e.target.checked)} className="mt-1" />
+                    <span>{firstName.trim() || "The patient"} signed consent to appear, face included, in our {channel === "social" ? "social media" : "waiting-room screens"}{alsoChannels.length ? " and the places ticked above" : ""}.</span>
+                  </label>
+                </>
+              ) : (
+                consentBlock && <p className="rounded-xl bg-amber-50 px-3 py-2 text-amber-900">{consentBlock}</p>
+              )}
+              {!canExportTestimonials && <p className="text-stone-500">A clinician or the practice owner needs to export patient testimonials.</p>}
+            </div>
+          )}
+
           <label className="mt-4 flex items-start gap-3 text-sm">
             <input type="checkbox" checked={genuine} onChange={(e) => setGenuine(e.target.checked)} className="mt-1" />
-            <span>This is a genuine testimonial from this patient. I haven&apos;t paid for it or changed what they said, and it shows their real result.</span>
+            <span>
+              {subject === "patient"
+                ? "This is a genuine testimonial from this patient. I haven't paid for it or changed what they said, and it shows their real result."
+                : subject === "team"
+                  ? "Everyone shown agreed to appear in our marketing."
+                  : "Nobody can be identified in this video."}
+            </span>
           </label>
-          {!canExportTestimonials && <p className="mt-3 text-sm text-stone-500">A clinician or the practice owner needs to export patient testimonials.</p>}
           <button onClick={exportVideo} disabled={!ready || Boolean(busy)} className="mt-5 w-full rounded-full bg-accent px-6 py-3.5 text-base font-semibold text-white shadow-sm hover:brightness-110 disabled:opacity-40">
             {busy ?? "Make video"}
           </button>

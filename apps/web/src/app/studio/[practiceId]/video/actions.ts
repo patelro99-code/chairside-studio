@@ -2,15 +2,26 @@
 
 import { z } from "zod";
 import { requirePracticeRole } from "@/lib/practice";
-import { checkTestimonialWords, recordTestimonialExport } from "@/lib/testimonials";
+import { createClient } from "@/lib/supabase/server";
+import { checkTestimonialWords } from "@/lib/testimonials";
 
 export async function checkWordsAction(practiceId: string, words: string): Promise<string[]> {
   await requirePracticeRole(practiceId, ["owner", "clinician", "marketing"]);
   return checkTestimonialWords(String(words).slice(0, 2000));
 }
 
-const Input = z.object({
-  caseId: z.uuid(),
+const Consent = z.object({
+  firstName: z.string().trim().min(1).max(30),
+  treatment: z.string().trim().max(40),
+  channels: z.array(z.enum(["social", "web", "email", "print", "in_practice"])).min(1),
+  signedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  documentSha256: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+});
+
+const Export = z.object({
+  subject: z.enum(["patient", "team", "nobody"]),
+  caseId: z.uuid().nullable(),
+  newPatient: Consent.nullable(),
   channel: z.enum(["social", "in_practice"]),
   layout: z.enum(["portrait", "square", "landscape"]),
   seconds: z.number().positive().max(600),
@@ -19,13 +30,43 @@ const Input = z.object({
   words: z.string().max(2000),
 });
 
-/** Records the export as evidence (consent + attestation checked in the database), then the browser releases the file. */
-export async function approveTestimonialExport(practiceId: string, raw: unknown): Promise<{ ok: boolean; message: string }> {
-  await requirePracticeRole(practiceId, ["owner", "clinician"]);
-  const d = Input.safeParse(raw);
+/**
+ * Records consent (for a new patient) and the export as evidence; the database checks roles, consent and
+ * attestation. Only then does the browser release the file.
+ */
+export async function approveVideoExport(practiceId: string, raw: unknown): Promise<{ ok: boolean; message: string; caseId?: string }> {
+  await requirePracticeRole(practiceId, ["owner", "clinician", "marketing"]);
+  const d = Export.safeParse(raw);
   if (!d.success) return { ok: false, message: "Something about this video wasn't filled in. Check each step and try again." };
   const issues = checkTestimonialWords(d.data.words);
   if (issues.length) return { ok: false, message: issues[0] };
-  const r = await recordTestimonialExport(d.data);
-  return r.ok ? { ok: true, message: "Approved" } : { ok: false, message: r.message };
+  const supabase = await createClient();
+  let caseId = d.data.caseId;
+  if (d.data.subject === "patient" && !caseId) {
+    const c = d.data.newPatient;
+    if (!c) return { ok: false, message: "Record the patient's consent first." };
+    const { data, error } = await supabase.rpc("quick_testimonial_consent", {
+      p_practice_id: practiceId,
+      p_first_name: c.firstName,
+      p_treatment: c.treatment,
+      p_channels: c.channels,
+      p_signed_on: c.signedOn,
+      p_expires_on: null,
+      p_document_sha256: c.documentSha256,
+    });
+    if (error) return { ok: false, message: error.message };
+    caseId = data as string;
+  }
+  const { error } = await supabase.rpc("record_testimonial_export", {
+    p_practice_id: practiceId,
+    p_subject: d.data.subject,
+    p_case_id: d.data.subject === "patient" ? caseId : null,
+    p_channel: d.data.channel,
+    p_layout: d.data.layout,
+    p_seconds: Math.round(d.data.seconds * 10) / 10,
+    p_source_sha256: d.data.sourceSha256,
+    p_genuine: d.data.genuine,
+  });
+  if (error) return { ok: false, message: error.message, caseId: caseId ?? undefined };
+  return { ok: true, message: "Approved", caseId: caseId ?? undefined };
 }

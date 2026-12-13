@@ -72,7 +72,7 @@ export function CommandBar({ practiceId, chips, canAttach, firstName }: { practi
       <h1 className="font-display text-4xl font-semibold leading-[1.02] text-ink sm:text-6xl">
         What shall we make{firstName ? `, ${firstName}` : ""}?
       </h1>
-      <p className="mt-3 text-lg text-stone-600">Describe it in a sentence. Arc writes, designs and checks it for you.</p>
+      <p className="mt-3 text-lg text-stone-600">Describe it in a sentence. Arc writes, designs and checks it, and adds its own photography if you don't add yours.</p>
 
       <div
         onDragOver={(e) => {

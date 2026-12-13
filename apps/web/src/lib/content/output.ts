@@ -17,7 +17,7 @@ export async function frameSvgs(item: ContentItemRow, shortUrl: string | null): 
     return img ? dataUrl(img) : null;
   };
   // Before/after split on the opening frame when two photos are attached.
-  const split = ctx.images.length >= 2 && ["social_post", "carousel", "tv_video"].includes(format);
+  const split = !ctx.illustrative && ctx.images.length >= 2 && ["social_post", "carousel", "tv_video"].includes(format);
   const qr = format === "tv_video" && shortUrl ? await qrSvg(`${shortUrl}?q=1`, ctx.theme.color_primary) : null;
   const kicker = item.category ? LIBRARY[item.category]?.label ?? "Patient guide" : item.audience === "referring_dentists" ? "For colleagues" : "Patient guide";
   return frames.map((f, i) =>

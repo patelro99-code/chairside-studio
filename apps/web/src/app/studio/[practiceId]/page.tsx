@@ -25,6 +25,7 @@ import { CommandBar, type Chip } from "./command-bar";
 import { ConsentQueue } from "./consent-queue";
 import { KitCard, type KitView } from "./kit-card";
 import { PhotoCheck } from "./photo-check";
+import { VideoDropTile } from "./video-drop";
 
 export const dynamic = "force-dynamic";
 // Commands can draft several assets (and call the model) in one request.
@@ -225,15 +226,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
       <section className="pt-10 sm:pt-14">
         <CommandBar practiceId={practiceId} chips={CHIPS} canAttach={isClinical} firstName={firstName} />
         <div className="mt-8 grid gap-3 sm:grid-cols-2">
-          <Link href={`/studio/${practiceId}/video`} className="group flex items-center gap-4 rounded-3xl bg-ink p-5 text-white hover:bg-black">
-            <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gum text-ink">
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor"><path d="M8 5.5v13l11-6.5z" /></svg>
-            </span>
-            <span>
-              <span className="block font-display text-lg font-semibold">Make a patient testimonial video</span>
-              <span className="block text-sm text-white/70">Upload a phone clip. Arc makes it a branded Reel.</span>
-            </span>
-          </Link>
+          <VideoDropTile practiceId={practiceId} />
           <Link href={`/studio/${practiceId}/video?item=latest`} className="group flex items-center gap-4 rounded-3xl bg-white p-5 ring-1 ring-line hover:ring-stone-400">
             <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-surface">
               <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="6" y="2.5" width="12" height="19" rx="3" /><path d="M10.5 9.5v5l4-2.5z" fill="currentColor" stroke="none" /></svg>

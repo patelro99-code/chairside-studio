@@ -108,17 +108,3 @@ export function checkTestimonialWords(text: string, region: Region = "uk"): stri
   });
   return r.findings.filter((f) => f.severity === "block" && !["uk.gdc_number", "uk.nhs_status", "uk.risk_balance"].includes(f.rule)).map((f) => f.message);
 }
-
-export async function recordTestimonialExport(input: { caseId: string; channel: "social" | "in_practice"; layout: string; seconds: number; sourceSha256: string; genuine: boolean }) {
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("record_testimonial_export", {
-    p_case_id: input.caseId,
-    p_channel: input.channel,
-    p_layout: input.layout,
-    p_seconds: Math.round(input.seconds * 10) / 10,
-    p_source_sha256: input.sourceSha256,
-    p_genuine: input.genuine,
-  });
-  if (error) return { ok: false as const, message: error.message };
-  return { ok: true as const, id: data as string };
-}

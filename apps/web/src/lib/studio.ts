@@ -21,6 +21,7 @@ import { draftBody, generateContent } from "@/lib/content/generate";
 import { createShortLink } from "@/lib/links";
 import { schedulePost } from "@/lib/social";
 import { kitError, syncKitStatus } from "@/lib/kits";
+import { ensureIllustrative, illustrativeIds } from "@/lib/arc-library";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -39,7 +40,7 @@ interface PhotoRow {
 }
 
 /** Photos the practice may use: confirmed-anonymised standard photos (never unreviewed ones unless attached). */
-async function choosePhotos(practiceId: string, plan: CommandPlan, attached: string[]): Promise<string[]> {
+async function choosePhotos(practiceId: string, plan: CommandPlan, attached: string[], userId: string | null): Promise<string[]> {
   const db = createAdminClient();
   if (attached.length) {
     const { data } = await db.from("media_assets").select("id").eq("practice_id", practiceId).in("id", attached).is("deleted_at", null).eq("status", "ready");
@@ -53,13 +54,17 @@ async function choosePhotos(practiceId: string, plan: CommandPlan, attached: str
     .eq("status", "ready")
     .eq("bucket", "clinical-media")
     .eq("anonymisation_status", "confirmed")
+    .eq("illustrative", false)
     .is("deleted_at", null)
     .order("created_at", { ascending: false })
     .limit(40);
   const rows = (data ?? []) as PhotoRow[];
   const matching = rows.filter((r) => r.tags?.includes(plan.category) || classifyTopic(r.title) === plan.category);
   if (matching.length) return matching.slice(0, 6).map((r) => r.id);
-  return plan.photos === "latest" ? rows.slice(0, 4).map((r) => r.id) : [];
+  if (plan.photos === "latest" && rows.length) return rows.slice(0, 4).map((r) => r.id);
+  // No suitable practice photos: use Arc's own illustrative photography (never before/after).
+  const { data: brand } = await db.from("practice_brand_profiles").select("color_primary, color_accent").eq("practice_id", practiceId).maybeSingle();
+  return ensureIllustrative({ practiceId, userId, category: plan.category, want: 3, brand: brand ? { primary: brand.color_primary, accent: brand.color_accent } : undefined });
 }
 
 export async function runCommand(p: { practiceId: string; userId: string | null; prompt: string; origin: "user" | "chip" | "autopilot_weekly"; attachedAssetIds: string[] }): Promise<{ commandId: string; plan: CommandPlan; itemIds: string[] }> {
@@ -74,7 +79,7 @@ export async function runCommand(p: { practiceId: string; userId: string | null;
 
   try {
     const [photos, { data: clinicians }, { data: brand }, { data: queued }] = await Promise.all([
-      choosePhotos(p.practiceId, plan, p.attachedAssetIds),
+      choosePhotos(p.practiceId, plan, p.attachedAssetIds, p.userId),
       db.from("practice_clinicians").select("id").eq("practice_id", p.practiceId).eq("active", true),
       db.from("practice_brand_profiles").select("website_url").eq("practice_id", p.practiceId).single(),
       db.from("scheduled_posts").select("scheduled_for").eq("practice_id", p.practiceId).eq("status", "queued"),
@@ -90,13 +95,14 @@ export async function runCommand(p: { practiceId: string; userId: string | null;
     const slots = plan.schedule
       ? slotsForSchedule(plan.schedule, socialCount, now, ukOffsetMinutes)
       : nextPostingSlots(now, (queued ?? []).map((q) => new Date(q.scheduled_for)), socialCount);
+    const illustrative = await illustrativeIds(photos);
     let slot = 0;
     let photoCursor = 0;
     const itemIds: string[] = [];
 
     for (const d of plan.deliverables) {
       for (let k = 0; k < d.count; k++) {
-        const needsTwo = (d.format === "carousel" || d.format === "tv_video") && photos.length >= 2;
+        const needsTwo = (d.format === "carousel" || d.format === "tv_video") && photos.length >= 2 && !illustrative.size;
         const media = isEmailFormat(d.format) || !photos.length ? [] : needsTwo ? [photos[photoCursor % photos.length], photos[(photoCursor + 1) % photos.length]] : [photos[photoCursor % photos.length]];
         photoCursor += media.length || 0;
         const id = await generateContent({

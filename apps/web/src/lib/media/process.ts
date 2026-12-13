@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { openForPatient, sealForPatient } from "@/lib/vault";
 import { detectFaces } from "./face-check";
 
-export type MediaSource = "upload" | "dropbox" | "google_drive" | "onedrive" | "icloud" | "adobe" | "sandbox";
+export type MediaSource = "upload" | "dropbox" | "google_drive" | "onedrive" | "icloud" | "adobe" | "sandbox" | "arc_library" | "ai_generated";
 export type MediaKind = "intraoral" | "extraoral" | "smile" | "radiograph" | "other";
 
 export interface IngestInput {
@@ -17,6 +17,8 @@ export interface IngestInput {
   sourceRef?: string | null;
   title?: string | null;
   vaultPatientId?: string | null;
+  /** Arc library / AI illustrations: not patients, pre-cleared, carry their licence. */
+  illustrative?: { tags: string[]; licence: Record<string, string> };
 }
 
 export class IngestError extends Error {}
@@ -48,7 +50,7 @@ export async function ingestImage(input: IngestInput): Promise<{ assetId: string
   const { error: insertErr } = await db.from("media_assets").insert({
     id: assetId,
     practice_id: input.practiceId,
-    created_by: input.userId,
+    created_by: input.userId || null,
     source: input.source,
     source_ref_hash: input.sourceRef ? createHash("sha256").update(`${input.source}:${input.sourceRef}`).digest("hex") : null,
     kind: input.kind,
@@ -60,7 +62,10 @@ export async function ingestImage(input: IngestInput): Promise<{ assetId: string
     bytes: clean.bytes.length,
     sha256,
     metadata_removed: clean.removed,
-    anonymisation_status: vault ? "identifiable" : "needs_review",
+    anonymisation_status: vault ? "identifiable" : input.illustrative ? "confirmed" : "needs_review",
+    illustrative: Boolean(input.illustrative),
+    licence: input.illustrative?.licence ?? null,
+    tags: input.illustrative?.tags ?? [],
     status: "processing",
   });
   if (insertErr) throw new IngestError(insertErr.message);

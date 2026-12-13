@@ -16,6 +16,8 @@ export interface ComplianceContext {
   region: Region;
   practiceName: string;
   nhsStatus: "nhs" | "mixed" | "private" | null;
+  /** Arc library or AI images are used (illustrations, not patients or results). */
+  illustrativeImages?: boolean;
   /** Registrants named in the asset; UK needs GDC numbers. */
   clinicians: Array<{ name: string; registration: string | null; specialistList?: string | null }>;
   usesPatientImage: boolean;
@@ -164,6 +166,7 @@ export function checkCompliance(text: string, c: ComplianceContext): ComplianceR
     disclosures.push([c.practiceName, status, ...regs].filter(Boolean).join(" · "));
     if (c.isBeforeAfter || c.usesPatientImage) disclosures.push("Individual results vary. Photo shared with patient consent.");
     if (c.mentionsPrice) disclosures.push("Prices from; final cost confirmed after a clinical assessment.");
+    if (c.illustrativeImages) disclosures.push("Images are illustrative, not patient results.");
   }
   if (c.region === "au" && (c.isBeforeAfter || c.usesPatientImage)) {
     disclosures.push("Individual results vary. Any surgical or invasive procedure carries risks; seek a second opinion.");
