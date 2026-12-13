@@ -136,6 +136,14 @@ export async function cancelAtProvider(practiceId: string, providerPostId: strin
   await ayr("/post", { method: "DELETE", profileKey: await profileKey(practiceId, s!.name), body: JSON.stringify({ id: providerPostId }) });
 }
 
+/** Has the provider already published this post? Returns its live URLs if so. */
+export async function providerPublishedUrls(practiceId: string, providerPostId: string): Promise<Record<string, string> | null> {
+  const { data: s } = await createAdminClient().from("practices").select("name").eq("id", practiceId).single();
+  const r = await ayr<{ status?: string; postIds?: Array<{ platform: string; postUrl?: string }> }>(`/post/${encodeURIComponent(providerPostId)}`, { profileKey: await profileKey(practiceId, s!.name) });
+  if (r.status === "success" || (r.postIds?.length ?? 0) > 0) return Object.fromEntries((r.postIds ?? []).filter((x) => x.postUrl).map((x) => [x.platform, x.postUrl!]));
+  return null;
+}
+
 export async function cancelPost(practiceId: string, postId: string): Promise<void> {
   const db = createAdminClient();
   const { data } = await db.from("scheduled_posts").select("provider, provider_post_id, status").eq("id", postId).eq("practice_id", practiceId).single();
@@ -169,6 +177,13 @@ export async function processDuePosts(practiceId?: string): Promise<number> {
       await db.from("scheduled_posts").update({ status: "published", published_at: new Date().toISOString(), error: null }).eq("id", p.id);
       n++;
     } else if (ayrshareConfigured() && p.provider_post_id) {
+      const blocked = await consentBlockFor(p.id);
+      if (blocked) {
+        await db.from("scheduled_posts").update({ status: "cancel_pending", cancel_requested_at: new Date().toISOString(), error: blocked.slice(0, 200) }).eq("id", p.id).eq("status", "queued");
+        const { cancelProviderPosts } = await import("@/lib/consent");
+        await cancelProviderPosts([{ id: p.id, practice_id: p.practice_id, provider: p.provider, provider_post_id: p.provider_post_id, status: "cancel_pending" }]);
+        continue;
+      }
       try {
         const { data: pr } = await db.from("practices").select("name").eq("id", p.practice_id).single();
         const r = await ayr<{ status?: string; postIds?: Array<{ platform: string; postUrl?: string }>; errors?: unknown[] }>(`/post/${encodeURIComponent(p.provider_post_id)}`, {

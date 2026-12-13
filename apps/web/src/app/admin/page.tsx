@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { openCounts, type EditStatus } from "@/lib/edit-requests";
+import { listTakedowns, openCounts, type EditStatus } from "@/lib/edit-requests";
 import { automationStatuses, loadHeartbeats } from "@/lib/ops";
 import { requireSuperAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -46,6 +46,7 @@ export default async function AdminHome() {
   const { data: requests } = await admin.from("pilot_requests").select("id, name, practice_name, email, role, message, status, created_at").order("created_at", { ascending: false }).limit(25);
   const { data: openReqs } = await admin.from("edit_requests").select("practice_id, status").in("status", ["open", "in_progress"]);
   const reqCounts = openCounts((openReqs ?? []).map((q) => ({ practiceId: q.practice_id as string, status: q.status as EditStatus })));
+  const takedowns = await listTakedowns().catch(() => []);
   const attention = automationStatuses(process.env, await loadHeartbeats().catch(() => [])).filter((a) => ["failing", "overdue", "waiting"].includes(a.state));
   const eligible = rows.filter((r) => r.state === "pilot_active" && r.is_eligible).length;
 
@@ -63,6 +64,12 @@ export default async function AdminHome() {
       </p>
 
       {error && <p className="mt-6 text-sm text-red-700">Could not load practices: {error.message}</p>}
+
+      {takedowns.length > 0 && (
+        <Link href="/admin/requests" className="mt-6 block rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+          {takedowns.length} post{takedowns.length === 1 ? "" : "s"} to take down or confirm cancelled after consent was withdrawn →
+        </Link>
+      )}
 
       {attention.length > 0 && (
         <Link href="/admin/integrations" className="mt-6 block rounded-lg border border-stone-200 bg-white px-4 py-3 text-sm text-stone-700">

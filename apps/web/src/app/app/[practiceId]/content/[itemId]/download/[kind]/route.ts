@@ -26,11 +26,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ prac
   }
   const base = `${item.topic.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}${item.status === "approved" ? "" : "-DRAFT"}`;
   const inline = req.nextUrl.searchParams.get("inline") === "1";
-  // Viewing inside the Studio is always fine; taking a patient's photos out needs consent covering that use.
-  if (!inline && item.case_id) {
+  // A patient's photos leave Chairside only where the consent covers that use. Once consent is withdrawn
+  // or expired, even the in-Studio preview of the design stops (the clinical record itself is unaffected).
+  if (item.case_id) {
     const { consentCheck } = await import("@/lib/consent");
-    const blocked = await consentCheck(item.case_id, item.format);
-    if (blocked) return new NextResponse(blocked, { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
+    const blocked = await consentCheck(item.case_id, inline ? null : item.format);
+    if (blocked) return new NextResponse(blocked, { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "private, no-store" } });
   }
   const headers = (type: string, name: string) => ({
     "content-type": type,

@@ -191,8 +191,9 @@ describe("withdrawal and its effects", () => {
     expect(r.cancelled).toBe(1);
     expect(r.blocked_kits).toBe(1);
     expect(r.published).toHaveLength(2); // the live post and the in-flight one
-    expect(r.cancelled_posts).toEqual([expect.objectContaining({ id: queued.post, provider: "ayrshare", provider_post_id: expect.stringMatching(/^ayr-/) })]);
-    expect(await one(`select status from public.scheduled_posts where id = $1`, [queued.post])).toEqual({ status: "cancelled" });
+    expect(r.cancelled_posts).toEqual([expect.objectContaining({ id: queued.post, provider: "ayrshare", provider_post_id: expect.stringMatching(/^ayr-/), status: "cancel_pending" })]);
+    // Already handed to Ayrshare: pending until the provider confirms the cancel.
+    expect(await one(`select status from public.scheduled_posts where id = $1`, [queued.post])).toEqual({ status: "cancel_pending" });
     expect(await one(`select consent_status from public.clinical_cases where id = $1`, [c.id])).toEqual({ consent_status: "revoked" });
     expect((await one<{ b: string | null }>(`select consent_blocked_at as b from public.campaign_kits where id = $1`, [kit])).b).not.toBeNull();
 
@@ -204,11 +205,38 @@ describe("withdrawal and its effects", () => {
     await expect(db.query(`update public.scheduled_posts set status = 'queued' where id = $1`, [queued.post])).rejects.toThrow(/consent/i);
     await expect(itemAndPost(c.id)).rejects.toThrow(/consent/i);
 
+    // A pending cancel can't be re-queued; the provider's confirmation completes it.
+    await expect(db.query(`update public.scheduled_posts set status = 'queued' where id = $1`, [queued.post])).rejects.toThrow(/consent/i);
+    await db.query(`update public.scheduled_posts set status = 'cancelled' where id = $1`, [queued.post]);
+
     // Re-granting restores the case but leaves the blocked campaign blocked.
     await grant(c.id, s.ids.clinicianA, { channels: "{social}" });
     expect((await state(c.id)).active).toBe(true);
     expect((await one<{ b: string | null }>(`select consent_blocked_at as b from public.campaign_kits where id = $1`, [kit])).b).not.toBeNull();
     await expect(itemAndPost(c.id)).rejects.toThrow(/blocked/);
+
+    // Archiving the dead blocked campaign frees the case for a new one.
+    await db.query(`update public.campaign_kits set status = 'archived' where id = $1`, [kit]);
+    await expect(itemAndPost(c.id)).resolves.toBeTruthy();
+  });
+
+  it("a cancel that loses the race with the provider is recorded as published and flagged", async () => {
+    const c = await newCase();
+    await grant(c.id);
+    const { post } = await itemAndPost(c.id);
+    await revoke(c.id);
+    expect(await one(`select status from public.scheduled_posts where id = $1`, [post])).toEqual({ status: "cancel_pending" });
+    await db.query(`update public.scheduled_posts set status = 'published', post_urls = '{"instagram":"https://instagram.com/p/z"}' where id = $1`, [post]);
+    expect(await one(`select status, consent_flag from public.scheduled_posts where id = $1`, [post])).toEqual({ status: "published", consent_flag: "published_after_revoke" });
+  });
+
+  it("sandbox posts (never left Chairside) are cancelled outright", async () => {
+    const c = await newCase();
+    await grant(c.id);
+    const item = (await one<{ id: string }>(`insert into public.content_items (practice_id, format, topic, engine, body, case_id, status, compliance_passed) values ($1, 'carousel', 'Bonding', 'extractive', '{}', $2, 'approved', true) returning id`, [s.practiceA, c.id])).id;
+    const post = (await one<{ id: string }>(`insert into public.scheduled_posts (practice_id, content_item_id, platforms, caption, scheduled_for, provider) values ($1, $2, '{instagram}', 'c', now() + interval '1 day', 'sandbox') returning id`, [s.practiceA, item])).id;
+    await revoke(c.id);
+    expect(await one(`select status from public.scheduled_posts where id = $1`, [post])).toEqual({ status: "cancelled" });
   });
 
   it("[26] erasing the vault patient revokes, whatever the ledger says", async () => {
@@ -298,7 +326,8 @@ describe("full faces and channels", () => {
     await expect(db.query(`select public.start_campaign_kit($1, $2, 'K', '{carousel}')`, [s.practiceA, c.id])).rejects.toThrow(/^consent: A full face/);
   });
 
-  it("migration re-applies cleanly", async () => {
+  it("migrations re-apply cleanly", async () => {
     await db.exec(readFileSync(join(MIGRATIONS_DIR, "20261213002100_consent_ledger.sql"), "utf8"));
+    await db.exec(readFileSync(join(MIGRATIONS_DIR, "20261213002200_consent_hardening.sql"), "utf8"));
   });
 });

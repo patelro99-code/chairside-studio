@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { CANCEL_STALL_MINUTES } from "@/lib/consent-constants";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Master Console queue for practice "request an edit" notes (Sprint 8 · Phase 5). Founder-only callers. */
@@ -77,6 +78,8 @@ export interface Takedown {
   urls: Record<string, string>;
   reason: string;
   flaggedInFlight: boolean;
+  /** Cancel sent to the provider but not confirmed (stalled past the threshold). */
+  cancelStalled: boolean;
 }
 
 /**
@@ -101,12 +104,29 @@ export async function listTakedowns(): Promise<Takedown[]> {
         .in(itemIds.length ? "content_item_id" : "id", itemIds.length ? itemIds : [...postIds])
     : { data: [] };
   const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
-  return (posts ?? []).map((p) => ({
+  const stalledBefore = new Date(Date.now() - CANCEL_STALL_MINUTES * 60_000).toISOString();
+  const { data: stalled } = await db
+    .from("scheduled_posts")
+    .select("id, platforms, cancel_attempts, error, practices(name)")
+    .eq("status", "cancel_pending")
+    .lt("cancel_requested_at", stalledBefore)
+    .limit(100);
+  const stalledRows: Takedown[] = (stalled ?? []).map((p) => ({
+    postId: p.id as string,
+    practiceName: one(p.practices as unknown as { name: string } | null)?.name ?? "—",
+    platforms: (p.platforms as string[] | null) ?? [],
+    urls: {},
+    reason: `Cancel not confirmed by the social network after ${(p.cancel_attempts as number) ?? 0} attempt(s); check it hasn't gone live`,
+    flaggedInFlight: false,
+    cancelStalled: true,
+  }));
+  return [...stalledRows, ...(posts ?? []).map((p) => ({
     postId: p.id as string,
     practiceName: one(p.practices as unknown as { name: string } | null)?.name ?? "—",
     platforms: (p.platforms as string[] | null) ?? [],
     urls: (p.post_urls as Record<string, string> | null) ?? {},
     reason: reasonFor.get(caseOf.get(p.content_item_id as string) ?? "") ?? "Consent withdrawn",
     flaggedInFlight: p.consent_flag === "published_after_revoke",
-  }));
+    cancelStalled: false,
+  }))];
 }

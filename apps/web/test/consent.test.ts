@@ -10,19 +10,22 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 const cancelled: string[] = [];
 let providerUp = true;
+let liveUrls: Record<string, string> | null = null;
 vi.mock("@/lib/social", () => ({
   ayrshareConfigured: () => true,
   cancelAtProvider: vi.fn(async (_p: string, id: string) => {
     if (!providerUp) throw new Error("Ayrshare 503");
     cancelled.push(id);
   }),
+  providerPublishedUrls: vi.fn(async () => liveUrls),
 }));
 
-const { consentCheck, recordConsent, sweepExpiredConsent, withdrawConsent } = await import("@/lib/consent");
+const { consentCheck, recordConsent, retryPendingCancels, sweepExpiredConsent, withdrawConsent } = await import("@/lib/consent");
 const CASE = "44444444-4444-4444-8444-444444444444";
 
 beforeEach(() => {
-  db = fakeDb({ scheduled_posts: [{ id: "p2", error: null }] });
+  liveUrls = null;
+  db = fakeDb({ scheduled_posts: [{ id: "p1", status: "cancel_pending", cancel_attempts: 0 }, { id: "p2", status: "cancel_pending", error: null, cancel_attempts: 0 }, { id: "p3", status: "cancel_pending", cancel_attempts: 0 }] });
   userCalls.length = 0;
   cancelled.length = 0;
   providerUp = true;
@@ -56,8 +59,8 @@ describe("consent (app side)", () => {
       data: {
         cancelled: 2,
         cancelled_posts: [
-          { id: "p1", practice_id: "pr", provider: "ayrshare", provider_post_id: "ayr-1" },
-          { id: "p0", practice_id: "pr", provider: "sandbox", provider_post_id: null },
+          { id: "p1", practice_id: "pr", provider: "ayrshare", provider_post_id: "ayr-1", status: "cancel_pending" },
+          { id: "p0", practice_id: "pr", provider: "sandbox", provider_post_id: null, status: "cancelled" },
         ],
         published: [{ id: "p9", platforms: ["instagram"], post_urls: { instagram: "https://instagram.com/p/x" } }],
       },
@@ -68,16 +71,37 @@ describe("consent (app side)", () => {
     expect(cancelled).toEqual(["ayr-1"]);
     expect(r).toMatchObject({ ok: true, cancelled: 2, providerFailures: 0 });
     expect(r.message).toMatch(/2 scheduled posts cancelled.*1 post is already live/);
+    // Only the provider's confirmation makes it "cancelled".
+    expect(db.tables.scheduled_posts.find((p) => p.id === "p1")?.status).toBe("cancelled");
 
     providerUp = false;
-    userRpc = { data: { cancelled: 1, cancelled_posts: [{ id: "p2", practice_id: "pr", provider: "ayrshare", provider_post_id: "ayr-2" }], published: [] }, error: null };
+    userRpc = { data: { cancelled: 1, cancelled_posts: [{ id: "p2", practice_id: "pr", provider: "ayrshare", provider_post_id: "ayr-2", status: "cancel_pending" }], published: [] }, error: null };
     const r2 = await withdrawConsent(CASE, null);
     expect(r2.providerFailures).toBe(1);
-    expect(db.tables.scheduled_posts[0].error).toMatch(/provider cancel failed: Ayrshare 503/);
+    expect(r2.message).toMatch(/keep retrying/);
+    expect(db.tables.scheduled_posts.find((p) => p.id === "p2")).toMatchObject({ status: "cancel_pending", cancel_attempts: 1, error: expect.stringMatching(/not confirmed.*attempt 1.*Ayrshare 503/) });
+  });
+
+  it("the poll retries pending cancels until confirmed, and records a post that went live anyway", async () => {
+    db.tables.scheduled_posts = [
+      { id: "p1", practice_id: "pr", provider: "ayrshare", provider_post_id: "ayr-1", status: "cancel_pending", cancel_attempts: 2 },
+      { id: "p2", practice_id: "pr", provider: "ayrshare", provider_post_id: "ayr-2", status: "cancel_pending", cancel_attempts: 0 },
+    ];
+    providerUp = false;
+    liveUrls = { instagram: "https://instagram.com/p/late" };
+    expect(await retryPendingCancels()).toEqual({ pending: 2, failures: 2 });
+    expect(db.tables.scheduled_posts[0]).toMatchObject({ status: "published", post_urls: { instagram: "https://instagram.com/p/late" }, cancel_attempts: 3 });
+    providerUp = true;
+    liveUrls = null;
+    db.tables.scheduled_posts[1].status = "cancel_pending";
+    db.tables.scheduled_posts.splice(0, 1);
+    expect(await retryPendingCancels()).toEqual({ pending: 1, failures: 0 });
+    expect(db.tables.scheduled_posts[0].status).toBe("cancelled");
+    expect(cancelled).toEqual(["ayr-2"]);
   });
 
   it("the expiry sweep reuses the same cancellation, and surfaces DB failures", async () => {
-    db.rpc = vi.fn(async () => ({ data: { cases: 1, cancelled_posts: [{ id: "p3", practice_id: "pr", provider: "ayrshare", provider_post_id: "ayr-3" }] }, error: null })) as never;
+    db.rpc = vi.fn(async () => ({ data: { cases: 1, cancelled_posts: [{ id: "p3", practice_id: "pr", provider: "ayrshare", provider_post_id: "ayr-3", status: "cancel_pending" }] }, error: null })) as never;
     expect(await sweepExpiredConsent()).toEqual({ cases: 1, providerFailures: 0 });
     expect(cancelled).toEqual(["ayr-3"]);
     db.rpc = vi.fn(async () => ({ data: null, error: { message: "permission denied" } })) as never;

@@ -164,7 +164,7 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
         </div>
       )}
 
-      <nav className="mt-5 flex gap-1 overflow-x-auto border-b border-line px-5" role="tablist" aria-label="Formats">
+      <nav className={`mt-5 flex gap-1${blocked ? " hidden" : ""} overflow-x-auto border-b border-line px-5`} role="tablist" aria-label="Formats">
         {kit.tabs.map((t, i) => (
           <button
             key={t.format}
@@ -179,7 +179,7 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
         ))}
       </nav>
 
-      {active && (
+      {active && !blocked && (
         <div className="grid gap-6 px-7 py-6 lg:grid-cols-[minmax(0,22rem)_1fr]">
           <div className="space-y-4">
             {active.items.map((it) => (
