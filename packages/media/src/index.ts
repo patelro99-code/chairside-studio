@@ -4,3 +4,6 @@ export * from "./envelope";
 export * from "./connectors";
 export * from "./watch";
 export * from "./push";
+export * from "./capture";
+export * from "./polish";
+export * from "./video";

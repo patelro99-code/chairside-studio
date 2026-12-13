@@ -15,7 +15,22 @@ vi.mock("@/lib/jobs", () => ({
 }));
 vi.mock("@/lib/cloud", () => ({ connectionToken: vi.fn(async () => ({ token: "t", provider: "dropbox", live: true })) }));
 vi.mock("@/lib/autopilot", () => ({ runAutopilotForAsset: vi.fn(async () => "batch") }));
-vi.mock("@/lib/media/process", () => ({ ingestImage: vi.fn(async () => ({ assetId: "asset-1", duplicate: false })) }));
+vi.mock("@/lib/media/process", () => ({
+  ingestImage: vi.fn(async () => ({ assetId: "asset-1", duplicate: false })),
+  readAsset: vi.fn(async () => ({ bytes: Buffer.from([1]), contentType: "image/jpeg" })),
+}));
+let gateOk = false;
+vi.mock("@/lib/cases", () => ({
+  placeInCase: vi.fn(async () => ({ id: "case-1" })),
+  caseGate: vi.fn(async () => (gateOk ? { ok: true } : { ok: false, reason: "Waiting for patient consent." })),
+}));
+vi.mock("@/lib/polish", () => ({ polishAsset: vi.fn(async () => ({ outcome: "done" })) }));
+vi.mock("@/lib/vision", () => ({ classifyPhoto: vi.fn(async () => null) }));
+let ffmpeg: string | null = null;
+vi.mock("@/lib/video", () => ({
+  ffmpegPath: () => ffmpeg,
+  processVideoFile: vi.fn(async () => ({ videoId: "v1", posterAssetId: "poster-1", durationS: 8 })),
+}));
 vi.mock("@/lib/media/connections", () => ({ source: () => ({ source: { download: async () => ({ bytes: new Uint8Array([1, 2, 3]) }) }, live: true }) }));
 vi.mock("@chairside/media", async (orig) => {
   const actual = await orig<typeof import("@chairside/media")>();
@@ -28,9 +43,11 @@ const PRACTICE = "11111111-1111-4111-8111-111111111111";
 beforeEach(() => {
   dispatched.length = 0;
   listing = [];
+  gateOk = false;
+  ffmpeg = null;
   db = fakeDb(
     {
-      folder_mappings: [{ id: "map-1", practice_id: PRACTICE, connection_id: "conn-1", folder_id: "id:f", sync_cursor: null, file_count: 0, enabled: true, mapped_by: "u1", cloud_connections: { connected_by: "u1" } }],
+      folder_mappings: [{ id: "map-1", practice_id: PRACTICE, connection_id: "conn-1", folder_id: "id:f", folder_name: "/Consented Cases", purpose: "clinical_cases", sync_cursor: null, file_count: 0, enabled: true, mapped_by: "u1", cloud_connections: { connected_by: "u1" } }],
       practice_pipeline_settings: [{ practice_id: PRACTICE, paused: false }],
       ingestion_jobs: [],
       media_assets: [{ id: "asset-1", title: null }],
@@ -57,7 +74,19 @@ describe("syncMapping", () => {
     const job = db.tables.ingestion_jobs[0];
     expect(JSON.stringify(job)).not.toMatch(/Jane|Smith/);
     expect(job).toMatchObject({ trigger: "force_sync", remote_file_id: "id:B", media_type: "photo", capture_source: "dslr", hint_category: "implants" });
+    // The folder name contributes too; only derived values are kept.
+    listing = [{ id: "id:C", name: "Case 0042 Invisalign before.HEIC", size: 90_000, createdAt: null }];
+    await syncMapping("map-1", "poll");
+    expect(db.tables.ingestion_jobs[1]).toMatchObject({ name_case_type: "invisalign", stage: "before", case_ref: "case-42" });
     expect(job.remote_ref_hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("processes videos straight away when ffmpeg is configured", async () => {
+    ffmpeg = "/usr/bin/ffmpeg";
+    listing = [{ id: "id:V2", name: "smile reveal.mp4", size: 20_000_000, createdAt: null }];
+    await syncMapping("map-1", "poll");
+    expect(db.tables.ingestion_jobs[0]).toMatchObject({ media_type: "video", deferred_reason: null });
+    expect(dispatched).toHaveLength(1);
   });
 
   it("holds videos for the video pipeline and skips junk", async () => {
@@ -91,7 +120,7 @@ describe("syncMapping", () => {
 
 describe("processJob", () => {
   const job = (over: Record<string, unknown> = {}) => {
-    const j: Record<string, unknown> = { id: "job-1", practice_id: PRACTICE, mapping_id: "map-1", provider: "dropbox", status: "new", attempts: 0, asset_id: null, remote_file_id: "id:A", media_type: "photo", hint_category: "bonding", hint_tags: ["bonding"], deferred_reason: null, ...over };
+    const j: Record<string, unknown> = { id: "job-1", practice_id: PRACTICE, mapping_id: "map-1", provider: "dropbox", status: "new", attempts: 0, asset_id: null, remote_file_id: "id:A", media_type: "photo", hint_category: "bonding", hint_tags: ["bonding"], deferred_reason: null, capture_source: "unknown", name_case_type: "bonding", name_confidence: 0.85, stage: "before", case_ref: "case-12", classified_type: null, ...over };
     db.tables.ingestion_jobs.push(j);
     return j;
   };
@@ -113,8 +142,39 @@ describe("processJob", () => {
     };
     expect(await processJob("job-1")).toEqual({ status: "done" });
     expect(statuses).toEqual(["cleaned", "classified", "paired", "done"]);
-    expect(j).toMatchObject({ asset_id: "asset-1", enhancement_status: "queued" });
+    expect(j).toMatchObject({ asset_id: "asset-1", enhancement_status: "done", classified_type: "bonding", classified_by: "name", stage: "before", case_id: "case-1" });
     expect(db.tables.media_assets[0]).toMatchObject({ title: "Composite bonding photo" });
+    const cases = await import("@/lib/cases");
+    expect(vi.mocked(cases.placeInCase)).toHaveBeenLastCalledWith(expect.objectContaining({ caseType: "bonding", caseRef: "case-12", assetId: "asset-1" }));
+  });
+
+  it("holds drafting at the consent gate for clinical cases, and drafts once it's open", async () => {
+    const auto = await import("@/lib/autopilot");
+    vi.mocked(auto.runAutopilotForAsset).mockClear();
+    job();
+    await processJob("job-1");
+    expect(auto.runAutopilotForAsset).not.toHaveBeenCalled();
+    gateOk = true;
+    job({ id: "job-2", remote_file_id: "id:B" });
+    await processJob("job-2");
+    expect(auto.runAutopilotForAsset).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses image recognition when available and records it", async () => {
+    const vision = await import("@/lib/vision");
+    vi.mocked(vision.classifyPhoto).mockResolvedValueOnce({ caseType: "bonding", confidence: 0.8, clinical: true, stage: null, facesVisible: true });
+    const j = job({ stage: null });
+    await processJob("job-1");
+    expect(j).toMatchObject({ classified_by: "vision", faces_visible: true });
+    expect(Number(j.classification_confidence)).toBeGreaterThan(0.9);
+  });
+
+  it("records the polish outcome without failing the job when polish fails", async () => {
+    const polish = await import("@/lib/polish");
+    vi.mocked(polish.polishAsset).mockResolvedValueOnce({ outcome: "failed", error: "boom" });
+    const j = job();
+    expect(await processJob("job-1")).toEqual({ status: "done" });
+    expect(j.enhancement_status).toBe("failed");
   });
 
   it("captures the error and schedules a backoff retry", async () => {
@@ -138,12 +198,20 @@ describe("processJob", () => {
     const j = job({ status: "failed", attempts: AUTO_RETRIES });
     expect(await processJob("job-1")).toEqual({ status: "failed" });
     expect(await processJob("job-1", { manual: true })).toEqual({ status: "done" });
+    expect(j.attempts).toBe(AUTO_RETRIES);
     expect(j.status).toBe("done");
   });
 
-  it("leaves videos and finished jobs alone", async () => {
-    job({ id: "job-v", media_type: "video", deferred_reason: "video_pipeline" });
+  it("parks videos without ffmpeg and processes them once it's configured", async () => {
+    const v = job({ id: "job-v", media_type: "video", deferred_reason: null });
     expect(await processJob("job-v")).toEqual({ status: "new" });
+    expect(v.deferred_reason).toBe("video_pipeline");
+    ffmpeg = "/usr/bin/ffmpeg";
+    expect(await processJob("job-v")).toEqual({ status: "done" });
+    expect(v).toMatchObject({ asset_id: "poster-1", enhancement_status: "done", status: "done" });
+  });
+
+  it("leaves finished jobs alone", async () => {
     job({ id: "job-d", status: "done" });
     expect(await processJob("job-d")).toEqual({ status: "done" });
   });

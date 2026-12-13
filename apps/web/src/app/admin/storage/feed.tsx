@@ -5,12 +5,15 @@ import { feed, retryJob, type FeedRow } from "./actions";
 import { FEED_STEPS as STEPS, formatBytes, stepIndex } from "@/lib/storage-format";
 
 const STEP_LABEL: Record<string, string> = { new: "Arrived", cleaned: "Cleaned", classified: "Classified", paired: "Grouped", done: "Done" };
+const ENHANCE: Record<string, string> = { done: "polished", skipped_locked: "framed only (locked)", not_needed: "not polished (identifiable)", failed: "polish failed", queued: "polish queued" };
+const CASE: Record<string, string> = { collecting: "case collecting", needs_consent: "awaiting consent", ready: "ready", generating: "generating", generated: "generated", archived: "archived" };
 const DEFERRED: Record<string, string> = { video_pipeline: "Video: waiting for the video pipeline", paused: "Practice paused", cap_reached: "Weekly cap reached" };
 const FILTERS = [
   ["all", "All"],
   ["active", "In progress"],
   ["failed", "Failed"],
   ["deferred", "Waiting"],
+  ["consent", "Needs consent"],
   ["done", "Done"],
 ] as const;
 
@@ -91,6 +94,15 @@ export function IngestionFeed({ practices }: { practices: Array<{ id: string; na
                   {r.hint ? ` · ${r.hint}` : ""}
                   {r.attempts ? ` · retry ${r.attempts}` : ""}
                 </p>
+                {(r.caseType || r.caseStatus) && (
+                  <p className="truncate text-xs text-stone-500">
+                    {r.caseType && r.caseType !== "unclassified" ? r.caseType.replace("_", " ") : "unclassified (treated as clinical)"}
+                    {r.stage && r.stage !== "other" ? ` · ${r.stage}` : ""}
+                    {r.classifiedBy ? ` · by ${r.classifiedBy}${r.confidence !== null ? ` ${Math.round(r.confidence * 100)}%` : ""}` : ""}
+                    {ENHANCE[r.enhancement] && r.status === "done" ? ` · ${ENHANCE[r.enhancement]}` : ""}
+                    {r.caseStatus ? <span className={r.caseStatus === "needs_consent" ? "text-amber-700" : ""}> · {CASE[r.caseStatus] ?? r.caseStatus}</span> : null}
+                  </p>
+                )}
                 {r.error && <p className="text-xs text-rose-700">{r.error}</p>}
                 {r.deferred && <p className="text-xs text-amber-700">{DEFERRED[r.deferred] ?? r.deferred}</p>}
                 {msg[r.id] && <p className="text-xs text-stone-500">{msg[r.id]}</p>}

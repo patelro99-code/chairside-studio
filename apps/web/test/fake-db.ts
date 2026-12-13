@@ -27,7 +27,7 @@ class Builder {
   private filters: Filter[] = [];
   private op: "select" | "update" | "upsert" | "insert" | "delete" = "select";
   private payload: Row | null = null;
-  private single: "one" | "maybe" | null = null;
+  private singleMode: "one" | "maybe" | null = null;
   private returning = false;
   private limitN: number | null = null;
   private opts: { onConflict?: string; ignoreDuplicates?: boolean } = {};
@@ -84,7 +84,21 @@ class Builder {
     this.filters.push((r) => (get(r, k) ?? null) === v);
     return this;
   }
-  not() {
+  not(k: string, op: string, v: unknown) {
+    if (op === "is" && v === null) this.filters.push((r) => get(r, k) != null);
+    return this;
+  }
+  like(k: string, pattern: string) {
+    const re = new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*")}$`);
+    this.filters.push((r) => re.test(String(get(r, k) ?? "")));
+    return this;
+  }
+  gte(k: string, v: string) {
+    this.filters.push((r) => get(r, k) != null && String(get(r, k)) >= v);
+    return this;
+  }
+  single() {
+    this.singleMode = "one";
     return this;
   }
   order() {
@@ -95,7 +109,7 @@ class Builder {
     return this;
   }
   maybeSingle() {
-    this.single = "maybe";
+    this.singleMode = "maybe";
     return this;
   }
   // Awaitable like the real builder.
@@ -109,7 +123,7 @@ class Builder {
     const match = rows.filter((r) => this.filters.every((f) => f(r)));
     const out = (list: Row[]) => {
       const l = this.limitN ? list.slice(0, this.limitN) : list;
-      return { data: this.single ? (l[0] ?? null) : l, error: null };
+      return { data: this.singleMode ? (l[0] ?? null) : l, error: null };
     };
     if (this.op === "select") return out(match);
     if (this.op === "update") {

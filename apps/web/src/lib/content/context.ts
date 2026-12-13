@@ -12,7 +12,7 @@ import {
   type ResolvedTheme,
   type ThemeOverride,
 } from "@chairside/content";
-import { readAsset } from "@/lib/media/process";
+import { readBestImage } from "@/lib/polish";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface ContentItemRow {
@@ -57,6 +57,7 @@ export interface RenderContext {
   logo: { bytes: Buffer; contentType: string } | null;
   images: Array<{ bytes: Buffer; contentType: string }>;
   shortUrl: string | null;
+  watermark: { text: string; position: "bottom_border" | "top_border" } | null;
 }
 
 /** Brand + practice + clinicians for an item. Service role; caller must have authorised. */
@@ -111,10 +112,13 @@ export async function buildRenderContext(item: ContentItemRow, shortUrl: string 
   }
   const images: RenderContext["images"] = [];
   for (const id of item.media_asset_ids.slice(0, 10)) {
-    const f = await readAsset(id, "edited");
+    // Polished copy when one is current; locked before/after photos only ever have framed copies.
+    const f = await readBestImage(id);
     if (f) images.push(f);
   }
-  return { practiceName: practice.name, theme, disclosure: item.compliance.disclosures?.join(" · ") || practice.name, logo, images, shortUrl };
+  const b = brand as { watermark_enabled?: boolean; watermark_text?: string | null; watermark_position?: "bottom_border" | "top_border" };
+  const watermark = b.watermark_enabled ? { text: b.watermark_text?.trim() || practice.name, position: b.watermark_position ?? "bottom_border" } : null;
+  return { practiceName: practice.name, theme, disclosure: item.compliance.disclosures?.join(" · ") || practice.name, logo, images, shortUrl, watermark };
 }
 
 export const dataUrl = (f: { bytes: Buffer; contentType: string }) => `data:${f.contentType};base64,${f.bytes.toString("base64")}`;

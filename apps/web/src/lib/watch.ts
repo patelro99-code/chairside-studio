@@ -1,10 +1,9 @@
 import "server-only";
-import { CATEGORIES, LIBRARY, suggestWatchFolders, tagsFromName, type Category } from "@chairside/content";
+import { LIBRARY, suggestWatchFolders, type Category } from "@chairside/content";
 import { DEFAULT_WATCH_FOLDER, sampleImage, watchOps, type ProviderKey } from "@chairside/media";
-import { runAutopilotForAsset } from "@/lib/autopilot";
 import { connectionToken, mapFolder, registerPracticeConnection, sandboxConnection } from "@/lib/cloud";
 import { accessToken, source } from "@/lib/media/connections";
-import { pollAll, refHash, syncPractice } from "@/lib/ingest";
+import { pollAll, processJob, refHash, syncPractice } from "@/lib/ingest";
 import { ensurePush } from "@/lib/push";
 import { ingestImage } from "@/lib/media/process";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -61,21 +60,55 @@ export async function syncAllWatchFolders(): Promise<number> {
 
 const SAMPLE_COLOURS = ["#C9A27E", "#E8D6C4", "#B85C5C", "#D9B8A0", "#9E6B5A", "#F2EFEA"];
 
-/** Demo: behaves exactly as if a clinician dropped a (synthetic) photo into the Watch Folder. */
-export async function simulateDrop(practiceId: string, userId: string, category?: Category): Promise<string> {
-  const cat = category ?? CATEGORIES[Math.floor(Math.random() * CATEGORIES.length)];
+const SAMPLE_TYPES: Array<{ type: "bonding" | "invisalign" | "full_arch" | "hygiene"; cat: Category }> = [
+  { type: "bonding", cat: "bonding" },
+  { type: "invisalign", cat: "orthodontics" },
+  { type: "full_arch", cat: "implants" },
+  { type: "hygiene", cat: "hygiene" },
+];
+
+/**
+ * Demo: behaves as if a clinician dropped a before/after pair (synthetic images) into a mapped
+ * folder. Both go through the real pipeline from "cleaned": classification, pairing (photos get
+ * locked), polish, and the consent gate, so the case waits in the Studio's consent queue.
+ */
+export async function simulateDrop(practiceId: string, userId: string, category?: Category): Promise<string | null> {
+  const pick = SAMPLE_TYPES.find((t) => t.cat === category) ?? SAMPLE_TYPES[Math.floor(Math.random() * SAMPLE_TYPES.length)];
   const stamp = new Date().toISOString().replace(/[:.]/g, "").slice(0, 15);
-  const bytes = await sampleImage(SAMPLE_COLOURS[Math.floor(Math.random() * SAMPLE_COLOURS.length)], `${LIBRARY[cat].label} ${stamp}`, true);
+  const caseRef = `case-${Math.floor(Math.random() * 90000) + 10000}`;
   const db = createAdminClient();
-  const r = await ingestImage({ practiceId, userId, bytes, source: "sandbox", kind: "intraoral", sourceRef: `simulated-${stamp}`, title: `Sample: ${LIBRARY[cat].label}` });
   const { data: mapping } = await db.from("folder_mappings").select("id, cloud_connections!inner(provider)").eq("practice_id", practiceId).eq("cloud_connections.provider", "sandbox").maybeSingle();
-  const { data: job } = await db
-    .from("ingestion_jobs")
-    .insert({ practice_id: practiceId, mapping_id: mapping?.id ?? null, provider: "sandbox", trigger: "sandbox", remote_ref_hash: refHash("sandbox", `simulated-${stamp}-${Math.random()}`), asset_id: r.assetId, status: "new", media_type: "photo", capture_source: "mobile", hint_category: cat, hint_tags: [cat], enhancement_status: "queued" })
-    .select("id")
-    .single();
-  for (const status of ["cleaned", "classified", "paired"]) await db.from("ingestion_jobs").update({ status }).eq("id", job!.id);
-  const batch = await runAutopilotForAsset({ practiceId, assetId: r.assetId, source: "sandbox", category: cat, userId });
-  await db.from("ingestion_jobs").update({ status: "done" }).eq("id", job!.id);
-  return batch;
+  const jobs: string[] = [];
+  for (const [i, stage] of (["before", "after"] as const).entries()) {
+    const bytes = await sampleImage(SAMPLE_COLOURS[(i * 3 + stamp.length) % SAMPLE_COLOURS.length], `${LIBRARY[pick.cat].label} ${stage}`, true);
+    const r = await ingestImage({ practiceId, userId, bytes, source: "sandbox", kind: "intraoral", sourceRef: `simulated-${stamp}-${stage}`, title: null });
+    const { data: job, error } = await db
+      .from("ingestion_jobs")
+      .insert({
+        practice_id: practiceId,
+        mapping_id: mapping?.id ?? null,
+        provider: "sandbox",
+        trigger: "sandbox",
+        remote_ref_hash: refHash("sandbox", `simulated-${stamp}-${stage}-${Math.random()}`),
+        asset_id: r.assetId,
+        status: "new",
+        media_type: "photo",
+        capture_source: "mobile",
+        hint_category: pick.cat,
+        hint_tags: [pick.cat, stage],
+        name_case_type: pick.type,
+        name_confidence: 0.85,
+        stage,
+        case_ref: caseRef,
+        captured_at: new Date(Date.now() - (stage === "before" ? 120 : 1) * 86_400_000).toISOString(),
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    await db.from("ingestion_jobs").update({ status: "cleaned", enhancement_status: "queued" }).eq("id", job.id);
+    jobs.push(job.id);
+  }
+  for (const id of jobs) await processJob(id);
+  const { data: j } = await db.from("ingestion_jobs").select("case_id").eq("id", jobs[0]).single();
+  return j?.case_id ?? null;
 }

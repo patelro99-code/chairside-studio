@@ -1,13 +1,17 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { classifyTopic, LIBRARY, tagsFromName, type Category } from "@chairside/content";
-import { inferCaptureSource, isWatchableMedia, mediaTypeOf, watchOps, type ProviderKey, type WatchedFile } from "@chairside/media";
+import { caseRefOf, CASE_TYPES, classifyTopic, combineClassification, nameSignal, tagsFromName, type CaseType, type Category, type FolderPurpose, type Stage } from "@chairside/content";
+import { inferCaptureSource, isWatchableMedia, mediaTypeOf, readCaptureInfo, watchOps, type CaptureSource, type ProviderKey, type WatchedFile } from "@chairside/media";
 import { runAutopilotForAsset } from "@/lib/autopilot";
+import { caseGate, placeInCase } from "@/lib/cases";
 import { connectionToken } from "@/lib/cloud";
 import { dispatch, registerInlineJob } from "@/lib/jobs";
 import { source } from "@/lib/media/connections";
-import { ingestImage } from "@/lib/media/process";
+import { ingestImage, readAsset } from "@/lib/media/process";
+import { polishAsset } from "@/lib/polish";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ffmpegPath, processVideoFile } from "@/lib/video";
+import { classifyPhoto } from "@/lib/vision";
 
 /**
  * Cloud ingestion (Sprint 8). Two halves:
@@ -30,14 +34,19 @@ const BACKOFF_MIN = [1, 5, 30];
 
 export const refHash = (provider: string, id: string) => createHash("sha256").update(`${provider}:${id}`).digest("hex");
 
-/** Hints derived from a file name; the name itself is never stored. */
-export function fileHints(file: Pick<WatchedFile, "name" | "mimeType">) {
+/** Hints derived from a file name (and its mapped folder's name); the file name itself is never stored. */
+export function fileHints(file: Pick<WatchedFile, "name" | "mimeType">, folderName = "") {
   const category = classifyTopic(file.name) as Category;
+  const name = nameSignal(file.name, folderName);
   return {
     media_type: mediaTypeOf(file.name, file.mimeType) ?? "photo",
     capture_source: inferCaptureSource(file.name, file.mimeType),
     hint_category: category,
     hint_tags: tagsFromName(file.name).slice(0, 20),
+    name_case_type: name.caseType,
+    name_confidence: name.confidence,
+    stage: name.stage ?? null,
+    case_ref: caseRefOf(file.name) ?? caseRefOf(folderName),
   };
 }
 
@@ -49,6 +58,8 @@ interface MappingRow {
   practice_id: string;
   connection_id: string;
   folder_id: string;
+  folder_name: string;
+  purpose: FolderPurpose;
   sync_cursor: string | null;
   file_count: number;
 }
@@ -63,7 +74,7 @@ export interface SyncResult {
 /** List one mapped folder and enqueue a job per new file. Never downloads anything itself. */
 export async function syncMapping(mappingId: string, trigger: Trigger = "poll"): Promise<SyncResult> {
   const db = createAdminClient();
-  const { data } = await db.from("folder_mappings").select("id, practice_id, connection_id, folder_id, sync_cursor, file_count").eq("id", mappingId).eq("enabled", true).maybeSingle();
+  const { data } = await db.from("folder_mappings").select("id, practice_id, connection_id, folder_id, folder_name, purpose, sync_cursor, file_count").eq("id", mappingId).eq("enabled", true).maybeSingle();
   const m = data as MappingRow | null;
   const res: SyncResult = { listed: 0, queued: 0, videos: 0 };
   if (!m) return res;
@@ -80,8 +91,9 @@ export async function syncMapping(mappingId: string, trigger: Trigger = "poll"):
     for (const file of files.slice(0, 200)) {
       res.listed++;
       if (!isWatchableMedia(file.name, file.size, file.mimeType)) continue;
-      const hints = fileHints(file);
+      const hints = fileHints(file, m.folder_name);
       const video = hints.media_type === "video";
+      const canVideo = Boolean(ffmpegPath());
       const { data: job } = await db
         .from("ingestion_jobs")
         .upsert(
@@ -95,7 +107,7 @@ export async function syncMapping(mappingId: string, trigger: Trigger = "poll"):
             remote_rev_hash: file.rev ? refHash(provider, `${file.id}@${file.rev}`) : null,
             size_bytes: file.size,
             ...hints,
-            deferred_reason: video ? "video_pipeline" : settings?.paused ? "paused" : null,
+            deferred_reason: settings?.paused ? "paused" : video && !canVideo ? "video_pipeline" : null,
           },
           // The same file seen by webhook and poll (or twice by either) yields one job.
           { onConflict: "practice_id,remote_ref_hash", ignoreDuplicates: true },
@@ -105,7 +117,7 @@ export async function syncMapping(mappingId: string, trigger: Trigger = "poll"):
       if (!job) continue;
       res.queued++;
       if (video) res.videos++;
-      else if (!settings?.paused) toProcess.push(job.id);
+      if (!settings?.paused && (!video || canVideo)) toProcess.push(job.id);
     }
     await db
       .from("folder_mappings")
@@ -133,9 +145,16 @@ interface JobRow {
   hint_category: string | null;
   hint_tags: string[];
   deferred_reason: string | null;
+  capture_source: CaptureSource;
+  name_case_type: CaseType | null;
+  name_confidence: number | null;
+  stage: Stage | null;
+  case_ref: string | null;
+  classified_type: CaseType | null;
 }
 
-const JOB_COLUMNS = "id, practice_id, mapping_id, provider, status, attempts, asset_id, remote_file_id, media_type, hint_category, hint_tags, deferred_reason";
+const JOB_COLUMNS =
+  "id, practice_id, mapping_id, provider, status, attempts, asset_id, remote_file_id, media_type, hint_category, hint_tags, deferred_reason, capture_source, name_case_type, name_confidence, stage, case_ref, classified_type";
 
 /**
  * Move a job forward from wherever it is. Failed jobs are claimed with a conditional update so two
@@ -146,7 +165,10 @@ export async function processJob(jobId: string, opts: { manual?: boolean } = {})
   let { data: job } = (await db.from("ingestion_jobs").select(JOB_COLUMNS).eq("id", jobId).maybeSingle()) as { data: JobRow | null };
   if (!job) return { status: "missing" };
   if (job.status === "done") return { status: "done" };
-  if (job.media_type === "video") return { status: job.status };
+  if (job.media_type === "video" && !ffmpegPath()) {
+    await db.from("ingestion_jobs").update({ deferred_reason: "video_pipeline" }).eq("id", job.id).eq("status", "new");
+    return { status: job.status };
+  }
   if (job.status === "failed") {
     if (!opts.manual && job.attempts >= AUTO_RETRIES) return { status: "failed" };
     const { data: claimed } = await db.from("ingestion_jobs").update({ status: "new", deferred_reason: null }).eq("id", job.id).eq("status", "failed").select(JOB_COLUMNS).maybeSingle();
@@ -161,6 +183,13 @@ export async function processJob(jobId: string, opts: { manual?: boolean } = {})
 
   try {
     let freshAsset = true;
+    let purpose: FolderPurpose = "mixed";
+    if (job.mapping_id) {
+      const { data: mp } = await db.from("folder_mappings").select("purpose").eq("id", job.mapping_id).maybeSingle();
+      purpose = (mp?.purpose as FolderPurpose) ?? "mixed";
+    }
+
+    // 1. new → cleaned: fetch, read capture time/camera, strip metadata into the private store.
     if (job.status === "new") {
       if (!job.mapping_id || !job.remote_file_id) throw new Error("This file can't be fetched again; re-add it to the folder.");
       const { data: map } = await db.from("folder_mappings").select("connection_id, mapped_by, cloud_connections(connected_by)").eq("id", job.mapping_id).maybeSingle();
@@ -170,29 +199,69 @@ export async function processJob(jobId: string, opts: { manual?: boolean } = {})
       const uploader = (map.cloud_connections as unknown as { connected_by: string | null } | null)?.connected_by ?? map.mapped_by;
       if (!uploader) throw new Error("No user is linked to this cloud account.");
       const dl = await source(provider).source.download(token, job.remote_file_id);
-      // ingestImage strips EXIF/XMP/IPTC/C2PA and stores the scrubbed master in the private clinical store.
-      const r = await ingestImage({ practiceId: job.practice_id, userId: uploader, bytes: dl.bytes, source: provider, kind: "intraoral", sourceRef: job.remote_file_id, title: null });
-      freshAsset = !r.duplicate;
-      await step("cleaned", { asset_id: r.assetId, enhancement_status: "queued" });
-      job.asset_id = r.assetId;
+      if (job.media_type === "video") {
+        const v = await processVideoFile({ practiceId: job.practice_id, jobId: job.id, userId: uploader, source: provider, remoteRef: job.remote_file_id, bytes: dl.bytes });
+        await step("cleaned", { asset_id: v.posterAssetId, deferred_reason: null, enhancement_status: "done" });
+        job.asset_id = v.posterAssetId;
+      } else {
+        const capture = await readCaptureInfo(dl.bytes);
+        const captureSource = capture.cameraMake ? inferCaptureSource("", null, capture.cameraMake) : job.capture_source;
+        // ingestImage strips EXIF/XMP/IPTC/C2PA and stores the scrubbed baseline in the private clinical store.
+        const r = await ingestImage({ practiceId: job.practice_id, userId: uploader, bytes: dl.bytes, source: provider, kind: "intraoral", sourceRef: job.remote_file_id, title: null });
+        freshAsset = !r.duplicate;
+        await step("cleaned", { asset_id: r.assetId, enhancement_status: "queued", captured_at: capture.takenAt, capture_source: captureSource });
+        job.asset_id = r.assetId;
+        job.capture_source = captureSource;
+      }
     }
-    const cat = (job.hint_category ?? "general") as Category;
+
+    // 2. cleaned → classified: image recognition + name + folder purpose.
     if (job.status === "cleaned") {
-      // Phase 3 swaps in vision classification; for now the folder/file-name hints.
-      const label = LIBRARY[cat]?.label ?? "Clinical";
+      const img = await readAsset(job.asset_id!, "edited");
+      const vision = img ? await classifyPhoto(img.bytes) : null;
+      const name = { caseType: job.name_case_type ?? "unclassified", confidence: Number(job.name_confidence ?? 0), stage: job.stage };
+      const c = combineClassification(vision, name, purpose);
+      job.classified_type = c.caseType;
+      job.stage = c.stage;
+      const label = CASE_TYPES[c.caseType].label;
       await db
         .from("media_assets")
-        .update({ tags: job.hint_tags, title: `${label} photo`, kind: ["orthodontics", "bonding", "whitening"].includes(cat) ? "smile" : "intraoral" })
+        .update({ tags: [...new Set([...job.hint_tags, c.caseType, ...(c.stage ? [c.stage] : [])])].slice(0, 20), title: `${label} photo`, kind: c.caseType === "team_lifestyle" ? "other" : "intraoral" })
         .eq("id", job.asset_id!)
         .is("title", null);
-      await step("classified");
+      await step("classified", {
+        classified_type: c.caseType,
+        classified_by: c.classifiedBy,
+        classification_confidence: c.confidence,
+        stage: c.stage,
+        faces_visible: vision?.facesVisible ?? null,
+      });
     }
+
+    // 3. classified → paired: group into a case; before/after photos get locked by the database.
+    let caseId: string | null = null;
     if (job.status === "classified") {
-      // Phase 3: before/after pairing into clinical_cases happens here.
-      await step("paired");
+      const placed = await placeInCase({ practiceId: job.practice_id, mappingId: job.mapping_id, jobId: job.id, assetId: job.asset_id!, caseType: job.classified_type ?? "unclassified", caseRef: job.case_ref });
+      caseId = placed.id;
+      await step("paired", { case_id: placed.id });
     }
+
+    // 4. paired → done: polish a separate copy, then (consent permitting) draft content.
     if (job.status === "paired") {
-      if (freshAsset) await runAutopilotForAsset({ practiceId: job.practice_id, assetId: job.asset_id!, source: "watch_folder", category: cat, userId: null });
+      if (job.media_type === "photo") {
+        const p = await polishAsset(job.asset_id!, job.capture_source);
+        await db.from("ingestion_jobs").update({ enhancement_status: p.outcome }).eq("id", job.id);
+      }
+      if (!caseId) {
+        const { data: j } = await db.from("ingestion_jobs").select("case_id").eq("id", job.id).single();
+        caseId = j?.case_id ?? null;
+      }
+      const gate = caseId ? await caseGate(caseId) : ({ ok: false } as const);
+      // Clinical cases wait for consent; drafting resumes when a clinician confirms it.
+      if (freshAsset && gate.ok) {
+        const cat = (job.hint_category ?? "general") as Category;
+        await runAutopilotForAsset({ practiceId: job.practice_id, assetId: job.asset_id!, source: "watch_folder", category: cat, userId: null });
+      }
       await step("done");
     }
     return { status: "done" };
@@ -201,6 +270,17 @@ export async function processJob(jobId: string, opts: { manual?: boolean } = {})
     await db.from("ingestion_jobs").update({ status: "failed", error: msg, next_attempt_at: nextAttemptAt(job.attempts) }).eq("id", job.id).neq("status", "done");
     return { status: "failed", error: msg };
   }
+}
+
+/** Once ffmpeg is configured, pick up videos that were parked waiting for it. */
+export async function resumeParkedVideos(limit = 10): Promise<number> {
+  if (!ffmpegPath()) return 0;
+  const { data } = await createAdminClient().from("ingestion_jobs").select("id").eq("status", "new").eq("media_type", "video").eq("deferred_reason", "video_pipeline").limit(limit);
+  for (const r of data ?? []) {
+    await createAdminClient().from("ingestion_jobs").update({ deferred_reason: null }).eq("id", r.id);
+    await dispatch(JOB_EVENTS.processJob, { jobId: r.id });
+  }
+  return data?.length ?? 0;
 }
 
 /** Every enabled mapping of one connection (what a webhook for that account means). */
@@ -223,7 +303,7 @@ export async function pollAll(): Promise<SyncResult & { retried: number }> {
   const { data } = await db.from("folder_mappings").select("id, cloud_connections!inner(provider, status)").eq("enabled", true).neq("cloud_connections.provider", "sandbox").eq("cloud_connections.status", "active");
   const out: SyncResult[] = [];
   for (const r of data ?? []) out.push(await syncMapping(r.id, "poll"));
-  return { ...sumResults(out), retried: await retryDueJobs() };
+  return { ...sumResults(out), retried: (await retryDueJobs()) + (await resumeParkedVideos()) };
 }
 
 export async function retryDueJobs(limit = 25): Promise<number> {

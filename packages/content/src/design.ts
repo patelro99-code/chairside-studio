@@ -64,7 +64,23 @@ export interface DesignOptions {
   qrSvgInner?: string | null;
   index?: number;
   total?: number;
+  /** Practice watermark. Always drawn in the border bands, never over the photo. */
+  watermark?: Watermark | null;
 }
+
+export interface Watermark {
+  text: string;
+  position: "bottom_border" | "top_border";
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export const boxesOverlap = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 export function aestheticFor(stylePreset: string): Aesthetic {
   return (
@@ -224,16 +240,31 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
     deco.push(`<text x="${qx + q / 2}" y="${qy - 22}" text-anchor="middle" font-size="${unit * 0.022}" font-weight="700" fill="${ink}" font-family="${bf}">SCAN TO LEARN MORE</text>`);
   }
 
+  // --- Watermark (border bands only; geometry is asserted below) ----------------
+  const wm = o.watermark?.text?.trim() ? { ...o.watermark, text: o.watermark.text.trim().slice(0, 60) } : null;
+  let wmReserve = 0;
+  let wmSvg = "";
+  if (wm) {
+    const top = wm.position === "top_border";
+    const bandH = top ? Math.round(Math.min(pad * 0.62, (hasImg ? imgBox.y : pad) - 4)) : footerH;
+    const size = Math.max(14, Math.round(Math.min(bandH * 0.42, footerSize * 1.05)));
+    const textW = Math.min(W * 0.4, wm.text.length * size * 0.56);
+    const box: Box = top ? { x: W - pad - textW, y: 0, w: textW, h: bandH } : { x: W - pad - textW, y: H - footerH, w: textW, h: footerH };
+    if (hasImg && boxesOverlap(box, imgBox)) throw new Error("Watermark would overlap the clinical photo");
+    if (!top) wmReserve = textW + pad * 0.6;
+    wmSvg = `<g data-role="watermark" data-box="${box.x},${box.y},${box.w},${box.h}">${top ? `<rect x="0" y="0" width="${W}" height="${bandH}" fill="${t.footerBackground}"/>` : ""}<text x="${W - pad}" y="${box.y + bandH * 0.62}" text-anchor="end" font-size="${size}" font-weight="600" letter-spacing="1" fill="${t.footerText}" opacity="0.9" font-family="${bf}">${escapeXml(wm.text)}</text></g>`;
+  }
+
   // --- Logo + compliance footer (always legible) -------------------------------
   const logo = o.logoHref
     ? `<image href="${escapeXml(o.logoHref)}" x="${pad}" y="${H - footerH - unit * 0.075 - pad * 0.3}" width="${unit * 0.22}" height="${unit * 0.06}" preserveAspectRatio="xMinYMid meet"/>`
     : "";
-  const footerLines = wrap(o.disclosure, Math.floor((W - pad * 2) / (footerSize * 0.52)), 2);
+  const footerLines = wrap(o.disclosure, Math.floor((W - pad * 2 - wmReserve) / (footerSize * 0.52)), 2);
   const footer = `<rect x="0" y="${H - footerH}" width="${W}" height="${footerH}" fill="${t.footerBackground}"/>${footerLines
     .map((l, i) => `<text x="${pad}" y="${H - footerH + footerH * (footerLines.length === 1 ? 0.6 : 0.4 + i * 0.36)}" font-size="${footerSize}" fill="${t.footerText}" font-family="${bf}">${escapeXml(l)}</text>`)
     .join("")}`;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join("")}</defs>${layers.join("")}${img.join("")}${deco.join("")}${text.join("")}${o.qrSvgInner ? "" : logo}${footer}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join("")}</defs>${layers.join("")}${img.join("")}${deco.join("")}${text.join("")}${o.qrSvgInner ? "" : logo}${footer}${wmSvg}${hasImg ? `<rect data-role="photo-area" data-box="${imgBox.x},${imgBox.y},${imgBox.w},${imgBox.h}" x="${imgBox.x}" y="${imgBox.y}" width="${imgBox.w}" height="${imgBox.h}" fill="none" stroke="none"/>` : ""}</svg>`;
 }
 
 function qrViewBox(svg: string): string {

@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { AESTHETICS, FORMATS, framesFor, type ContentBody, type ContentFormat } from "@chairside/content";
 import { workspaceFlags } from "@/lib/billing";
+import { casesAwaitingConsent } from "@/lib/cases";
 import { editorsFor } from "@/lib/editors";
 import { requirePractice } from "@/lib/practice";
 import { createClient } from "@/lib/supabase/server";
 import { AssetCard, type CardItem } from "./asset-card";
 import { CommandBar, type Chip } from "./command-bar";
+import { ConsentQueue } from "./consent-queue";
 import { PhotoCheck } from "./photo-check";
 
 export const dynamic = "force-dynamic";
@@ -77,6 +79,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
   ]);
 
   const scheduled = new Map((posts ?? []).map((p) => [p.content_item_id as string, p.scheduled_for as string]));
+  const consentCases = await casesAwaitingConsent(practiceId);
   const canvaOpen = new Set((openEdits ?? []).map((e) => e.item_id as string));
   const ed = editorsFor(flags.pro);
   const editors = { canva: ed.canva, adobe: ed.adobe_express, adobeClientId: process.env.NEXT_PUBLIC_ADOBE_EXPRESS_CLIENT_ID ?? null };
@@ -139,6 +142,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
         </div>
       ) : null}
 
+      <ConsentQueue practiceId={practiceId} cases={consentCases} canConfirm={isClinical} />
       {isClinical && (toCheck ?? []).length > 0 && <PhotoCheck practiceId={practiceId} assetIds={(toCheck ?? []).map((a) => a.id)} />}
 
       <div className="mt-14 space-y-14">

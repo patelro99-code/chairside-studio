@@ -126,10 +126,15 @@ export interface FeedRow {
   error: string | null;
   deferred: string | null;
   enhancement: string;
+  caseType: string | null;
+  classifiedBy: string | null;
+  confidence: number | null;
+  stage: string | null;
+  caseStatus: string | null;
 }
 
 const feedSchema = z.object({
-  status: z.enum(["all", "active", "failed", "done", "deferred"]).default("all"),
+  status: z.enum(["all", "active", "failed", "done", "deferred", "consent"]).default("all"),
   practiceId: z.uuid().nullable().default(null),
 });
 
@@ -142,6 +147,7 @@ export async function feed(filter: z.input<typeof feedSchema> = {}): Promise<Fee
   if (f.status === "done") q = q.eq("status", "done");
   if (f.status === "active") q = q.in("status", ["new", "cleaned", "classified", "paired"]).is("deferred_reason", null);
   if (f.status === "deferred") q = q.not("deferred_reason", "is", null);
+  if (f.status === "consent") q = q.eq("case_status", "needs_consent");
   const { data } = await q;
   return (data ?? []).map((r) => ({
     id: r.id,
@@ -160,6 +166,11 @@ export async function feed(filter: z.input<typeof feedSchema> = {}): Promise<Fee
     error: r.error,
     deferred: r.deferred_reason,
     enhancement: r.enhancement_status,
+    caseType: r.classified_type,
+    classifiedBy: r.classified_by,
+    confidence: r.classification_confidence === null ? null : Number(r.classification_confidence),
+    stage: r.stage,
+    caseStatus: r.case_status,
   }));
 }
 
@@ -169,5 +180,5 @@ export async function simulateArrival(mappingId: string): Promise<Result> {
   if (!data) return { ok: false, message: "Mapping not found." };
   const { simulateDrop } = await import("@/lib/watch");
   await simulateDrop(data.practice_id, admin.id);
-  return { ok: true, message: "A sample photo arrived and went through the pipeline." };
+  return { ok: true, message: "A sample before/after pair arrived, was classified, paired and polished, and is waiting for consent in that practice's Studio." };
 }

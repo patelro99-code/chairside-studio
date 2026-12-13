@@ -11,3 +11,4 @@ export * from "./autopilot";
 export * from "./orchestrator";
 export * from "./design";
 export * from "./editors";
+export * from "./classify";

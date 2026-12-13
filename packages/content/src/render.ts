@@ -7,7 +7,7 @@ import type { ResolvedTheme } from "./theme";
  * (sharp) and the browser draw frames for video export with the same layout.
  */
 
-import { aestheticFor, escapeXml, renderDesignSvg, wrap } from "./design";
+import { aestheticFor, escapeXml, renderDesignSvg, wrap, type Watermark } from "./design";
 import type { Aesthetic } from "./orchestrator";
 
 export { escapeXml, wrap };
@@ -27,6 +27,7 @@ export interface RenderOptions {
   kicker?: string | null;
   index?: number;
   total?: number;
+  watermark?: Watermark | null;
 }
 
 /** One frame of any visual format, in the asset's aesthetic (defaults from the Brand Kit style). */

@@ -79,3 +79,15 @@ Everything works without these (sandbox / manual Force Sync); each one makes it 
 | Dropbox App Console → Webhooks | Add `https://chairside-studio-five.vercel.app/api/webhooks/cloud/dropbox`. Dropbox verifies it with a challenge. |
 | Google Drive | Nothing to configure: channels are opened automatically at `/api/webhooks/cloud/google` once a folder is mapped. |
 | OneDrive (Microsoft Graph) | Nothing to configure: subscriptions are created automatically at `/api/webhooks/cloud/onedrive`. |
+
+
+## Classification, polish and video (Sprint 8 · Phase 3)
+
+| Variable | Why |
+|---|---|
+| AWS credentials (already listed above) | Turns on image recognition for case classification. Without them, file/folder names decide (more cases land as "unclassified", which is treated as clinical). |
+| `BEDROCK_VISION_MODEL_ID` (optional) | Model for classification; defaults to the text model. Must accept images. |
+| `VISION_CLASSIFICATION=off` (optional) | Disable image recognition even when AWS is configured. |
+| `FFMPEG_PATH` | Absolute path to an ffmpeg binary in the runtime. Needed for video. Not available on Vercel by default; until set, videos wait. |
+
+Watermark: Brand Kit → Watermark (text + top/bottom border).

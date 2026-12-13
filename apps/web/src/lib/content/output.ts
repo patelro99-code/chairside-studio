@@ -32,6 +32,7 @@ export async function frameSvgs(item: ContentItemRow, shortUrl: string | null): 
       afterImageHref: split && i === 0 ? dataUrl(ctx.images[1]) : null,
       qrSvgInner: qr && i === frames.length - 1 ? qr : null,
       logoHref: ctx.logo ? dataUrl(ctx.logo) : null,
+      watermark: ctx.watermark,
       index: i,
       total: frames.length,
     }),

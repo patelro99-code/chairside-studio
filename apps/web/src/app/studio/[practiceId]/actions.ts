@@ -116,7 +116,7 @@ export async function simulatePhotoDrop(practiceId: string, category?: Category)
   const { userId } = await requirePracticeRole(practiceId, [...CLINICAL]);
   await simulateDrop(practiceId, userId, category);
   revalidatePath(`/studio/${practiceId}`);
-  return { ok: true, message: "A sample photo arrived, was cleaned and tagged, and a design pack was drafted." };
+  return { ok: true, message: "A sample before/after case arrived: classified, paired, polished, and waiting for consent below." };
 }
 
 // --- Editing: built-in editor (all plans), Canva & Adobe Express (Studio Pro) ---
@@ -178,4 +178,27 @@ export async function confirmDisclosures(practiceId: string, itemId: string): Pr
   await requirePracticeRole(practiceId, [...CLINICAL]);
   await createAdminClient().from("content_items").update({ edited_disclosure_confirmed: true }).eq("id", itemId).eq("practice_id", practiceId);
   return { ok: true, message: "Confirmed." };
+}
+
+// --- Consent gate (clinical cases) ---
+
+export async function confirmCaseConsent(practiceId: string, caseId: string): Promise<StudioResult> {
+  await requirePracticeRole(practiceId, [...CLINICAL]);
+  if (!uuid.safeParse(caseId).success) return { ok: false, message: "Case not found." };
+  // Through the user's own session, so the database records exactly who confirmed.
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("attest_case_consent", { p_case_id: caseId });
+  if (error) return { ok: false, message: "Only a clinician at this practice can confirm consent." };
+  const { resumeCaseDrafting } = await import("@/lib/cases-drafting");
+  await resumeCaseDrafting(practiceId, caseId);
+  revalidatePath(`/studio/${practiceId}`);
+  return { ok: true, message: "Consent confirmed. Designs for this case are on their way." };
+}
+
+export async function declineCase(practiceId: string, caseId: string): Promise<StudioResult> {
+  await requirePracticeRole(practiceId, [...CLINICAL]);
+  if (!uuid.safeParse(caseId).success) return { ok: false, message: "Case not found." };
+  await createAdminClient().from("clinical_cases").update({ status: "archived" }).eq("id", caseId).eq("practice_id", practiceId);
+  revalidatePath(`/studio/${practiceId}`);
+  return { ok: true, message: "Kept out of marketing." };
 }

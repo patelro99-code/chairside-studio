@@ -191,6 +191,29 @@ export function BrandEditor({
           </div>
         </section>
 
+        <section>
+          <h2 className="font-semibold">Watermark</h2>
+          <p className="mt-1 text-sm text-stone-500">Shown in the design&apos;s border band, never on top of a patient photo.</p>
+          <div className="mt-3 grid gap-4 sm:grid-cols-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="hidden" name="watermark_enabled" value="off" />
+              <input type="checkbox" name="watermark_enabled" value="on" defaultChecked={brand.watermark_enabled} className="h-4 w-4" />
+              Add a watermark
+            </label>
+            <label className="block text-sm">
+              <span className="text-stone-600">Text</span>
+              <input name="watermark_text" maxLength={60} placeholder="@yourpractice or website" defaultValue={brand.watermark_text ?? ""} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-2" />
+            </label>
+            <label className="block text-sm">
+              <span className="text-stone-600">Position</span>
+              <select name="watermark_position" defaultValue={brand.watermark_position} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-2">
+                <option value="bottom_border">Bottom border</option>
+                <option value="top_border">Top border</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
         <label className="flex items-start gap-3 rounded-lg border border-stone-200 bg-white p-4 text-sm">
           <input type="hidden" name="enforce_brand_theme_by_default" value="off" />
           <input

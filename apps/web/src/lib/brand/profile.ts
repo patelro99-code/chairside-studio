@@ -47,6 +47,9 @@ export interface BrandProfile {
   website_url: string | null;
   social_handles: Record<string, string>;
   enforce_brand_theme_by_default: boolean;
+  watermark_enabled: boolean;
+  watermark_text: string | null;
+  watermark_position: "bottom_border" | "top_border";
   source: "default" | "manual" | "extracted";
   extracted_at: string | null;
   extraction_report: Record<string, unknown> | null;
@@ -55,7 +58,7 @@ export interface BrandProfile {
 }
 
 export const BRAND_COLUMNS =
-  "practice_id, logo_primary_path, logo_light_path, logo_dark_path, logo_icon_path, color_primary, color_secondary, color_accent, color_surface, color_text, heading_font, heading_font_web_fallback, heading_font_print_fallback, body_font, body_font_web_fallback, body_font_print_fallback, style_preset, style_tokens, tone_of_voice, sample_copy, website_url, social_handles, enforce_brand_theme_by_default, source, extracted_at, extraction_report, approved_at, version";
+  "practice_id, logo_primary_path, logo_light_path, logo_dark_path, logo_icon_path, color_primary, color_secondary, color_accent, color_surface, color_text, heading_font, heading_font_web_fallback, heading_font_print_fallback, body_font, body_font_web_fallback, body_font_print_fallback, style_preset, style_tokens, tone_of_voice, sample_copy, website_url, social_handles, enforce_brand_theme_by_default, watermark_enabled, watermark_text, watermark_position, source, extracted_at, extraction_report, approved_at, version";
 
 const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Use a #RRGGBB colour").transform((v) => v.toUpperCase());
 const fontName = z.string().trim().min(2).max(60).regex(/^[\w\s-]+$/, "Font names use letters, numbers and spaces");
@@ -91,6 +94,9 @@ export const brandFormSchema = z.object({
   tiktok: handle,
   linkedin: handle,
   enforce_brand_theme_by_default: z.enum(["on", "off"]).optional().transform((v) => v !== "off"),
+  watermark_enabled: z.enum(["on", "off"]).optional().transform((v) => v === "on"),
+  watermark_text: z.string().trim().max(60).optional().transform((v) => v || null),
+  watermark_position: z.enum(["bottom_border", "top_border"]).default("bottom_border"),
 });
 
 export function fallbacksFor(font: string): { web: string; print: string } {

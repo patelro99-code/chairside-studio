@@ -336,3 +336,60 @@ describe("phase 2: push & job metadata", () => {
     expect(r.rows[0].ref_short).toHaveLength(8);
   });
 });
+
+describe("phase 3: derivatives, videos, consent attestation", () => {
+  let asset: string;
+  beforeAll(async () => {
+    asset = (await one<{ id: string }>(
+      `insert into public.media_assets (practice_id, source, original_path, status, sha256) values ($1, 'dropbox', $2, 'ready', 'sha-p3') returning id`,
+      [s.practiceA, `${s.practiceA}/p3.jpg`],
+    )).id;
+  });
+
+  const derive = (assetId: string, locked: boolean, practice = s.practiceA) =>
+    db.query(`insert into public.media_derivatives (practice_id, asset_id, kind, storage_path, recipe) values ($1, $2, 'polished', 'x', $3)`, [practice, assetId, JSON.stringify({ version: 1, locked })]);
+
+  it("allows tone-corrected derivatives on unlocked photos, one current per kind", async () => {
+    await derive(asset, false);
+    await expect(derive(asset, false)).rejects.toThrow(/unique/);
+    await expect(derive(asset, false, s.practiceB)).rejects.toThrow(/another practice/);
+  });
+
+  it("retires tone-corrected derivatives when a photo becomes before/after evidence, and refuses new ones", async () => {
+    await db.query(`insert into public.clinical_cases (practice_id, case_type, before_asset_ids) values ($1, 'hygiene', $2)`, [s.practiceA, [asset]]);
+    const r = await db.query<{ superseded_at: string | null }>(`select superseded_at from public.media_derivatives where asset_id = $1`, [asset]);
+    expect(r.rows.every((x) => x.superseded_at !== null)).toBe(true);
+    await expect(derive(asset, false)).rejects.toThrow(/never tone-corrected/);
+    await derive(asset, true);
+  });
+
+  it("videos always have audio removed", async () => {
+    await expect(db.query(`insert into public.media_videos (practice_id, audio_removed) values ($1, false)`, [s.practiceA])).rejects.toThrow(/check/);
+    await db.query(`insert into public.media_videos (practice_id) values ($1)`, [s.practiceA]);
+    expect((await as(user(s.ids.ownerB), (tx) => tx.query(`select id from public.media_videos`))).rows).toHaveLength(0);
+    expect((await as(user(s.ids.marketingA), (tx) => tx.query(`select id from public.media_videos`))).rows).toHaveLength(1);
+  });
+
+  it("job classification fields are validated", async () => {
+    await expect(db.query(`insert into public.ingestion_jobs (practice_id, provider, trigger, remote_ref_hash, case_ref) values ($1, 'dropbox', 'poll', $2, 'Jane Smith')`, [s.practiceA, hash(60)])).rejects.toThrow(/check/);
+    await db.query(`insert into public.ingestion_jobs (practice_id, provider, trigger, remote_ref_hash, case_ref, stage, classified_type, classified_by, classification_confidence, captured_at) values ($1, 'dropbox', 'poll', $2, 'case-12', 'before', 'bonding', 'vision', 0.91, now())`, [s.practiceA, hash(61)]);
+  });
+
+  it("clinicians attest consent through the RPC; others can't", async () => {
+    const c = (await one<{ id: string }>(`insert into public.clinical_cases (practice_id, case_type, before_asset_ids, after_asset_ids, status) values ($1, 'bonding', '{}', '{}', 'needs_consent') returning id`, [s.practiceA])).id;
+    await expect(as(user(s.ids.marketingA), (tx) => tx.query(`select public.attest_case_consent($1)`, [c]))).rejects.toThrow(/clinician or owner/);
+    await expect(as(user(s.ids.ownerB), (tx) => tx.query(`select public.attest_case_consent($1)`, [c]))).rejects.toThrow(/clinician or owner/);
+    const r = await as(user(s.ids.clinicianA), (tx) => tx.query<{ s: string }>(`select public.attest_case_consent($1) as s`, [c]));
+    expect(r.rows[0].s).toBe("ready");
+    expect(await one(`select consent_status, consent_attested_by from public.clinical_cases where id = $1`, [c])).toEqual({ consent_status: "recorded", consent_attested_by: s.ids.clinicianA });
+  });
+});
+
+describe("phase 3: derivatives follow edits", () => {
+  it("retires derivatives when the photo's crop/redaction changes", async () => {
+    const a = (await one<{ id: string }>(`insert into public.media_assets (practice_id, source, original_path, status, sha256) values ($1, 'upload', 'x', 'ready', 'sha-edit') returning id`, [s.practiceA])).id;
+    await db.query(`insert into public.media_derivatives (practice_id, asset_id, kind, storage_path, recipe) values ($1, $2, 'polished', 'p', '{"version":1,"locked":false}')`, [s.practiceA, a]);
+    await db.query(`update public.media_assets set edit_recipe = '{"redactions":[{"x":0,"y":0,"w":0.2,"h":0.1,"style":"block"}]}' where id = $1`, [a]);
+    expect((await one<{ n: number }>(`select count(*)::int as n from public.media_derivatives where asset_id = $1 and superseded_at is null`, [a])).n).toBe(0);
+  });
+});
