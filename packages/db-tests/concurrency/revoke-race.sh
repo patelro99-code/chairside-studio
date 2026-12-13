@@ -16,6 +16,7 @@ export LD_LIBRARY_PATH="$PG_BIN/../lib:${LD_LIBRARY_PATH:-}"
 trap '"${RUN_AS[@]}" env LD_LIBRARY_PATH="$LD_LIBRARY_PATH" "$PG_BIN/pg_ctl" -D "$DATA" -m fast stop >/dev/null; rm -rf "$DATA"' EXIT
 PSQL=(psql -X -q -v ON_ERROR_STOP=1 -h /tmp -p "$PORT" -U postgres -d postgres)
 
+export PGOPTIONS="-c client_min_messages=warning"
 "${PSQL[@]}" -f "$SHIM" >/dev/null
 for f in $(ls "$MIG"/*.sql | sort); do
   case "$f" in *knowledge_base.sql) continue ;; esac
@@ -53,7 +54,7 @@ out=$("${PSQL[@]}" -c "update public.scheduled_posts set status = 'publishing' w
 waited=$(echo "$(date +%s.%N) - $start" | bc)
 wait $A
 check "publish waited for the withdrawal to commit (>1s)" "$(echo "$waited > 1" | bc)" "1"
-check "publish refused after withdrawal" "$(echo "$out" | grep -c 'consent')" "1"
+check "publish refused after withdrawal" "$(echo "$out" | grep -c '^ERROR:.*consent')" "1"
 check "post ended cancel_pending (not publishing)" "$("${PSQL[@]}" -tAc "select status from public.scheduled_posts where id = 'e0000000-0000-4000-8000-000000000001'")" "cancel_pending"
 
 echo "Race 2: a publish already in progress; withdrawal arrives mid-transaction"
