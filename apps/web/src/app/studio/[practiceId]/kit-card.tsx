@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { approveKitAction, confirmPhotos, requestEdit, setKitThemeAction } from "./actions";
+import { approveKitAction, confirmPhotos, requestEdit, setKitThemeAction, withdrawCaseConsent } from "./actions";
 import { AssetCard, type CardItem } from "./asset-card";
 import type { EditorConfig } from "./editor-sheet";
 
@@ -36,6 +36,10 @@ export interface KitView {
   /** Campaign colour override (null = Brand Kit). */
   themeAccent: string | null;
   brandPrimary: string;
+  /** Patient case behind a clinical campaign (for withdrawal). */
+  caseId: string | null;
+  /** Set when consent was withdrawn or expired: nothing more leaves Chairside. */
+  consentBlocked: string | null;
 }
 
 const BADGE: Record<Badge, { label: string; cls: string }> = {
@@ -57,6 +61,10 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const [colour, setColour] = useState(kit.themeAccent ?? kit.brandPrimary);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [reason, setReason] = useState("");
+  const [live, setLive] = useState<Array<{ id: string; platforms: string[] | null; post_urls: Record<string, string> | null }>>([]);
+  const blocked = Boolean(kit.consentBlocked);
   const active = kit.tabs[Math.min(tab, kit.tabs.length - 1)];
 
   const approve = () =>
@@ -80,6 +88,15 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
     start(async () => {
       const r = await setKitThemeAction(practiceId, kit.id, accent);
       setMsg({ ok: r.ok, text: r.message });
+      router.refresh();
+    });
+
+  const withdraw = () =>
+    start(async () => {
+      const r = await withdrawCaseConsent(practiceId, kit.caseId!, reason || null);
+      setMsg({ ok: r.ok, text: r.message });
+      setLive(r.published);
+      if (r.ok) setWithdrawing(false);
       router.refresh();
     });
 
@@ -117,6 +134,13 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
             ))}
         </div>
       </header>
+
+      {blocked && (
+        <div className="mx-7 mt-5 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-900" role="status">
+          <strong>Blocked:</strong> {kit.consentBlocked}. Nothing from this campaign can be scheduled, downloaded or sent to an editor. Anything already posted
+          should be taken down.
+        </div>
+      )}
 
       {(kit.cover || kit.risk || kit.disclosures.length > 0) && (
         <div className="mx-7 mt-5 grid gap-3 rounded-2xl bg-stone-50 p-4 text-sm sm:grid-cols-2">
@@ -189,13 +213,13 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
       )}
 
       <footer className="flex flex-wrap items-center gap-3 border-t border-line bg-stone-50/60 px-7 py-4">
-        {kit.primary.action === "approve" && (
+        {!blocked && kit.primary.action === "approve" && (
           <button onClick={approve} disabled={pending} className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-50">
             {pending ? "Approving…" : kit.primary.label}
           </button>
         )}
-        {(kit.primary.action === "wait" || kit.primary.action === "fix" || kit.primary.action === "none") && <span className="text-sm text-stone-600">{kit.primary.label}</span>}
-        {kit.canDownload && (
+        {!blocked && (kit.primary.action === "wait" || kit.primary.action === "fix" || kit.primary.action === "none") && <span className="text-sm text-stone-600">{kit.primary.label}</span>}
+        {!blocked && kit.canDownload && (
           <a href={kit.packHref} className={kit.primary.action === "download" ? "rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white hover:bg-stone-800" : "rounded-full px-4 py-2 text-sm text-ink ring-1 ring-line hover:bg-white"}>
             Download pack (.zip)
           </a>
@@ -205,7 +229,12 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
             Request an edit
           </button>
         )}
-        {canCreate && !["approved", "scheduled"].includes(kit.status) && (
+        {canCreate && kit.caseId && kit.isClinical && !blocked && (
+          <button onClick={() => setWithdrawing((w) => !w)} className="rounded-full px-4 py-2 text-sm text-rose-700 hover:bg-rose-50">
+            Withdraw consent
+          </button>
+        )}
+        {canCreate && !blocked && !["approved", "scheduled"].includes(kit.status) && (
           <span className="ml-auto flex items-center gap-2 text-xs text-stone-600">
             <label className="flex items-center gap-1.5">
               Campaign colour
@@ -241,6 +270,36 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
               Send request
             </button>
           </div>
+        )}
+        {withdrawing && (
+          <div className="w-full rounded-2xl bg-rose-50 p-4 text-sm text-rose-950">
+            <p>
+              This stops everything from this patient&apos;s case: queued posts are cancelled and nothing can be downloaded or scheduled. Posts that are already live
+              are listed for you to take down.
+            </p>
+            <label htmlFor={`why-${kit.id}`} className="mt-2 block text-xs">
+              Note (optional)
+            </label>
+            <input id={`why-${kit.id}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} className="mt-1 w-full rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm" />
+            <button onClick={withdraw} disabled={pending} className="mt-2 rounded-full bg-rose-700 px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+              {pending ? "Withdrawing…" : "Withdraw consent now"}
+            </button>
+          </div>
+        )}
+        {live.length > 0 && (
+          <ul className="w-full list-disc pl-5 text-xs text-rose-900">
+            {live.map((p) => (
+              <li key={p.id}>
+                Live on {(p.platforms ?? []).join(", ") || "social"}
+                {p.post_urls &&
+                  Object.entries(p.post_urls).map(([k, u]) => (
+                    <a key={k} href={u} target="_blank" rel="noreferrer noopener" className="ml-2 underline">
+                      {k}
+                    </a>
+                  ))}
+              </li>
+            ))}
+          </ul>
         )}
         {kit.openRequests.map((r, i) =>
           r.response ? (

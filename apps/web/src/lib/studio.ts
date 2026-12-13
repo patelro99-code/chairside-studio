@@ -222,6 +222,11 @@ export async function approveAndSchedule(practiceId: string, itemId: string, use
   const item = await loadItem(practiceId, itemId);
   if (!item) return { ok: false, message: "Design not found." };
   const db = createAdminClient();
+  if (item.case_id) {
+    const { consentCheck } = await import("@/lib/consent");
+    const blocked = await consentCheck(item.case_id, item.format);
+    if (blocked) return { ok: false, message: blocked };
+  }
   if (item.media_asset_ids.length) {
     const { data: assets } = await db.from("media_assets").select("id, bucket, anonymisation_status").in("id", item.media_asset_ids);
     const pending = (assets ?? []).filter((a) => a.bucket === "clinical-media" && a.anonymisation_status !== "confirmed").map((a) => a.id);

@@ -83,7 +83,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
   const isClinical = isOwner || role === "clinician";
 
   const [{ data: kits }, { data: items }, { data: commands }, { data: posts }, { data: openEdits }, { data: toCheck }, { count: clinicianCount }, { data: profile }, flags] = await Promise.all([
-    supabase.from("campaign_kits").select("id, title, status, is_clinical, created_at, theme_override").eq("practice_id", practiceId).neq("status", "archived").order("created_at", { ascending: false }).limit(12),
+    supabase.from("campaign_kits").select("id, title, status, is_clinical, created_at, theme_override, case_id, consent_blocked_at, consent_block_reason").eq("practice_id", practiceId).neq("status", "archived").order("created_at", { ascending: false }).limit(12),
     supabase
       .from("content_items")
       .select(ROW_COLUMNS)
@@ -191,6 +191,8 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
       risk: (({ heading, body }) => ({ heading, body }))(find(/is it right for you/i) ?? { heading: "", body: "" }),
       themeAccent: ((k.theme_override as { color_primary?: string } | null)?.color_primary as string | undefined) ?? null,
       brandPrimary: brandPrimary,
+      caseId: (k.case_id as string | null) ?? null,
+      consentBlocked: k.consent_blocked_at ? ((k.consent_block_reason as string | null) ?? "Consent withdrawn") : null,
       openRequests: (requests ?? []).filter((q) => q.kit_id === k.id).map((q) => ({ note: q.note as string, status: q.status as string, response: (q.response as string | null) ?? null })),
       tabs: m.tabs.map((t) => ({
         format: t.format,

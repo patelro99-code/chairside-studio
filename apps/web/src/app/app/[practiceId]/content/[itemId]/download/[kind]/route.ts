@@ -26,6 +26,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ prac
   }
   const base = `${item.topic.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}${item.status === "approved" ? "" : "-DRAFT"}`;
   const inline = req.nextUrl.searchParams.get("inline") === "1";
+  // Viewing inside the Studio is always fine; taking a patient's photos out needs consent covering that use.
+  if (!inline && item.case_id) {
+    const { consentCheck } = await import("@/lib/consent");
+    const blocked = await consentCheck(item.case_id, item.format);
+    if (blocked) return new NextResponse(blocked, { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
   const headers = (type: string, name: string) => ({
     "content-type": type,
     "cache-control": "private, no-store",

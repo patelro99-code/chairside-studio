@@ -182,20 +182,37 @@ export async function confirmDisclosures(practiceId: string, itemId: string): Pr
 
 // --- Consent gate (clinical cases) ---
 
-export async function confirmCaseConsent(practiceId: string, caseId: string): Promise<StudioResult> {
+export async function confirmCaseConsent(practiceId: string, caseId: string, input: import("@chairside/content").ConsentFormInput): Promise<StudioResult> {
   await requirePracticeRole(practiceId, [...CLINICAL]);
   if (!uuid.safeParse(caseId).success) return { ok: false, message: "Case not found." };
-  // Through the user's own session, so the database records exactly who confirmed.
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("attest_case_consent", { p_case_id: caseId });
-  if (error) return { ok: false, message: "Only a clinician at this practice can confirm consent." };
+  // Through the user's own session, so the database records exactly who recorded it, and checks the role.
+  const { recordConsent } = await import("@/lib/consent");
+  const rec = await recordConsent(caseId, {
+    channels: Array.isArray(input?.channels) ? input.channels.slice(0, 10).map(String) : [],
+    fullFace: Boolean(input?.fullFace),
+    photosCheckedNoFullFace: Boolean(input?.photosCheckedNoFullFace),
+    signedOn: String(input?.signedOn ?? ""),
+    expiresOn: input?.expiresOn ? String(input.expiresOn) : null,
+    documentSha256: input?.documentSha256 ? String(input.documentSha256).toLowerCase() : null,
+  });
+  if (!rec.ok) return rec;
   const { resumeCaseDrafting } = await import("@/lib/cases-drafting");
   const kit = await resumeCaseDrafting(practiceId, caseId);
   revalidatePath(`/studio/${practiceId}`);
-  if (kit.ok) return { ok: true, message: "Consent confirmed. The full campaign is ready for review." };
-  if (kit.code === "cap_reached") return { ok: true, message: `Consent confirmed. ${kit.message}; the campaign will be made then.` };
-  if (kit.code === "paused") return { ok: true, message: "Consent confirmed. Campaigns are paused for this practice; it'll be made when they resume." };
-  return { ok: true, message: `Consent confirmed. ${kit.message}` };
+  if (kit.ok) return { ok: true, message: "Consent recorded. The campaign is ready for review." };
+  if (kit.code === "cap_reached") return { ok: true, message: `Consent recorded. ${kit.message}; the campaign will be made then.` };
+  if (kit.code === "paused") return { ok: true, message: "Consent recorded. Campaigns are paused for this practice; it'll be made when they resume." };
+  return { ok: true, message: `Consent recorded. ${kit.message}` };
+}
+
+/** Withdraw consent: as easy as giving it. Owner, clinician or marketing; reason optional. */
+export async function withdrawCaseConsent(practiceId: string, caseId: string, reason: string | null): Promise<import("@/lib/consent").WithdrawResult> {
+  await requirePracticeRole(practiceId, [...CREATORS]);
+  if (!uuid.safeParse(caseId).success) return { ok: false, message: "Case not found.", cancelled: 0, providerFailures: 0, published: [] };
+  const { withdrawConsent } = await import("@/lib/consent");
+  const r = await withdrawConsent(caseId, reason ? reason.slice(0, 500) : null);
+  revalidatePath(`/studio/${practiceId}`);
+  return r;
 }
 
 export async function declineCase(practiceId: string, caseId: string): Promise<StudioResult> {

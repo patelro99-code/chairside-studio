@@ -69,3 +69,44 @@ export function openCounts(rows: Array<{ practiceId: string; status: EditStatus 
   for (const r of rows) if (r.status === "open" || r.status === "in_progress") m.set(r.practiceId, (m.get(r.practiceId) ?? 0) + 1);
   return m;
 }
+
+export interface Takedown {
+  postId: string;
+  practiceName: string;
+  platforms: string[];
+  urls: Record<string, string>;
+  reason: string;
+  flaggedInFlight: boolean;
+}
+
+/**
+ * Posts that are live although the patient's consent was withdrawn or expired. Chairside never
+ * un-publishes automatically (v1); these need a person to take them down.
+ */
+export async function listTakedowns(): Promise<Takedown[]> {
+  const db = createAdminClient();
+  const { data: kits } = await db.from("campaign_kits").select("case_id, consent_block_reason, practice_id").not("consent_blocked_at", "is", null).limit(200);
+  const caseIds = [...new Set((kits ?? []).map((k) => k.case_id as string).filter(Boolean))];
+  const reasonFor = new Map((kits ?? []).map((k) => [k.case_id as string, (k.consent_block_reason as string | null) ?? "Consent withdrawn"]));
+  const { data: items } = caseIds.length ? await db.from("content_items").select("id, case_id").in("case_id", caseIds) : { data: [] };
+  const caseOf = new Map((items ?? []).map((i) => [i.id as string, i.case_id as string]));
+  const { data: flagged } = await db.from("scheduled_posts").select("id").eq("consent_flag", "published_after_revoke").limit(200);
+  const postIds = new Set((flagged ?? []).map((p) => p.id as string));
+  const itemIds = [...caseOf.keys()];
+  const { data: posts } = itemIds.length || postIds.size
+    ? await db
+        .from("scheduled_posts")
+        .select("id, practice_id, content_item_id, platforms, post_urls, status, consent_flag, practices(name)")
+        .eq("status", "published")
+        .in(itemIds.length ? "content_item_id" : "id", itemIds.length ? itemIds : [...postIds])
+    : { data: [] };
+  const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
+  return (posts ?? []).map((p) => ({
+    postId: p.id as string,
+    practiceName: one(p.practices as unknown as { name: string } | null)?.name ?? "—",
+    platforms: (p.platforms as string[] | null) ?? [],
+    urls: (p.post_urls as Record<string, string> | null) ?? {},
+    reason: reasonFor.get(caseOf.get(p.content_item_id as string) ?? "") ?? "Consent withdrawn",
+    flaggedInFlight: p.consent_flag === "published_after_revoke",
+  }));
+}

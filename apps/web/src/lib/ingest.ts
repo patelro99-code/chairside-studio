@@ -299,14 +299,17 @@ export async function syncPractice(practiceId: string, trigger: Trigger = "force
 }
 
 /** 5-minute fallback: every enabled, active, non-sandbox mapping, then due retries. */
-export async function pollAll(): Promise<SyncResult & { retried: number }> {
+export async function pollAll(): Promise<SyncResult & { retried: number; consentExpired: number }> {
   const db = createAdminClient();
   const { data } = await db.from("folder_mappings").select("id, cloud_connections!inner(provider, status)").eq("enabled", true).neq("cloud_connections.provider", "sandbox").eq("cloud_connections.status", "active");
   const out: SyncResult[] = [];
   for (const r of data ?? []) out.push(await syncMapping(r.id, "poll"));
   const retried = (await retryDueJobs()) + (await resumeParkedVideos());
   await generatePendingKits().catch((err) => console.error("pending kits", (err as Error).message));
-  return { ...sumResults(out), retried };
+  // Expired consent gets the same effects as a withdrawal. A failure here fails the run (and its heartbeat).
+  const { sweepExpiredConsent } = await import("@/lib/consent");
+  const consent = await sweepExpiredConsent();
+  return { ...sumResults(out), retried, consentExpired: consent.cases };
 }
 
 export async function retryDueJobs(limit = 25): Promise<number> {

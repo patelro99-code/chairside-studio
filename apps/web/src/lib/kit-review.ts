@@ -1,6 +1,7 @@
 import "server-only";
 import { createZip, type ZipEntry } from "@chairside/media";
-import { framesFor, planPack, safeName, type ComplianceResult, type ContentFormat, type PackItem } from "@chairside/content";
+import { framesFor, planPack, safeName, type ComplianceResult, type ConsentChannel, type ContentFormat, type PackItem } from "@chairside/content";
+import { consentChannels, consentCheck } from "@/lib/consent";
 import { ITEM_COLUMNS, type ContentItemRow } from "@/lib/content/context";
 import { framePng, frameSvgs, leafletPdf, newsletterHtml } from "@/lib/content/output";
 import { readEditedFrame } from "@/lib/editors";
@@ -25,9 +26,10 @@ export interface KitRow {
   payloads: { gbp_post?: unknown; reel_plan?: unknown };
   compliance_summary: Record<string, number>;
   created_at: string;
+  consent_blocked_at?: string | null;
 }
 
-export const KIT_COLUMNS = "id, practice_id, case_id, title, status, is_clinical, payloads, compliance_summary, created_at";
+export const KIT_COLUMNS = "id, practice_id, case_id, title, status, is_clinical, payloads, compliance_summary, created_at, consent_blocked_at";
 
 export async function loadKit(practiceId: string, kitId: string): Promise<{ kit: KitRow; items: ContentItemRow[] } | null> {
   const db = createAdminClient();
@@ -54,6 +56,7 @@ export async function approveKit(practiceId: string, kitId: string, userId: stri
   if (!loaded) return { ok: false, message: "Campaign not found.", approved: 0, skipped: [] };
   const { kit, items } = loaded;
   if (!["ready_for_review", "approved"].includes(kit.status)) return { ok: false, message: `This campaign is ${kit.status.replace(/_/g, " ")}.`, approved: 0, skipped: [] };
+  if (kit.consent_blocked_at) return { ok: false, message: "This campaign is blocked because the patient's consent was withdrawn or has expired.", approved: 0, skipped: [] };
 
   let approved = 0;
   const skipped: KitApproveResult["skipped"] = [];
@@ -95,7 +98,14 @@ export async function buildKitPack(practiceId: string, kitId: string): Promise<{
     disclosures: (i.compliance as ComplianceResult).disclosures ?? [],
     title: i.body.title || i.topic,
   }));
-  const plan = planPack({ title: kit.title, status: kit.status, isClinical: kit.is_clinical, payloads: kit.payloads ?? {} }, packItems);
+  // Consent: the whole case must still be consented, and only covered channels go in the pack.
+  let channels: ConsentChannel[] | undefined;
+  if (kit.case_id && kit.is_clinical) {
+    const blocked = await consentCheck(kit.case_id, null);
+    if (blocked) return { ok: false, message: blocked };
+    channels = await consentChannels(kit.case_id);
+  }
+  const plan = planPack({ title: kit.title, status: kit.status, isClinical: kit.is_clinical, payloads: kit.payloads ?? {}, consentBlocked: Boolean(kit.consent_blocked_at) }, packItems, channels);
   if (!plan.allowed) return { ok: false, message: plan.reason ?? "Nothing to download yet." };
 
   const db = createAdminClient();

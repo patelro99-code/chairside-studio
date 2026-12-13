@@ -60,11 +60,20 @@ export async function sanitizeImage(input: Uint8Array, opts: { maxLongEdge?: num
     ? await pipeline.png({ compressionLevel: 9 }).toBuffer({ resolveWithObject: true })
     : await pipeline.flatten({ background: "#ffffff" }).jpeg({ quality: 90, mozjpeg: true }).toBuffer({ resolveWithObject: true });
 
+  // Second, independent check: nothing identifying may survive into storage.
+  await assertNoMetadata(data);
   return { bytes: data, contentType: transparent ? "image/png" : "image/jpeg", width: info.width, height: info.height, removed };
+}
+
+export class MetadataSurvivedError extends Error {
+  constructor() {
+    super("Metadata survived sanitisation; the file was rejected");
+    this.name = "MetadataSurvivedError";
+  }
 }
 
 /** Assert an encoded image has no EXIF/XMP/IPTC blocks (used by tests and as a runtime guard). */
 export async function assertNoMetadata(bytes: Uint8Array): Promise<void> {
   const m = await sharp(bytes).metadata();
-  if (m.exif || m.xmp || m.iptc) throw new Error("Metadata survived sanitisation");
+  if (m.exif || m.xmp || m.iptc) throw new MetadataSurvivedError();
 }

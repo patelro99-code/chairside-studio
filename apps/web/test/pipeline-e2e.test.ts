@@ -36,6 +36,12 @@ import { fakeDb, type FakeDb } from "./fake-db";
 
 let db: FakeDb;
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => db }));
+let consentReason: string | null = null;
+let consentScope = ["social", "web", "email", "print", "in_practice"];
+vi.mock("@/lib/consent", () => ({
+  consentCheck: vi.fn(async () => consentReason),
+  consentChannels: vi.fn(async () => (consentReason ? [] : consentScope)),
+}));
 vi.mock("@/lib/links", () => ({ shortUrlFor: (s: string) => `https://chs.to/${s}` }));
 vi.mock("@/lib/editors", () => ({ readEditedFrame: async () => null }));
 vi.mock("@/lib/kits", () => ({

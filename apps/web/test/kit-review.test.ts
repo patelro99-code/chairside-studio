@@ -18,6 +18,12 @@ vi.mock("@/lib/studio", () => ({
   }),
 }));
 vi.mock("@/lib/kits", () => ({ syncKitStatus: vi.fn(async () => "approved") }));
+let consentReason: string | null = null;
+let consentScope = ["social", "web", "email", "print", "in_practice"];
+vi.mock("@/lib/consent", () => ({
+  consentCheck: vi.fn(async () => consentReason),
+  consentChannels: vi.fn(async () => (consentReason ? [] : consentScope)),
+}));
 vi.mock("@/lib/links", () => ({ shortUrlFor: (s: string) => `https://chs.to/${s}` }));
 const edited = vi.fn(async (): Promise<{ bytes: Buffer; contentType: string } | null> => ({ bytes: Buffer.from("EDITED-PNG"), contentType: "image/png" }));
 vi.mock("@/lib/editors", () => ({ readEditedFrame: () => edited() }));
@@ -64,6 +70,8 @@ const unzip = (bytes: Buffer) => {
 };
 
 beforeEach(() => {
+  consentReason = null;
+  consentScope = ["social", "web", "email", "print", "in_practice"];
   approveCalls.length = 0;
   rendered.length = 0;
   approveImpl = () => ({ ok: true, message: "ok" });
@@ -193,5 +201,39 @@ describe("campaign colour", () => {
     expect(db.tables.campaign_kits[0].theme_override).toBeNull();
     expect((await setKitTheme(P, K, "red;}", "u")).ok).toBe(false);
     expect((await setKitTheme("99999999-9999-4999-8999-999999999999", K, "#000000", "u")).message).toBe("Campaign not found.");
+  });
+});
+
+describe("consent gates the pack and approval", () => {
+  beforeEach(() => {
+    db.tables.campaign_kits[0].status = "approved";
+    for (const i of db.tables.content_items) if (i.id !== "i-story") i.status = "approved";
+  });
+
+  it("refuses the pack when consent is withdrawn or expired, and never renders", async () => {
+    consentReason = "Consent has been withdrawn";
+    expect(await buildKitPack(P, K)).toEqual({ ok: false, message: "Consent has been withdrawn" });
+    consentReason = null;
+    db.tables.campaign_kits[0].consent_blocked_at = "2026-12-13T12:00:00Z";
+    expect(await buildKitPack(P, K)).toMatchObject({ ok: false, message: expect.stringMatching(/withdrawn or has expired/) });
+    expect(rendered).toEqual([]);
+  });
+
+  it("leaves out designs for channels the consent doesn't cover", async () => {
+    consentScope = ["social"];
+    const r = await buildKitPack(P, K);
+    if (!r.ok) throw new Error(r.message);
+    const zip = unzip(r.bytes);
+    expect(Object.keys(zip).some((f) => f.includes("flyer"))).toBe(false);
+    expect(Object.keys(zip).some((f) => f.includes("google-business-profile"))).toBe(false);
+    expect(zip["README.txt"]).toMatch(/Not covered by the patient's consent \(printed flyers\)/);
+    expect(zip["README.txt"]).toMatch(/incomplete: true/);
+  });
+
+  it("won't approve a blocked campaign", async () => {
+    db.tables.campaign_kits[0].status = "ready_for_review";
+    db.tables.campaign_kits[0].consent_blocked_at = "2026-12-13T12:00:00Z";
+    expect(await approveKit(P, K, "c1")).toMatchObject({ ok: false, message: expect.stringMatching(/blocked/) });
+    expect(approveCalls).toEqual([]);
   });
 });

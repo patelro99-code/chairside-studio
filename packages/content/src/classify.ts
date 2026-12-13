@@ -198,7 +198,7 @@ export interface CaseState {
   before: string[];
   after: string[];
   other: string[];
-  consent: "missing" | "recorded" | "not_required";
+  consent: "missing" | "recorded" | "not_required" | "revoked" | "expired";
   status: "collecting" | "needs_consent" | "ready" | "generating" | "generated" | "archived";
 }
 

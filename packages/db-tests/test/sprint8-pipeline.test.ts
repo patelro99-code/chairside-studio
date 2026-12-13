@@ -6,6 +6,16 @@ let db: PGlite;
 let as: ReturnType<typeof asRole>;
 let s: Awaited<ReturnType<typeof seedTwoPractices>>;
 const user = (sub: string): Who => ({ role: "authenticated", sub });
+/** Record a consent grant in the ledger (as the DB owner, like a migration would). */
+const grantConsent = async (practiceId: string, caseId: string, actor: string, opts: { channels?: string[]; fullFace?: boolean } = {}) => {
+  await db.query(
+    `insert into public.case_consent_events (practice_id, case_id, kind, channels, includes_full_face, photos_checked_no_full_face, signed_on, hash, hash_basis, form_version, actor)
+     values ($1, $2, 'grant', $3, $4, true, current_date, repeat('a', 64), 'canonical_attestation_sha256', 'test', $5)`,
+    [practiceId, caseId, opts.channels ?? ["social", "web", "email", "print", "in_practice"], opts.fullFace ?? false, actor],
+  );
+  await db.query(`update public.clinical_cases set updated_at = now() where id = $1`, [caseId]);
+};
+
 const hash = (n: number) => n.toString(16).padStart(64, "0");
 let connA: string;
 let founderConn: string;
@@ -161,10 +171,12 @@ describe("clinical cases: consent gate & photo lock", () => {
     expect(r).toEqual({ consent_status: "not_required", is_clinical: false });
   });
 
-  it("only a clinician or owner of the practice can attest consent", async () => {
+  it("only a clinician or owner of the practice can attest consent, and attesting alone isn't consent", async () => {
     await expect(db.query(`update public.clinical_cases set consent_attested_by = $2 where id = $1`, [caseId, s.ids.marketingA])).rejects.toThrow(/clinician or owner/);
     await expect(db.query(`update public.clinical_cases set consent_attested_by = $2 where id = $1`, [caseId, s.ids.ownerB])).rejects.toThrow(/clinician or owner/);
-    await db.query(`update public.clinical_cases set consent_attested_by = $2, status = 'ready' where id = $1`, [caseId, s.ids.clinicianA]);
+    await expect(db.query(`update public.clinical_cases set consent_attested_by = $2, status = 'ready' where id = $1`, [caseId, s.ids.clinicianA])).rejects.toThrow(/Consent gate/);
+    await grantConsent(s.practiceA, caseId, s.ids.clinicianA);
+    await db.query(`update public.clinical_cases set status = 'ready' where id = $1`, [caseId]);
     expect((await one<{ consent_status: string }>(`select consent_status from public.clinical_cases where id = $1`, [caseId])).consent_status).toBe("recorded");
   });
 
@@ -197,7 +209,8 @@ describe("campaign kits", () => {
   let teamCase: string;
 
   beforeAll(async () => {
-    clinicalCase = (await one<{ id: string }>(`insert into public.clinical_cases (practice_id, case_type, consent_attested_by) values ($1, 'invisalign', $2) returning id`, [s.practiceA, s.ids.clinicianA])).id;
+    clinicalCase = (await one<{ id: string }>(`insert into public.clinical_cases (practice_id, case_type) values ($1, 'invisalign') returning id`, [s.practiceA])).id;
+    await grantConsent(s.practiceA, clinicalCase, s.ids.clinicianA);
     teamCase = (await one<{ id: string }>(`insert into public.clinical_cases (practice_id, case_type) values ($1, 'team_lifestyle') returning id`, [s.practiceA])).id;
   });
 
@@ -375,13 +388,14 @@ describe("phase 3: derivatives, videos, consent attestation", () => {
     await db.query(`insert into public.ingestion_jobs (practice_id, provider, trigger, remote_ref_hash, case_ref, stage, classified_type, classified_by, classification_confidence, captured_at) values ($1, 'dropbox', 'poll', $2, 'case-12', 'before', 'bonding', 'vision', 0.91, now())`, [s.practiceA, hash(61)]);
   });
 
-  it("clinicians attest consent through the RPC; others can't", async () => {
+  it("clinicians record consent through the RPC; others can't; the old blanket attestation is retired", async () => {
     const c = (await one<{ id: string }>(`insert into public.clinical_cases (practice_id, case_type, before_asset_ids, after_asset_ids, status) values ($1, 'bonding', '{}', '{}', 'needs_consent') returning id`, [s.practiceA])).id;
-    await expect(as(user(s.ids.marketingA), (tx) => tx.query(`select public.attest_case_consent($1)`, [c]))).rejects.toThrow(/clinician or owner/);
-    await expect(as(user(s.ids.ownerB), (tx) => tx.query(`select public.attest_case_consent($1)`, [c]))).rejects.toThrow(/clinician or owner/);
-    const r = await as(user(s.ids.clinicianA), (tx) => tx.query<{ s: string }>(`select public.attest_case_consent($1) as s`, [c]));
-    expect(r.rows[0].s).toBe("ready");
-    expect(await one(`select consent_status, consent_attested_by from public.clinical_cases where id = $1`, [c])).toEqual({ consent_status: "recorded", consent_attested_by: s.ids.clinicianA });
+    const rec = `select public.record_case_consent($1, '{social}', false, current_date, null, null, 'v1', true) as s`;
+    await expect(as(user(s.ids.marketingA), (tx) => tx.query(rec, [c]))).rejects.toThrow(/clinician or owner/);
+    await expect(as(user(s.ids.ownerB), (tx) => tx.query(rec, [c]))).rejects.toThrow(/clinician or owner/);
+    await expect(as(user(s.ids.clinicianA), (tx) => tx.query(`select public.attest_case_consent($1)`, [c]))).rejects.toThrow(/permission denied/);
+    await as(user(s.ids.clinicianA), (tx) => tx.query(rec, [c]));
+    expect(await one(`select status, consent_status, consent_attested_by from public.clinical_cases where id = $1`, [c])).toEqual({ status: "ready", consent_status: "recorded", consent_attested_by: s.ids.clinicianA });
   });
 });
 
@@ -404,11 +418,12 @@ describe("phase 4: kit creation is gated and capped", () => {
   });
   const start = (caseId: string | null, title = "Kit") =>
     db.query<{ id: string }>(`select public.start_campaign_kit($1, $2, $3, '{carousel,gbp_post}') as id`, [practice, caseId, title]);
-  const newCase = async (type = "bonding", attest = true) =>
-    (await one<{ id: string }>(
-      `insert into public.clinical_cases (practice_id, case_type, before_asset_ids, after_asset_ids, consent_attested_by, status) values ($1, $2, '{}', '{}', $3, $4) returning id`,
-      [practice, type, attest && type !== "team_lifestyle" ? s.ids.clinicianA : null, attest || type === "team_lifestyle" ? "ready" : "needs_consent"],
-    )).id;
+  const newCase = async (type = "bonding", attest = true) => {
+    const id = (await one<{ id: string }>(`insert into public.clinical_cases (practice_id, case_type, before_asset_ids, after_asset_ids, status) values ($1, $2, '{}', '{}', 'collecting') returning id`, [practice, type])).id;
+    if (attest && type !== "team_lifestyle") await grantConsent(practice, id, s.ids.clinicianA);
+    await db.query(`update public.clinical_cases set status = $2 where id = $1`, [id, attest || type === "team_lifestyle" ? "ready" : "needs_consent"]);
+    return id;
+  };
 
   it("refuses a clinical case without consent, or one that isn't ready", async () => {
     const c = await newCase("bonding", false);

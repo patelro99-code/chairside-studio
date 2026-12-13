@@ -130,6 +130,12 @@ export async function schedulePost(p: { practiceId: string; practiceName: string
   return row.id;
 }
 
+/** Delete a post already scheduled at the provider (used when consent is withdrawn or expires). */
+export async function cancelAtProvider(practiceId: string, providerPostId: string): Promise<void> {
+  const { data: s } = await createAdminClient().from("practices").select("name").eq("id", practiceId).single();
+  await ayr("/post", { method: "DELETE", profileKey: await profileKey(practiceId, s!.name), body: JSON.stringify({ id: providerPostId }) });
+}
+
 export async function cancelPost(practiceId: string, postId: string): Promise<void> {
   const db = createAdminClient();
   const { data } = await db.from("scheduled_posts").select("provider, provider_post_id, status").eq("id", postId).eq("practice_id", practiceId).single();
@@ -154,6 +160,12 @@ export async function processDuePosts(practiceId?: string): Promise<number> {
   let n = 0;
   for (const p of data ?? []) {
     if (p.provider === "sandbox") {
+      // C4: re-check consent at publish time (the database refuses too; this keeps the reason readable).
+      const blocked = await consentBlockFor(p.id);
+      if (blocked) {
+        await db.from("scheduled_posts").update({ status: "cancelled", error: blocked.slice(0, 200) }).eq("id", p.id);
+        continue;
+      }
       await db.from("scheduled_posts").update({ status: "published", published_at: new Date().toISOString(), error: null }).eq("id", p.id);
       n++;
     } else if (ayrshareConfigured() && p.provider_post_id) {
@@ -177,6 +189,16 @@ export async function processDuePosts(practiceId?: string): Promise<number> {
     }
   }
   return n;
+}
+
+async function consentBlockFor(postId: string): Promise<string | null> {
+  const db = createAdminClient();
+  const { data } = await db.from("scheduled_posts").select("content_item_id").eq("id", postId).maybeSingle();
+  if (!data?.content_item_id) return null;
+  const { data: item } = await db.from("content_items").select("case_id, format").eq("id", data.content_item_id).maybeSingle();
+  if (!item?.case_id) return null;
+  const { consentCheck } = await import("@/lib/consent");
+  return consentCheck(item.case_id as string, item.format as string);
 }
 
 /** Pull engagement for recently published live posts (no-op in sandbox: we never invent numbers). */

@@ -13,7 +13,7 @@ export interface CaseRow {
   practice_id: string;
   case_type: CaseType;
   status: "collecting" | "needs_consent" | "ready" | "generating" | "generated" | "archived";
-  consent_status: "missing" | "recorded" | "not_required";
+  consent_status: "missing" | "recorded" | "not_required" | "revoked" | "expired";
   before_asset_ids: string[];
   after_asset_ids: string[];
   other_asset_ids: string[];

@@ -1,6 +1,7 @@
 import { KIT_FORMAT_LABEL, type KitFormat } from "./kit";
 import { badgeFor, BADGE_LABEL, type ReviewItem } from "./review";
 import type { ContentFormat } from "./formats";
+import { channelForFormat, CONSENT_CHANNEL_LABEL, type ConsentChannel } from "./consent";
 
 /**
  * What goes into a kit's download pack (pure; unit-tested). Rules:
@@ -48,7 +49,15 @@ export function safeName(s: string): string {
   return s.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-").toLowerCase().slice(0, 60) || "campaign";
 }
 
-export function planPack(kit: { title: string; status: string; isClinical: boolean; payloads: { gbp_post?: unknown; reel_plan?: unknown } }, items: PackItem[]): PackPlan {
+export function planPack(
+  kit: { title: string; status: string; isClinical: boolean; payloads: { gbp_post?: unknown; reel_plan?: unknown }; consentBlocked?: boolean },
+  items: PackItem[],
+  /** Channels the patient's consent covers (clinical kits). Undefined = no channel limit. */
+  consentChannels?: readonly ConsentChannel[],
+): PackPlan {
+  if (kit.consentBlocked) {
+    return { allowed: false, reason: "This campaign is blocked because the patient's consent was withdrawn or has expired.", files: [], excluded: [], readme: "" };
+  }
   if (kit.isClinical && !["approved", "scheduled"].includes(kit.status) && !items.some((i) => i.status === "approved")) {
     return { allowed: false, reason: "Clinical campaigns can be downloaded once a clinician has approved them.", files: [], excluded: [], readme: "" };
   }
@@ -63,6 +72,10 @@ export function planPack(kit: { title: string; status: string; isClinical: boole
     }
     if (kit.isClinical && it.status !== "approved") {
       excluded.push({ itemId: it.id, title: it.title, reason: "Not approved" });
+      continue;
+    }
+    if (consentChannels && !consentChannels.includes(channelForFormat(it.format))) {
+      excluded.push({ itemId: it.id, title: it.title, reason: `Not covered by the patient's consent (${CONSENT_CHANNEL_LABEL[channelForFormat(it.format)].toLowerCase()})` });
       continue;
     }
     n++;
@@ -85,8 +98,8 @@ export function planPack(kit: { title: string; status: string; isClinical: boole
     "Disclosures that must stay visible wherever these are used:",
     ...disclosures.map((d) => `  - ${d}`),
     "",
-    kit.isClinical ? "Before/after photos are unretouched (crop/framing only). Do not edit or filter them." : "",
-    ...(excluded.length ? ["", "Not included:", ...excluded.map((e) => `  - ${e.title}: ${e.reason}`)] : []),
+    kit.isClinical ? "Before/after photos are pseudonymised clinical images: unretouched (crop/framing only), metadata removed. They can still identify a patient to people who know them; do not edit or filter them, and only use them where the patient's consent covers." : "",
+    ...(excluded.length ? ["", "incomplete: true (this pack does not contain every design in the campaign)", "Not included:", ...excluded.map((e) => `  - ${e.title}: ${e.reason}`)] : []),
     "",
     "Formats: " + [...new Set(items.map((i) => (KIT_FORMAT_LABEL as Record<string, string>)[i.format as KitFormat] ?? i.format))].join(", "),
   ]
