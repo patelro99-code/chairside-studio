@@ -40,6 +40,14 @@ describe("grouping photos into cases", () => {
     expect(db.tables.ingestion_jobs.every((j) => j.case_id === c1.id)).toBe(true);
   });
 
+  it("pairs a labelled single-visit (same-day) bonding case and sends it to consent", async () => {
+    addJob("j1", "s1", "before", "2026-06-10T09:05:00.000Z");
+    addJob("j2", "s2", "after", "2026-06-10T15:40:00.000Z");
+    await placeInCase({ practiceId: P, mappingId: "m1", jobId: "j1", assetId: "s1", caseType: "bonding", caseRef: null });
+    const c = await placeInCase({ practiceId: P, mappingId: "m1", jobId: "j2", assetId: "s2", caseType: "bonding", caseRef: null });
+    expect(c).toMatchObject({ before_asset_ids: ["s1"], after_asset_ids: ["s2"], status: "needs_consent" });
+  });
+
   it("keeps different case numbers apart even in the same upload", async () => {
     addJob("j1", "a1", "before", null);
     addJob("j2", "a2", "before", null);

@@ -118,6 +118,24 @@ describe("before/after pairing", () => {
     expect(assignStages([{ assetId: "a", stage: null, takenAt: null }, { assetId: "b", stage: null, takenAt: null }])).toMatchObject({ other: ["a", "b"] });
   });
 
+  it("pairs explicitly labelled same-day captures (single-visit bonding)", () => {
+    const morning = "2026-06-10T09:05:00.000Z";
+    const afternoon = "2026-06-10T15:40:00.000Z";
+    expect(
+      assignStages([
+        { assetId: "pre", stage: "before", takenAt: morning },
+        { assetId: "post", stage: "after", takenAt: afternoon },
+      ]),
+    ).toEqual({ before: ["pre"], after: ["post"], other: [], method: "labels" });
+    // The same two photos unlabelled: same day, so no honest pairing → left as "other".
+    expect(
+      assignStages([
+        { assetId: "pre", stage: null, takenAt: morning },
+        { assetId: "post", stage: null, takenAt: afternoon },
+      ]),
+    ).toEqual({ before: [], after: [], other: ["pre", "post"], method: "none" });
+  });
+
   it("keeps progress shots out of before/after", () => {
     const p = assignStages([
       { assetId: "a", stage: "before", takenAt: day(0) },

@@ -1,3 +1,4 @@
+-- Idempotent: safe to re-run (IF NOT EXISTS / DROP IF EXISTS guards throughout).
 -- Sprint 8 · Phase 3: classification, before/after pairing, polish derivatives, video.
 
 -- ---------------------------------------------------------------------------
@@ -6,31 +7,31 @@
 
 alter table public.ingestion_jobs
   -- Read from EXIF before it is stripped; the only metadata value we keep.
-  add column captured_at timestamptz,
-  add column stage text check (stage in ('before', 'after', 'progress', 'other')),
+  add column if not exists captured_at timestamptz,
+  add column if not exists stage text check (stage in ('before', 'after', 'progress', 'other')),
   -- Digits of a case number written in the name ("Case 12" → case-12); never the name itself.
-  add column case_ref text check (case_ref ~ '^case-\d{1,6}$'),
-  add column classified_type text check (classified_type in ('bonding', 'full_arch', 'invisalign', 'hygiene', 'team_lifestyle', 'unclassified')),
-  add column classified_by text check (classified_by in ('vision', 'name')),
-  add column classification_confidence numeric(4, 3) check (classification_confidence between 0 and 1),
-  add column faces_visible boolean,
+  add column if not exists case_ref text check (case_ref ~ '^case-\d{1,6}$'),
+  add column if not exists classified_type text check (classified_type in ('bonding', 'full_arch', 'invisalign', 'hygiene', 'team_lifestyle', 'unclassified')),
+  add column if not exists classified_by text check (classified_by in ('vision', 'name')),
+  add column if not exists classification_confidence numeric(4, 3) check (classification_confidence between 0 and 1),
+  add column if not exists faces_visible boolean,
   -- What the file/folder name suggested, computed at listing (the name itself is discarded).
-  add column name_case_type text check (name_case_type in ('bonding', 'full_arch', 'invisalign', 'hygiene', 'team_lifestyle', 'unclassified')),
-  add column name_confidence numeric(4, 3) check (name_confidence between 0 and 1);
+  add column if not exists name_case_type text check (name_case_type in ('bonding', 'full_arch', 'invisalign', 'hygiene', 'team_lifestyle', 'unclassified')),
+  add column if not exists name_confidence numeric(4, 3) check (name_confidence between 0 and 1);
 
 grant select (name_case_type, name_confidence, captured_at, stage, case_ref, classified_type, classified_by, classification_confidence, faces_visible)
   on public.ingestion_jobs to authenticated;
 
 alter table public.clinical_cases
-  add column case_ref text check (case_ref ~ '^case-\d{1,6}$'),
-  add column pairing_method text check (pairing_method in ('labels', 'capture_time', 'labels+capture_time', 'none')),
-  add column last_photo_at timestamptz;
+  add column if not exists case_ref text check (case_ref ~ '^case-\d{1,6}$'),
+  add column if not exists pairing_method text check (pairing_method in ('labels', 'capture_time', 'labels+capture_time', 'none')),
+  add column if not exists last_photo_at timestamptz;
 
 -- ---------------------------------------------------------------------------
 -- Polished derivatives. The scrubbed baseline (media_assets.original_path) is never modified.
 -- ---------------------------------------------------------------------------
 
-create table public.media_derivatives (
+create table if not exists public.media_derivatives (
   id uuid primary key default gen_random_uuid(),
   practice_id uuid not null references public.practices (id) on delete cascade,
   asset_id uuid not null references public.media_assets (id) on delete cascade,
@@ -43,8 +44,8 @@ create table public.media_derivatives (
   superseded_at timestamptz,
   created_at timestamptz not null default now()
 );
-create unique index media_derivatives_current on public.media_derivatives (asset_id, kind) where superseded_at is null;
-create index media_derivatives_practice on public.media_derivatives (practice_id, created_at desc);
+create unique index if not exists media_derivatives_current on public.media_derivatives (asset_id, kind) where superseded_at is null;
+create index if not exists media_derivatives_practice on public.media_derivatives (practice_id, created_at desc);
 
 -- A locked (before/after) photo may only have derivatives made in locked mode: framing, no tone.
 create or replace function private.check_derivative_lock()
@@ -65,6 +66,7 @@ begin
   return new;
 end;
 $$;
+drop trigger if exists media_derivatives_lock on public.media_derivatives;
 create trigger media_derivatives_lock before insert or update on public.media_derivatives
   for each row execute function private.check_derivative_lock();
 
@@ -88,6 +90,7 @@ begin
   return null;
 end;
 $$;
+drop trigger if exists media_assets_retire_derivatives on public.media_assets;
 create trigger media_assets_retire_derivatives after update of clinical_lock, edit_recipe on public.media_assets
   for each row execute function private.retire_unlocked_derivatives();
 
@@ -95,7 +98,7 @@ create trigger media_assets_retire_derivatives after update of clinical_lock, ed
 -- Videos (short clips). Audio is always removed; metadata always stripped.
 -- ---------------------------------------------------------------------------
 
-create table public.media_videos (
+create table if not exists public.media_videos (
   id uuid primary key default gen_random_uuid(),
   practice_id uuid not null references public.practices (id) on delete cascade,
   job_id uuid unique references public.ingestion_jobs (id) on delete set null,
@@ -113,9 +116,12 @@ create table public.media_videos (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index media_videos_practice on public.media_videos (practice_id, created_at desc);
+create index if not exists media_videos_practice on public.media_videos (practice_id, created_at desc);
+drop trigger if exists media_videos_updated on public.media_videos;
 create trigger media_videos_updated before update on public.media_videos for each row execute function private.set_updated_at();
+drop trigger if exists media_videos_audit on public.media_videos;
 create trigger media_videos_audit after insert or update or delete on public.media_videos for each row execute function audit.capture();
+drop trigger if exists media_derivatives_audit on public.media_derivatives;
 create trigger media_derivatives_audit after insert or update or delete on public.media_derivatives for each row execute function audit.capture();
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -126,8 +132,10 @@ alter table public.media_derivatives enable row level security;
 alter table public.media_videos enable row level security;
 revoke all on public.media_derivatives, public.media_videos from anon, authenticated;
 grant select on public.media_derivatives, public.media_videos to authenticated;
+drop policy if exists "derivatives: members and founder read" on public.media_derivatives;
 create policy "derivatives: members and founder read" on public.media_derivatives for select to authenticated
   using (private.is_member(practice_id) or private.is_platform_admin());
+drop policy if exists "videos: members and founder read" on public.media_videos;
 create policy "videos: members and founder read" on public.media_videos for select to authenticated
   using (private.is_member(practice_id) or private.is_platform_admin());
 
