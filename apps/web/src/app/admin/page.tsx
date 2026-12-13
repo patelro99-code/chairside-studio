@@ -35,6 +35,12 @@ export default async function AdminHome() {
     .order("pilot_started_at", { ascending: true });
 
   const rows = (data ?? []) as OverviewRow[];
+  // Weekly campaign allowance per practice (cost control).
+  const quotas = new Map(
+    await Promise.all(
+      rows.map(async (r) => [r.practice_id, (await admin.rpc("case_quota", { p_practice_id: r.practice_id })).data as { cap: number; used: number; paused: boolean } | null] as const),
+    ),
+  );
   const { data: requests } = await admin.from("pilot_requests").select("id, name, practice_name, email, role, message, status, created_at").order("created_at", { ascending: false }).limit(25);
   const eligible = rows.filter((r) => r.state === "pilot_active" && r.is_eligible).length;
 
@@ -67,12 +73,13 @@ export default async function AdminHome() {
             <th className="px-4 py-2 font-medium">State</th>
             <th className="px-4 py-2 font-medium">Day</th>
             <th className="px-4 py-2 font-medium">Eligible from</th>
+            <th className="px-4 py-2 font-medium">Campaigns this week</th>
           </tr>
         </thead>
         <tbody>
           {rows.length === 0 && (
             <tr>
-              <td colSpan={5} className="px-4 py-6 text-center text-stone-500">
+              <td colSpan={6} className="px-4 py-6 text-center text-stone-500">
                 No practices yet. Create one with “New practice”.
               </td>
             </tr>
@@ -93,6 +100,14 @@ export default async function AdminHome() {
               </td>
               <td className="px-4 py-2">{r.days_since_start}</td>
               <td className="px-4 py-2">{new Date(r.eligible_at).toLocaleDateString("en-GB")}</td>
+              <td className="px-4 py-2">
+                {(() => {
+                  const q = quotas.get(r.practice_id);
+                  if (!q) return "–";
+                  const full = q.used >= q.cap;
+                  return <span className={q.paused ? "text-stone-400" : full ? "text-rose-700" : ""}>{q.paused ? "Paused" : `${q.used} / ${q.cap}${full ? " · limit reached" : ""}`}</span>;
+                })()}
+              </td>
             </tr>
           ))}
         </tbody>

@@ -2,10 +2,10 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { caseRefOf, CASE_TYPES, classifyTopic, combineClassification, nameSignal, tagsFromName, type CaseType, type Category, type FolderPurpose, type Stage } from "@chairside/content";
 import { inferCaptureSource, isWatchableMedia, mediaTypeOf, readCaptureInfo, watchOps, type CaptureSource, type ProviderKey, type WatchedFile } from "@chairside/media";
-import { runAutopilotForAsset } from "@/lib/autopilot";
 import { caseGate, placeInCase } from "@/lib/cases";
 import { connectionToken } from "@/lib/cloud";
 import { dispatch, registerInlineJob } from "@/lib/jobs";
+import { generateKitForCase, generatePendingKits } from "@/lib/kits";
 import { source } from "@/lib/media/connections";
 import { ingestImage, readAsset } from "@/lib/media/process";
 import { polishAsset } from "@/lib/polish";
@@ -257,10 +257,11 @@ export async function processJob(jobId: string, opts: { manual?: boolean } = {})
         caseId = j?.case_id ?? null;
       }
       const gate = caseId ? await caseGate(caseId) : ({ ok: false } as const);
-      // Clinical cases wait for consent; drafting resumes when a clinician confirms it.
-      if (freshAsset && gate.ok) {
-        const cat = (job.hint_category ?? "general") as Category;
-        await runAutopilotForAsset({ practiceId: job.practice_id, assetId: job.asset_id!, source: "watch_folder", category: cat, userId: null });
+      // Clinical cases wait for consent; the kit is generated when a clinician confirms it.
+      // A capped/paused practice keeps the case "ready"; the poll retries when allowance returns.
+      if (freshAsset && gate.ok && caseId) {
+        const k = await generateKitForCase(caseId);
+        if (!k.ok && k.code === "cap_reached") await db.from("ingestion_jobs").update({ deferred_reason: "cap_reached" }).eq("id", job.id);
       }
       await step("done");
     }
@@ -303,7 +304,9 @@ export async function pollAll(): Promise<SyncResult & { retried: number }> {
   const { data } = await db.from("folder_mappings").select("id, cloud_connections!inner(provider, status)").eq("enabled", true).neq("cloud_connections.provider", "sandbox").eq("cloud_connections.status", "active");
   const out: SyncResult[] = [];
   for (const r of data ?? []) out.push(await syncMapping(r.id, "poll"));
-  return { ...sumResults(out), retried: (await retryDueJobs()) + (await resumeParkedVideos()) };
+  const retried = (await retryDueJobs()) + (await resumeParkedVideos());
+  await generatePendingKits().catch((err) => console.error("pending kits", (err as Error).message));
+  return { ...sumResults(out), retried };
 }
 
 export async function retryDueJobs(limit = 25): Promise<number> {

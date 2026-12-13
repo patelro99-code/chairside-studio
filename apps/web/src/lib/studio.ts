@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  isEmailFormat,
   classifyTopic,
   decideAutopilot,
   FORMATS,
@@ -19,6 +20,7 @@ import { ITEM_COLUMNS, runCompliance, type ContentItemRow } from "@/lib/content/
 import { draftBody, generateContent } from "@/lib/content/generate";
 import { createShortLink } from "@/lib/links";
 import { schedulePost } from "@/lib/social";
+import { kitError, syncKitStatus } from "@/lib/kits";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -95,7 +97,7 @@ export async function runCommand(p: { practiceId: string; userId: string | null;
     for (const d of plan.deliverables) {
       for (let k = 0; k < d.count; k++) {
         const needsTwo = (d.format === "carousel" || d.format === "tv_video") && photos.length >= 2;
-        const media = d.format === "newsletter" || !photos.length ? [] : needsTwo ? [photos[photoCursor % photos.length], photos[(photoCursor + 1) % photos.length]] : [photos[photoCursor % photos.length]];
+        const media = isEmailFormat(d.format) || !photos.length ? [] : needsTwo ? [photos[photoCursor % photos.length], photos[(photoCursor + 1) % photos.length]] : [photos[photoCursor % photos.length]];
         photoCursor += media.length || 0;
         const id = await generateContent({
           practiceId: p.practiceId,
@@ -111,7 +113,7 @@ export async function runCommand(p: { practiceId: string; userId: string | null;
           aesthetic: plan.aesthetic,
           commandId: cmd.id,
           plannedFor: SCHEDULABLE.includes(d.format) ? (slots[slot++] ?? null) : null,
-          shortLinkId: ["leaflet", "tv_video", "newsletter"].includes(d.format) ? linkId : null,
+          shortLinkId: ["leaflet", "tv_video", "newsletter", "follow_up_email", "gbp_post"].includes(d.format) ? linkId : null,
           seed: `${cmd.id}:${d.format}:${k}`,
         });
         itemIds.push(id);
@@ -237,10 +239,14 @@ export async function approveAndSchedule(practiceId: string, itemId: string, use
     return { ok: false, message: compliance.findings.find((f) => f.severity === "block")?.message ?? "A compliance check needs attention." };
   }
   await db.from("content_items").update({ compliance, compliance_passed: true, status: "approved", approved_by: userId, approved_at: new Date().toISOString() }).eq("id", itemId);
+  const syncKit = async () => {
+    if (item.kit_id) await syncKitStatus(item.kit_id, userId).catch(() => null);
+  };
 
   const format = item.format as ContentFormat;
   if (!SCHEDULABLE.includes(format)) {
-    return { ok: true, message: format === "leaflet" ? "Approved. Download the print-ready PDF." : format === "newsletter" ? "Approved. Download the email HTML." : "Approved. Download it for your screen or socials." };
+    await syncKit();
+    return { ok: true, message: format === "leaflet" ? "Approved. Download the print-ready PDF." : isEmailFormat(format) ? "Approved. Download the email HTML." : format === "gbp_post" ? "Approved. Copy the post into Google Business Profile." : "Approved. Download it for your screen or socials." };
   }
   const { data: practice } = await db.from("practices").select("name").eq("id", practiceId).single();
   const { data: queued } = await db.from("scheduled_posts").select("scheduled_for").eq("practice_id", practiceId).eq("status", "queued");
@@ -250,8 +256,10 @@ export async function approveAndSchedule(practiceId: string, itemId: string, use
   try {
     await schedulePost({ practiceId, practiceName: practice!.name, userId, itemId, platforms, caption, scheduledFor: when });
   } catch (err) {
+    await syncKit();
     return { ok: true, message: `Approved, but scheduling failed: ${(err as Error).message}` };
   }
+  await syncKit();
   return { ok: true, message: `Approved and scheduled for ${when.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}.` };
 }
 
@@ -259,6 +267,9 @@ export async function approveAndSchedule(practiceId: string, itemId: string, use
 export async function runWeeklyPack(practiceId: string): Promise<string> {
   const db = createAdminClient();
   const { data: practice } = await db.from("practices").select("autopilot_mode").eq("id", practiceId).single();
+  // The weekly pack is a non-clinical topic kit: it counts against the weekly cap and respects pause.
+  const { data: kitId, error: kitErr } = await db.rpc("start_campaign_kit", { p_practice_id: practiceId, p_case_id: null, p_title: "Weekly pack", p_formats: ["social_post", "story", "tv_video"], p_origin: "weekly", p_topic: null });
+  if (kitErr || !kitId) throw new Error(kitError(kitErr?.message ?? "").message);
   const { data: recent } = await db.from("content_items").select("category").eq("practice_id", practiceId).order("created_at", { ascending: false }).limit(20);
   const recentCats = [...new Set((recent ?? []).map((r) => r.category).filter(Boolean))] as Category[];
   const topics = weeklyTopics(new Date(), recentCats.slice(0, 2).reverse());
@@ -271,15 +282,28 @@ export async function runWeeklyPack(practiceId: string): Promise<string> {
     commandId ||= r.commandId;
   }
   await db.from("practices").update({ autopilot_last_weekly_at: new Date().toISOString() }).eq("id", practiceId);
+  await db.from("content_items").update({ kit_id: kitId }).in("id", ids);
+  const { data: made } = await db.from("content_items").select("compliance_passed").in("id", ids);
+  await db
+    .from("campaign_kits")
+    .update({
+      status: "ready_for_review",
+      generated_at: new Date().toISOString(),
+      compliance_summary: { total: made?.length ?? 0, passed: (made ?? []).filter((m) => m.compliance_passed).length, needs_revision: (made ?? []).filter((m) => !m.compliance_passed).length, needs_clinician_signoff: 0 },
+    })
+    .eq("id", kitId);
 
   if (practice?.autopilot_mode === "full") {
     const { data: owner } = await db.from("practice_members").select("user_id").eq("practice_id", practiceId).eq("role", "owner").limit(1).maybeSingle();
     const { data: items } = await db.from("content_items").select("id, compliance_passed, media_asset_ids").in("id", ids);
     for (const it of items ?? []) {
+      // Anything showing a patient photo is clinical: a clinician always approves those.
+      if (it.media_asset_ids.length) continue;
       const decision = decideAutopilot({ mode: "full", syntheticSample: false, facesDetected: 0 /* only confirmed photos are used */, compliancePassed: it.compliance_passed, socialConnected: true });
       if (decision.autoApprove && owner) await approveAndSchedule(practiceId, it.id, owner.user_id).catch(() => null);
     }
   }
+  await syncKitStatus(kitId as string, null);
   return commandId;
 }
 

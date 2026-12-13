@@ -45,7 +45,7 @@ const ctx: ComplianceContext = {
   usesPatientImage: true,
   isBeforeAfter: true,
   identifiableImage: false,
-  consentRecorded: false,
+  consentRecorded: true,
   mentionsPrice: false,
 };
 
@@ -62,8 +62,9 @@ const sources: SourcePassage[] = [
 
 describe("UK compliance", () => {
   it("passes clean copy and builds GDC disclosures", () => {
-    const r = checkCompliance("Healing after an implant usually takes a few months. We'll keep you comfortable.", ctx);
+    const r = checkCompliance("Healing after an implant usually takes a few months, depending on bone quality. We'll keep you comfortable.", ctx);
     expect(r.passed).toBe(true);
+    expect(r.status).toBe("needs_clinician_signoff");
     expect(r.disclosures[0]).toBe("Alpha Dental · NHS & private · Dr A Example GDC 123456");
     expect(r.disclosures[1]).toMatch(/results vary/);
   });
@@ -82,13 +83,13 @@ describe("UK compliance", () => {
   });
 
   it("requires GDC numbers and NHS status", () => {
-    const r = checkCompliance("Hello", { ...ctx, nhsStatus: null, clinicians: [{ name: "Dr B", registration: null }] });
+    const r = checkCompliance("Hello", { ...ctx, isBeforeAfter: false, usesPatientImage: false, nhsStatus: null, clinicians: [{ name: "Dr B", registration: null }] });
     expect(r.findings.map((f) => f.rule).sort()).toEqual(["uk.gdc_number", "uk.nhs_status"]);
   });
 
   it("blocks identifiable images without recorded consent", () => {
-    expect(checkCompliance("Hello", { ...ctx, identifiableImage: true }).passed).toBe(false);
-    expect(checkCompliance("Hello", { ...ctx, identifiableImage: true, consentRecorded: true }).passed).toBe(true);
+    expect(checkCompliance("Results vary.", { ...ctx, identifiableImage: true, consentRecorded: false }).passed).toBe(false);
+    expect(checkCompliance("Results vary.", { ...ctx, identifiableImage: true, consentRecorded: true }).passed).toBe(true);
   });
 
   it("region modules apply their own rules and only enabled regions load", () => {

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
-import type { ContentBody, ContentFormat, ThemeOverride } from "@chairside/content";
+import { isDocumentFormat, type ContentBody, type ContentFormat, type ThemeOverride } from "@chairside/content";
 import { approveContent, attachLink, saveContent, type ContentState } from "../actions";
 
 const initial: ContentState = { ok: false, message: null };
@@ -90,7 +90,7 @@ export function ContentEditor({
           ))}
         </div>
       )}
-      {b.sections.length > 0 && (format === "leaflet" || format === "newsletter") && (
+      {b.sections.length > 0 && isDocumentFormat(format) && (
         <div className="space-y-3">
           <p className="text-sm text-stone-600">Sections</p>
           {b.sections.map((sct, i) => (
@@ -101,7 +101,7 @@ export function ContentEditor({
           ))}
         </div>
       )}
-      {format !== "leaflet" && format !== "tv_video" && format !== "newsletter" && (
+      {!isDocumentFormat(format) && format !== "tv_video" && (
         <>
           <label className="block text-sm">
             <span className="text-stone-600">Caption</span>

@@ -1,4 +1,4 @@
-import { FORMATS, type Citation, type ContentBody, type ContentFormat } from "./formats";
+import { FORMATS, isDocumentFormat, type Citation, type ContentBody, type ContentFormat } from "./formats";
 
 /**
  * Turns retrieved seminar passages into a structured draft. Two engines share
@@ -121,7 +121,7 @@ export function buildPrompt(req: DraftRequest): { system: string; user: string }
     `Reply with JSON only matching: {"title":str,"hook":str,"caption":str,"hashtags":[str],"altText":str,"frames":[{"heading":str,"body":str,"seconds":num}],"sections":[{"heading":str,"body":str}],"callToAction":str}.`,
     spec.frames ? `frames: ${spec.frames.min}-${spec.frames.max} items, each body under 160 characters.` : `frames: [].`,
     spec.captionLimit ? `caption under ${spec.captionLimit} characters.` : `caption: "".`,
-    req.format === "leaflet" || req.format === "newsletter" ? `sections: 3-6, each body 40-120 words.` : `sections: 1-3 short items.`,
+    isDocumentFormat(req.format) ? `sections: 3-6, each body 40-120 words.` : `sections: 1-3 short items.`,
   ]
     .filter(Boolean)
     .join("\n");

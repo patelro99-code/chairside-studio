@@ -5,6 +5,7 @@ import { ROLE_LABEL, type PracticeRole } from "@/lib/practice";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { practiceValue } from "@/lib/value";
 import { BillingControls } from "./billing-panel";
+import { PipelineControls, type Quota } from "./pipeline-panel";
 import { AdminInviteForm, AdminResetForm } from "./forms";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,12 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
   const value = await practiceValue(id);
   const v = value.summary;
   const b = value.billing;
+  const admin = createAdminClient();
+  const [{ data: quota }, { count: consentWaiting }, { count: readyWaiting }] = await Promise.all([
+    admin.rpc("case_quota", { p_practice_id: id }),
+    admin.from("clinical_cases").select("id", { count: "exact", head: true }).eq("practice_id", id).eq("status", "needs_consent"),
+    admin.from("clinical_cases").select("id", { count: "exact", head: true }).eq("practice_id", id).eq("status", "ready"),
+  ]);
 
   const userIds = (members ?? []).map((m) => m.user_id);
   const emails = new Map<string, string>();
@@ -49,6 +56,8 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
           Open practice workspace
         </Link>
       </div>
+
+      {quota && <PipelineControls practiceId={id} quota={quota as Quota} waiting={{ consent: consentWaiting ?? 0, capped: (quota as Quota).remaining > 0 && !(quota as Quota).paused ? 0 : (readyWaiting ?? 0) }} />}
 
       <section className="rounded-lg border border-stone-200 bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-6">

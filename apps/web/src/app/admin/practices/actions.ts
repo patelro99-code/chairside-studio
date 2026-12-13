@@ -167,3 +167,24 @@ export async function changeBilling(_prev: ActionState, formData: FormData): Pro
     message: action === "trigger" ? "Paywall on. The practice now sees the subscription screen." : action === "extend" ? `Pilot extended by ${days ?? 14} days.` : "Practice cancelled.",
   };
 }
+
+// --- Weekly campaign cap (Sprint 8 · Phase 4) ---
+
+const pipelineSchema = z.object({
+  practiceId: z.uuid(),
+  cap: z.coerce.number().int().min(0).max(100),
+  paused: z.enum(["on", "off"]).optional().transform((v) => v === "on"),
+});
+
+export async function setPipeline(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const admin = await requireSuperAdmin();
+  const p = pipelineSchema.safeParse(Object.fromEntries(formData));
+  if (!p.success) return { ok: false, message: "Weekly limit must be a whole number from 0 to 100." };
+  const { error } = await createAdminClient()
+    .from("practice_pipeline_settings")
+    .upsert({ practice_id: p.data.practiceId, weekly_case_cap: p.data.cap, paused: p.data.paused, updated_by: admin.id }, { onConflict: "practice_id" });
+  if (error) return { ok: false, message: error.message };
+  revalidatePath(`/admin/practices/${p.data.practiceId}`);
+  revalidatePath("/admin");
+  return { ok: true, message: p.data.paused ? `Paused. Limit set to ${p.data.cap} a week.` : `Limit set to ${p.data.cap} campaigns a week.` };
+}

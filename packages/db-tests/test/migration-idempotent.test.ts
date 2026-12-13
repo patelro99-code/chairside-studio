@@ -17,3 +17,14 @@ describe("migration 1800 is safe to re-run", () => {
     expect(r.rows[0]).toEqual({ triggers: 3, policies: 2, buckets: 1 });
   });
 });
+
+describe("migration 1900 is safe to re-run", () => {
+  it("applies twice without error", async () => {
+    const db = await freshDb();
+    const sql = readFileSync(join(__dirname, "../../../supabase/migrations/20261213001900_campaign_kits_caps.sql"), "utf8");
+    await db.exec(sql);
+    await db.exec(sql);
+    const r = await db.query<{ n: number }>(`select count(*)::int as n from pg_trigger where tgname = 'content_items_kit_check'`);
+    expect(r.rows[0].n).toBe(1);
+  });
+});

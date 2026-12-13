@@ -1,4 +1,4 @@
-import { FORMATS, type ContentBody, type ContentFormat } from "./formats";
+import { FORMATS, isDocumentFormat, type ContentBody, type ContentFormat } from "./formats";
 
 /**
  * Tier 2 evidence library: patient-friendly copy written to mainstream UK
@@ -221,7 +221,7 @@ export function libraryDraft(p: { format: ContentFormat; category: Category; pra
     hashtags: [...c.hashtags, "#dentist", "#ukdentist"].slice(0, 6),
     altText: `Graphic from ${p.practiceName} titled "${title}" about ${c.label.toLowerCase()}.`,
     frames,
-    sections: shuffled(c.sections, r).slice(0, p.format === "leaflet" || p.format === "newsletter" ? 4 : 2).concat([{ heading: "Next step", body: ctaText }]),
+    sections: shuffled(c.sections, r).slice(0, isDocumentFormat(p.format) ? 4 : 2).concat([{ heading: "Next step", body: ctaText }]),
     callToAction: ctaText,
   };
 }

@@ -5,6 +5,7 @@ import {
   classifyTopic,
   enabledRegions,
   extractiveDraft,
+  isDocumentFormat,
   generalPrompt,
   libraryDraft,
   parseDraft,
@@ -78,7 +79,7 @@ export async function draftBody(p: {
     }
     const extractive = extractiveDraft(req);
     // Extractive drafts need enough usable sentences; otherwise fall through to Tier 2.
-    if (extractive.frames.filter((f) => f.body).length >= 3 || (["leaflet", "newsletter"].includes(p.format) && extractive.sections.length >= 2)) {
+    if (extractive.frames.filter((f) => f.body).length >= 3 || (isDocumentFormat(p.format) && extractive.sections.length >= 2)) {
       return { body: extractive, engine: "extractive", citations: citationsFrom(sources), category };
     }
   }
@@ -117,6 +118,14 @@ export interface GenerateInput {
   shortLinkId?: string | null;
   batchId?: string | null;
   seed?: string;
+  /** Campaign kit membership (Phase 4). */
+  kitId?: string | null;
+  caseId?: string | null;
+  beforeAfter?: boolean;
+  /** Reshape the draft before compliance (kit cover, risks frame…). */
+  shape?: (body: ContentBody) => ContentBody;
+  /** Topic override for drafting while keeping a display topic. */
+  draftTopic?: string;
 }
 
 export async function generateContent(input: GenerateInput): Promise<string> {
@@ -127,7 +136,7 @@ export async function generateContent(input: GenerateInput): Promise<string> {
   }
   const { body: drafted, engine, citations, category } = await draftBody({
     format: input.format,
-    topic: input.topic,
+    topic: input.draftTopic ?? input.topic,
     category: input.category,
     audience: input.audience,
     practiceName: practice.name,
@@ -137,9 +146,10 @@ export async function generateContent(input: GenerateInput): Promise<string> {
   });
 
   let body = scrubInternalRefs(drafted);
+  if (input.shape) body = input.shape(body);
   body.frames = body.frames.map((f, i) => ({ ...f, imageAssetId: input.mediaAssetIds.length ? input.mediaAssetIds[i % input.mediaAssetIds.length] : null }));
 
-  const compliance = await runCompliance({ practice_id: input.practiceId, region, body, media_asset_ids: input.mediaAssetIds, clinician_ids: input.clinicianIds });
+  const compliance = await runCompliance({ practice_id: input.practiceId, region, body, media_asset_ids: input.mediaAssetIds, clinician_ids: input.clinicianIds, case_id: input.caseId ?? null, before_after: input.beforeAfter });
 
   const { data, error } = await createAdminClient()
     .from("content_items")
@@ -166,6 +176,8 @@ export async function generateContent(input: GenerateInput): Promise<string> {
       command_id: input.commandId ?? null,
       planned_for: input.plannedFor?.toISOString() ?? null,
       short_link_id: input.shortLinkId ?? null,
+      kit_id: input.kitId ?? null,
+      case_id: input.caseId ?? null,
     })
     .select("id")
     .single();

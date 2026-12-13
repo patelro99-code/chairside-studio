@@ -10,6 +10,7 @@ export interface FakeDb {
   log: Array<{ table: string; op: string; payload?: unknown }>;
   from(table: string): Builder;
   uniques: Record<string, string[]>;
+  rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: null | { message: string } }>;
 }
 
 function get(r: Row, path: string): unknown {
@@ -149,6 +150,6 @@ class Builder {
 }
 
 export function fakeDb(tables: Record<string, Row[]> = {}, uniques: Record<string, string[]> = {}): FakeDb {
-  const db: FakeDb = { tables, uniques, log: [], from: (t) => new Builder(db, t) };
+  const db: FakeDb = { tables, uniques, log: [], from: (t) => new Builder(db, t), rpc: async () => ({ data: null, error: null }) };
   return db;
 }

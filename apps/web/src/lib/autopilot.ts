@@ -94,7 +94,10 @@ export async function runAutopilotForAsset(p: { practiceId: string; assetId: str
     socialConnected: ayrshareConfigured() && (social?.platforms?.length ?? 0) > 0,
   });
 
-  if (decision.autoApprove) {
+  // Clinical photos always need a clinician's approval; only team/lifestyle photos may auto-approve.
+  const { data: tagged } = await db.from("media_assets").select("tags").eq("id", p.assetId).single();
+  const clinicalPhoto = !(tagged?.tags ?? []).includes("team_lifestyle");
+  if (decision.autoApprove && !clinicalPhoto) {
     await approveBatchInternal(p.practiceId, batch.id, null, { confirmAnonymised: decision.autoConfirmAnonymised });
     await db.from("autopilot_batches").update({ reason: decision.reason }).eq("id", batch.id);
   } else {

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FORMATS, framesFor, PLATFORMS, platformsFor, type ContentFormat } from "@chairside/content";
+import { FORMATS, framesFor, isDocumentFormat, isEmailFormat, PLATFORMS, platformsFor, type ContentFormat } from "@chairside/content";
 import { ScheduleForm } from "../../schedule/schedule-form";
 import { ITEM_COLUMNS, type ContentItemRow } from "@/lib/content/context";
 import { shortUrlFor } from "@/lib/links";
@@ -27,7 +27,7 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
   const canApprove = role === "owner" || role === "clinician" || role === "super_admin";
   const dl = (k: string, inline = false) => `/app/${practiceId}/content/${itemId}/download/${k}${inline ? "?inline=1" : ""}`;
   const frames = framesFor(format, item.body);
-  const visual = !["leaflet", "newsletter"].includes(format);
+  const visual = !isDocumentFormat(format);
   const video = format === "reel" || format === "tv_video";
   const v = Date.parse(item.approved_at ?? item.created_at) + JSON.stringify(item.body).length + (item.override_theme ? 1 : 0);
 
@@ -94,7 +94,7 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
           </a>
         </section>
       )}
-      {format === "newsletter" && (
+      {isEmailFormat(format) && (
         <section className="space-y-2">
           <h2 className="font-semibold">Newsletter</h2>
           <iframe src={`${dl("newsletter.html", true)}&v=${v}`} className="h-[600px] w-full rounded-md border border-stone-200 bg-white" sandbox="" title="Newsletter preview" />

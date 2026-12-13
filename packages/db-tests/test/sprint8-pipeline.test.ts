@@ -393,3 +393,64 @@ describe("phase 3: derivatives follow edits", () => {
     expect((await one<{ n: number }>(`select count(*)::int as n from public.media_derivatives where asset_id = $1 and superseded_at is null`, [a])).n).toBe(0);
   });
 });
+
+describe("phase 4: kit creation is gated and capped", () => {
+  let practice: string;
+  let clin: string;
+  beforeAll(async () => {
+    practice = (await one<{ id: string }>(`insert into public.practices (name, slug) values ('Cap Practice', 'cap-practice') returning id`)).id;
+    clin = (await one<{ id: string }>(`select id from auth.users limit 1`)).id;
+    await db.query(`insert into public.practice_members (practice_id, user_id, role) values ($1, $2, 'clinician') on conflict do nothing`, [practice, s.ids.clinicianA]);
+  });
+  const start = (caseId: string | null, title = "Kit") =>
+    db.query<{ id: string }>(`select public.start_campaign_kit($1, $2, $3, '{carousel,gbp_post}') as id`, [practice, caseId, title]);
+  const newCase = async (type = "bonding", attest = true) =>
+    (await one<{ id: string }>(
+      `insert into public.clinical_cases (practice_id, case_type, before_asset_ids, after_asset_ids, consent_attested_by, status) values ($1, $2, '{}', '{}', $3, $4) returning id`,
+      [practice, type, attest && type !== "team_lifestyle" ? s.ids.clinicianA : null, attest || type === "team_lifestyle" ? "ready" : "needs_consent"],
+    )).id;
+
+  it("refuses a clinical case without consent, or one that isn't ready", async () => {
+    const c = await newCase("bonding", false);
+    await expect(start(c)).rejects.toThrow(/^consent:/);
+    expect((await one<{ n: number }>(`select count(*)::int as n from public.campaign_kits where practice_id = $1`, [practice])).n).toBe(0);
+  });
+
+  it("creates a kit for a consented case, marks the case generating, and won't make a second", async () => {
+    const c = await newCase();
+    const kit = (await start(c)).rows[0].id;
+    expect(await one(`select status, is_clinical, origin from public.campaign_kits where id = $1`, [kit])).toEqual({ status: "generating", is_clinical: true, origin: "case" });
+    expect((await one<{ status: string }>(`select status from public.clinical_cases where id = $1`, [c])).status).toBe("generating");
+    await db.query(`update public.clinical_cases set status = 'ready' where id = $1`, [c]);
+    await expect(start(c)).rejects.toThrow(/already has a campaign/);
+  });
+
+  it("counts topic kits too and stops at the weekly cap with a clear reason", async () => {
+    await db.query(`update public.practice_pipeline_settings set weekly_case_cap = 3 where practice_id = $1`, [practice]);
+    await start(null, "Team");
+    await start(await newCase("team_lifestyle"), "Team 2");
+    await expect(start(await newCase())).rejects.toThrow(/^cap_reached: Weekly limit of 3 kits reached; resets/);
+    const q = (await one<{ q: { used: number; remaining: number } }>(`select public.case_quota($1) as q`, [practice])).q;
+    expect(q).toMatchObject({ used: 3, remaining: 0 });
+  });
+
+  it("failed kits give the slot back; the founder can raise the cap or pause", async () => {
+    await db.query(`update public.campaign_kits set status = 'failed' where practice_id = $1 and title = 'Team'`, [practice]);
+    await start(null, "After failure");
+    await db.query(`update public.practice_pipeline_settings set weekly_case_cap = 10, paused = true where practice_id = $1`, [practice]);
+    await expect(start(null)).rejects.toThrow(/^paused:/);
+    await db.query(`update public.practice_pipeline_settings set paused = false where practice_id = $1`, [practice]);
+    await start(null, "Unpaused");
+  });
+
+  it("only the server can start kits", async () => {
+    await expect(as(user(s.ids.ownerA), (tx) => tx.query(`select public.start_campaign_kit($1, null, 'x', '{carousel}')`, [s.practiceA]))).rejects.toThrow(/permission denied/);
+  });
+
+  it("keeps designs and their kit in the same practice and case", async () => {
+    const kit = (await start(null, "Topic")).rows[0].id;
+    await expect(db.query(`insert into public.content_items (practice_id, format, topic, engine, body, kit_id) values ($1, 'carousel', 'Topic text', 'library', '{}', $2)`, [s.practiceB, kit])).rejects.toThrow(/different practices/);
+    await db.query(`insert into public.content_items (practice_id, format, topic, engine, body, kit_id) values ($1, 'gbp_post', 'Topic text', 'library', '{}', $2)`, [practice, kit]);
+    void clin;
+  });
+});

@@ -24,6 +24,11 @@ vi.mock("@/lib/cases", () => ({
   placeInCase: vi.fn(async () => ({ id: "case-1" })),
   caseGate: vi.fn(async () => (gateOk ? { ok: true } : { ok: false, reason: "Waiting for patient consent." })),
 }));
+let kitResult: { ok: boolean; code?: string; message: string } = { ok: true, message: "ok" };
+vi.mock("@/lib/kits", () => ({
+  generateKitForCase: vi.fn(async () => kitResult),
+  generatePendingKits: vi.fn(async () => 0),
+}));
 vi.mock("@/lib/polish", () => ({ polishAsset: vi.fn(async () => ({ outcome: "done" })) }));
 vi.mock("@/lib/vision", () => ({ classifyPhoto: vi.fn(async () => null) }));
 let ffmpeg: string | null = null;
@@ -148,16 +153,25 @@ describe("processJob", () => {
     expect(vi.mocked(cases.placeInCase)).toHaveBeenLastCalledWith(expect.objectContaining({ caseType: "bonding", caseRef: "case-12", assetId: "asset-1" }));
   });
 
-  it("holds drafting at the consent gate for clinical cases, and drafts once it's open", async () => {
-    const auto = await import("@/lib/autopilot");
-    vi.mocked(auto.runAutopilotForAsset).mockClear();
+  it("holds the campaign at the consent gate, and generates the kit once it's open", async () => {
+    const kits = await import("@/lib/kits");
+    vi.mocked(kits.generateKitForCase).mockClear();
     job();
     await processJob("job-1");
-    expect(auto.runAutopilotForAsset).not.toHaveBeenCalled();
+    expect(kits.generateKitForCase).not.toHaveBeenCalled();
     gateOk = true;
     job({ id: "job-2", remote_file_id: "id:B" });
     await processJob("job-2");
-    expect(auto.runAutopilotForAsset).toHaveBeenCalledTimes(1);
+    expect(kits.generateKitForCase).toHaveBeenCalledWith("case-1");
+  });
+
+  it("marks the file as held by the weekly limit when the cap is reached", async () => {
+    gateOk = true;
+    kitResult = { ok: false, code: "cap_reached", message: "Weekly limit of 5 kits reached" };
+    const j = job();
+    expect(await processJob("job-1")).toEqual({ status: "done" });
+    expect(j.deferred_reason).toBe("cap_reached");
+    kitResult = { ok: true, message: "ok" };
   });
 
   it("uses image recognition when available and records it", async () => {

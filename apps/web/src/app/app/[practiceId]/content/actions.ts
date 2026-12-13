@@ -16,7 +16,7 @@ const CREATORS = ["owner", "clinician", "marketing"] as const;
 const APPROVERS = ["owner", "clinician"] as const;
 
 const createSchema = z.object({
-  format: z.enum(["social_post", "carousel", "story", "reel", "tv_video", "leaflet", "newsletter"]),
+  format: z.enum(["social_post", "carousel", "story", "reel", "tv_video", "leaflet", "newsletter", "gbp_post", "follow_up_email"]),
   topic: z.string().trim().min(3).max(200),
   audience: z.enum(["patients", "referring_dentists"]),
   paperSize: z.enum(["A4", "A5", "LETTER", ""]).optional().transform((v) => (v ? v : null)),

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AESTHETICS, FORMATS, framesFor, type ContentBody, type ContentFormat } from "@chairside/content";
+import { AESTHETICS, FORMATS, framesFor, type ContentBody, type ContentFormat, isEmailFormat } from "@chairside/content";
 import { workspaceFlags } from "@/lib/billing";
 import { casesAwaitingConsent } from "@/lib/cases";
 import { editorsFor } from "@/lib/editors";
@@ -31,6 +31,8 @@ const ASPECT: Record<ContentFormat, string> = {
   tv_video: "aspect-video",
   leaflet: "aspect-[4/5]",
   newsletter: "aspect-[4/5]",
+  gbp_post: "aspect-[4/3]",
+  follow_up_email: "aspect-[4/5]",
 };
 
 interface Row {
@@ -91,7 +93,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
     const downloads =
       r.format === "leaflet"
         ? [{ label: "Print PDF", href: `${base}/leaflet.pdf` }]
-        : r.format === "newsletter"
+        : isEmailFormat(r.format)
           ? [{ label: "Email HTML", href: `${base}/newsletter.html` }]
           : frames.slice(0, 10).map((_, i) => ({ label: frames.length > 1 ? `PNG ${i + 1}` : "PNG", href: `${base}/frame-${i}.png` }));
     if (r.short_link_id) downloads.push({ label: "QR code", href: `${base}/qr.png` });

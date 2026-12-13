@@ -25,6 +25,8 @@ export interface ContentItemRow {
   edited_export_paths: string[];
   edited_via: "canva" | "adobe_express" | null;
   edited_disclosure_confirmed: boolean;
+  case_id: string | null;
+  kit_id: string | null;
   id: string;
   practice_id: string;
   format: string;
@@ -48,7 +50,7 @@ export interface ContentItemRow {
 }
 
 export const ITEM_COLUMNS =
-  "id, practice_id, format, paper_size, topic, audience, region, engine, body, citations, compliance, compliance_passed, override_theme, theme_override, media_asset_ids, clinician_ids, short_link_id, status, approved_at, created_at, aesthetic, category, origin, command_id, planned_for, autopilot_batch_id, edited_export_paths, edited_via, edited_disclosure_confirmed";
+  "id, practice_id, format, paper_size, topic, audience, region, engine, body, citations, compliance, compliance_passed, override_theme, theme_override, media_asset_ids, clinician_ids, short_link_id, status, approved_at, created_at, aesthetic, category, origin, command_id, planned_for, autopilot_batch_id, edited_export_paths, edited_via, edited_disclosure_confirmed, case_id, kit_id";
 
 export interface RenderContext {
   practiceName: string;
@@ -71,8 +73,24 @@ export async function loadPracticeBits(practiceId: string) {
   return { practice: practice!, brand: brand!, clinicians: clinicians ?? [] };
 }
 
-export async function runCompliance(item: Pick<ContentItemRow, "practice_id" | "region" | "body" | "media_asset_ids" | "clinician_ids">): Promise<ComplianceResult> {
+export async function runCompliance(
+  item: Pick<ContentItemRow, "practice_id" | "region" | "body" | "media_asset_ids" | "clinician_ids"> & Partial<Pick<ContentItemRow, "case_id" | "format">> & { before_after?: boolean },
+): Promise<ComplianceResult> {
   const db = createAdminClient();
+  // Case kits: consent and "treatment promotion" come from the case, before/after from the locked pair.
+  let caseConsent: boolean | null = null;
+  let treatment = false;
+  let beforeAfter = item.before_after ?? null;
+  let unaltered: boolean | undefined;
+  if (item.case_id) {
+    const { data: c } = await db.from("clinical_cases").select("is_clinical, consent_status, before_asset_ids, after_asset_ids").eq("id", item.case_id).maybeSingle();
+    if (c) {
+      treatment = c.is_clinical;
+      caseConsent = c.consent_status === "recorded" || !c.is_clinical;
+      const pair = [...c.before_asset_ids, ...c.after_asset_ids];
+      if (beforeAfter === null) beforeAfter = c.is_clinical && item.media_asset_ids.filter((id) => pair.includes(id)).length >= 2;
+    }
+  }
   const { practice, clinicians } = await loadPracticeBits(item.practice_id);
   const named = clinicians.filter((c) => item.clinician_ids.includes(c.id));
   let identifiable = false;
@@ -87,6 +105,11 @@ export async function runCompliance(item: Pick<ContentItemRow, "practice_id" | "
       }
     }
   }
+  if (beforeAfter && item.media_asset_ids.length) {
+    // Before/after must be the clinical-lock originals (rendering uses framed-only derivatives for those).
+    const { data: locks } = await db.from("media_assets").select("clinical_lock").in("id", item.media_asset_ids.slice(0, 2));
+    unaltered = (locks ?? []).length > 0 && (locks ?? []).every((a) => a.clinical_lock);
+  }
   const text = draftText(item.body);
   return checkCompliance(text, {
     region: item.region,
@@ -94,9 +117,11 @@ export async function runCompliance(item: Pick<ContentItemRow, "practice_id" | "
     nhsStatus: practice.nhs_status,
     clinicians: named.map((c) => ({ name: c.display_name, registration: c.registration_number, specialistList: c.specialist_list })),
     usesPatientImage: item.media_asset_ids.length > 0,
-    isBeforeAfter: /\bbefore\b.*\bafter\b/i.test(text),
+    isBeforeAfter: beforeAfter ?? /\bbefore\b.*\bafter\b/i.test(text),
     identifiableImage: identifiable,
-    consentRecorded: consent,
+    consentRecorded: consent && caseConsent !== false,
+    treatmentContent: treatment,
+    beforeAfterUnaltered: unaltered,
     mentionsPrice: /£\s?\d|\bprice|\bcost/i.test(text),
   });
 }

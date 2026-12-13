@@ -1,4 +1,4 @@
-export type ContentFormat = "social_post" | "carousel" | "story" | "reel" | "tv_video" | "leaflet" | "newsletter";
+export type ContentFormat = "social_post" | "carousel" | "story" | "reel" | "tv_video" | "leaflet" | "newsletter" | "gbp_post" | "follow_up_email";
 export type PaperSize = "A4" | "A5" | "LETTER";
 
 export interface FormatSpec {
@@ -18,7 +18,16 @@ export const FORMATS: Record<ContentFormat, FormatSpec> = {
   tv_video: { label: "Waiting-room TV (16:9 video)", width: 1920, height: 1080, captionLimit: 0, frames: { min: 3, max: 10 } },
   leaflet: { label: "Print leaflet", width: 0, height: 0, captionLimit: 0 },
   newsletter: { label: "Email newsletter", width: 600, height: 0, captionLimit: 0 },
+  // Google Business Profile "What's new" post: 4:3 image, summary up to 1,500 characters.
+  gbp_post: { label: "Google Business Profile post (4:3)", width: 1200, height: 900, captionLimit: 1500, frames: { min: 1, max: 1 } },
+  follow_up_email: { label: "Follow-up email", width: 600, height: 0, captionLimit: 0 },
 };
+
+/** Formats delivered as email HTML rather than images. */
+export const EMAIL_FORMATS: readonly ContentFormat[] = ["newsletter", "follow_up_email"];
+export const isEmailFormat = (f: string): boolean => (EMAIL_FORMATS as readonly string[]).includes(f);
+/** Formats with no rendered image (print PDF or email HTML). */
+export const isDocumentFormat = (f: string): boolean => f === "leaflet" || isEmailFormat(f);
 
 /** PDF points (1/72 in). */
 export const PAPER: Record<PaperSize, { width: number; height: number; label: string }> = {

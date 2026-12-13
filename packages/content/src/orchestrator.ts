@@ -44,6 +44,8 @@ const FORMAT_LABEL: Record<ContentFormat, [string, string]> = {
   tv_video: ["waiting-room TV slide", "waiting-room TV slides"],
   leaflet: ["leaflet", "leaflets"],
   newsletter: ["newsletter", "newsletters"],
+  gbp_post: ["Google Business Profile post", "Google Business Profile posts"],
+  follow_up_email: ["follow-up email", "follow-up emails"],
 };
 
 function countBefore(text: string, idx: number): number | null {

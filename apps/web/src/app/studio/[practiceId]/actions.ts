@@ -190,9 +190,12 @@ export async function confirmCaseConsent(practiceId: string, caseId: string): Pr
   const { error } = await supabase.rpc("attest_case_consent", { p_case_id: caseId });
   if (error) return { ok: false, message: "Only a clinician at this practice can confirm consent." };
   const { resumeCaseDrafting } = await import("@/lib/cases-drafting");
-  await resumeCaseDrafting(practiceId, caseId);
+  const kit = await resumeCaseDrafting(practiceId, caseId);
   revalidatePath(`/studio/${practiceId}`);
-  return { ok: true, message: "Consent confirmed. Designs for this case are on their way." };
+  if (kit.ok) return { ok: true, message: "Consent confirmed. The full campaign is ready for review." };
+  if (kit.code === "cap_reached") return { ok: true, message: `Consent confirmed. ${kit.message}; the campaign will be made then.` };
+  if (kit.code === "paused") return { ok: true, message: "Consent confirmed. Campaigns are paused for this practice; it'll be made when they resume." };
+  return { ok: true, message: `Consent confirmed. ${kit.message}` };
 }
 
 export async function declineCase(practiceId: string, caseId: string): Promise<StudioResult> {

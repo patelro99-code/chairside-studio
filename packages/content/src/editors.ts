@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { FORMATS, type ContentFormat } from "./formats";
+import { FORMATS, isEmailFormat, type ContentFormat } from "./formats";
 
 /**
  * External design editors (Studio Pro). Canva via the Connect REST API
@@ -55,7 +55,7 @@ export function canvaUploadHeaders(accessToken: string, name: string): Record<st
 /** Pixel size of the canvas for a format (leaflets map to A-series at 150 dpi). */
 export function designSize(format: ContentFormat, paper?: "A4" | "A5" | "LETTER" | null): { width: number; height: number } {
   if (format === "leaflet") return { A4: { width: 1240, height: 1754 }, A5: { width: 874, height: 1240 }, LETTER: { width: 1275, height: 1650 } }[paper ?? "A4"];
-  if (format === "newsletter") return { width: 600, height: 1200 };
+  if (isEmailFormat(format)) return { width: 600, height: 1200 };
   const f = FORMATS[format];
   return { width: f.width, height: f.height };
 }

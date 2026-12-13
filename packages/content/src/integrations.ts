@@ -123,6 +123,8 @@ export const MINUTES_SAVED_ASSUMPTION: Record<ContentFormat, number> = {
   tv_video: 150,
   leaflet: 180,
   newsletter: 120,
+  gbp_post: 30,
+  follow_up_email: 45,
 };
 
 export interface ValueInputs {
