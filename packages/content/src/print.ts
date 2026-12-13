@@ -83,7 +83,7 @@ export async function renderLeafletPdf(b: ContentBody, o: LeafletOptions): Promi
 
   // Header band (bleeds off top and sides)
   const headerH = 46 * MM * scale;
-  page.drawRectangle({ x: 0, y: Y(headerH), width: W + BLEED * 2, height: headerH + BLEED, color: col(t.footerBackground) });
+  page.drawRectangle({ x: 0, y: Y(headerH), width: W + BLEED * 2, height: headerH + BLEED, color: col(t.headerBackground) });
   let logo: PDFImage | null = null;
   if (o.logoPng) logo = await doc.embedPng(o.logoPng).catch(() => null);
   if (logo) {
@@ -91,12 +91,12 @@ export async function renderLeafletPdf(b: ContentBody, o: LeafletOptions): Promi
     const lw = Math.min((logo.width / logo.height) * lh, W * 0.4);
     page.drawImage(logo, { x: X(margin), y: Y(margin * 0.6 + lh), width: lw, height: lh });
   } else {
-    page.drawText(winAnsiSafe(o.practiceName), { x: X(margin), y: Y(margin * 0.6 + 10 * scale), size: 11 * scale, font: fHead, color: col(t.footerText) });
+    page.drawText(winAnsiSafe(o.practiceName), { x: X(margin), y: Y(margin * 0.6 + 10 * scale), size: 11 * scale, font: fHead, color: col(t.headerText) });
   }
   const titleSize = 24 * scale;
   const titleLines = wrapByWidth(winAnsiSafe(b.title), fHead, titleSize, W - margin * 2);
   titleLines.slice(0, 2).forEach((l, i) =>
-    page.drawText(l, { x: X(margin), y: Y(headerH - margin * 0.55 - (titleLines.length - 1 - i) * titleSize * 1.15), size: titleSize, font: fHead, color: col(t.footerText) }),
+    page.drawText(l, { x: X(margin), y: Y(headerH - margin * 0.55 - (titleLines.length - 1 - i) * titleSize * 1.15), size: titleSize, font: fHead, color: col(t.headerText) }),
   );
 
   let cursor = headerH + 10 * MM * scale;
@@ -118,9 +118,14 @@ export async function renderLeafletPdf(b: ContentBody, o: LeafletOptions): Promi
 
   const drawFooter = (p: PDFPage) => {
     p.drawRectangle({ x: 0, y: 0, width: W + BLEED * 2, height: footerH + BLEED, color: col(t.footerBackground) });
-    wrapByWidth(winAnsiSafe(o.disclosure), fBody, 8 * Math.max(0.85, scale), W - margin * 2)
-      .slice(0, 3)
-      .forEach((l, i) => p.drawText(l, { x: X(margin), y: Y(H - footerH + 7 * MM * scale + i * 10 * scale), size: 8 * Math.max(0.85, scale), font: fBody, color: col(t.footerText) }));
+    // Never truncated: shrink to a 6 pt floor until the whole disclosure fits in three lines.
+    let size = 8 * Math.max(0.85, scale);
+    let lines = wrapByWidth(winAnsiSafe(o.disclosure), fBody, size, W - margin * 2);
+    while (lines.length > 3 && size > 6) {
+      size = Math.max(6, size - 0.25);
+      lines = wrapByWidth(winAnsiSafe(o.disclosure), fBody, size, W - margin * 2);
+    }
+    lines.forEach((l, i) => p.drawText(l, { x: X(margin), y: Y(H - footerH + 7 * MM * scale + i * size * 1.25), size, font: fBody, color: col(t.footerText) }));
   };
 
   for (const s of b.sections) {

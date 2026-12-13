@@ -4,7 +4,8 @@ import type { ContentFormat } from "./formats";
 
 /**
  * What goes into a kit's download pack (pure; unit-tested). Rules:
- *  - clinical kits download only once approved (nothing clinical leaves before sign-off);
+ *  - clinical kits download only what a clinician has approved (nothing clinical leaves before sign-off),
+ *    so a campaign with one design still needing revision can ship the approved rest;
  *  - designs that need revision are never included;
  *  - every pack carries a README with the disclosures and what was left out and why.
  */
@@ -48,7 +49,7 @@ export function safeName(s: string): string {
 }
 
 export function planPack(kit: { title: string; status: string; isClinical: boolean; payloads: { gbp_post?: unknown; reel_plan?: unknown } }, items: PackItem[]): PackPlan {
-  if (kit.isClinical && !["approved", "scheduled"].includes(kit.status)) {
+  if (kit.isClinical && !["approved", "scheduled"].includes(kit.status) && !items.some((i) => i.status === "approved")) {
     return { allowed: false, reason: "Clinical campaigns can be downloaded once a clinician has approved them.", files: [], excluded: [], readme: "" };
   }
   const files: PackFile[] = [];

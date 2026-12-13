@@ -134,3 +134,38 @@ export async function buildKitPack(practiceId: string, kitId: string): Promise<{
   }
   return { ok: true, filename: `${safeName(kit.title)}.zip`, bytes: createZip(entries) };
 }
+
+/**
+ * Campaign colour: one accent applied to every design in the campaign, or cleared back to the Brand
+ * Kit. Written to the campaign and its designs only, never to practice_brand_profiles, and always
+ * with the actor (the database stamps the time). The compliance band ignores it (see resolveTheme).
+ */
+export async function setKitTheme(practiceId: string, kitId: string, accent: string | null, userId: string): Promise<{ ok: boolean; message: string; updated: number }> {
+  const colour = accent?.trim() ?? null;
+  if (colour !== null && !/^#[0-9a-f]{6}$/i.test(colour)) return { ok: false, message: "Pick a colour like #0F4C5C.", updated: 0 };
+  const loaded = await loadKit(practiceId, kitId);
+  if (!loaded) return { ok: false, message: "Campaign not found.", updated: 0 };
+  const db = createAdminClient();
+  const hex = colour?.toUpperCase() ?? null;
+  const { error } = await db.from("campaign_kits").update({ theme_override: hex ? { color_primary: hex } : null, theme_override_by: userId }).eq("id", kitId).eq("practice_id", practiceId);
+  if (error) return { ok: false, message: "Couldn't save the campaign colour.", updated: 0 };
+  let updated = 0;
+  let kept = 0;
+  for (const item of loaded.items) {
+    if (item.status === "archived" || item.status === "dismissed") continue;
+    // Approved (and possibly scheduled) designs keep the look that was signed off.
+    if (item.status === "approved") {
+      kept++;
+      continue;
+    }
+    const rest = { ...(item.theme_override ?? {}) } as Record<string, string | undefined>;
+    delete rest.color_primary;
+    const next = hex ? { ...rest, color_primary: hex } : Object.keys(rest).length ? rest : null;
+    const changed = JSON.stringify(next) !== JSON.stringify(item.theme_override ?? null);
+    if (!changed) continue;
+    const { error: e } = await db.from("content_items").update({ theme_override: next, override_theme: next !== null, theme_override_by: userId }).eq("id", item.id);
+    if (!e) updated++;
+  }
+  const keptNote = kept ? ` ${kept} approved design${kept === 1 ? " keeps its" : "s keep their"} signed-off look.` : "";
+  return { ok: true, message: (hex ? `Campaign colour applied to ${updated} design${updated === 1 ? "" : "s"}. Compliance text stays in your Brand Kit colours.` : "Back to your Brand Kit colours.") + keptNote, updated };
+}

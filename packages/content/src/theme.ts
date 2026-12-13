@@ -24,9 +24,16 @@ export interface ThemeOverride {
 }
 
 export interface ResolvedTheme extends BrandTokens {
-  /** Colours for the compliance footer band, always ≥ 4.5:1 contrast (WCAG AA). */
+  /**
+   * The compliance band (disclosure, GDC numbers, NHS/private status): always the practice's Brand Kit
+   * colours and body font, never an override, and always ≥ 4.5:1 contrast (WCAG AA).
+   */
   footerBackground: string;
   footerText: string;
+  complianceFont: string;
+  /** Decorative header band (follows the override), with readable text on it. */
+  headerBackground: string;
+  headerText: string;
   /** Heading colour guaranteed ≥ 3:1 on the surface (large text). */
   headingColor: string;
   bodyColor: string;
@@ -74,9 +81,13 @@ export function resolveTheme(brand: BrandTokens, override: ThemeOverride | null,
   if (bodyColor !== t.color_text) adjustments.push("Body text colour adjusted for readability.");
   const headingColor = bestOn(t.color_surface, t.color_primary, 3);
   if (headingColor !== t.color_primary) adjustments.push("Heading colour adjusted for contrast.");
-  const footerBackground = t.color_primary;
-  const footerText = bestOn(footerBackground, t.color_surface, 4.5);
-  return { ...t, footerBackground, footerText, headingColor, bodyColor, overridden: Object.keys(use).length > 0, adjustments };
+  // Compliance text is regulatory, not decoration: it keeps the Brand Kit's own colours and font.
+  const footerBackground = hexOr(brand.color_primary, "#1F2937");
+  const footerText = bestOn(footerBackground, hexOr(brand.color_surface, WHITE), 4.5);
+  const overridden = Object.values(use).some((v) => v !== undefined && v !== null && v !== "");
+  const headerBackground = t.color_primary;
+  const headerText = bestOn(headerBackground, t.color_surface, 4.5);
+  return { ...t, footerBackground, footerText, headerBackground, headerText, complianceFont: brand.body_font, headingColor, bodyColor, overridden, adjustments };
 }
 
 export { ratio as contrastBetween };

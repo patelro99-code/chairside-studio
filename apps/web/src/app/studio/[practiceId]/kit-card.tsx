@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { approveKitAction, confirmPhotos, requestEdit } from "./actions";
+import { approveKitAction, confirmPhotos, requestEdit, setKitThemeAction } from "./actions";
 import { AssetCard, type CardItem } from "./asset-card";
 import type { EditorConfig } from "./editor-sheet";
 
@@ -33,6 +33,9 @@ export interface KitView {
   cover: { heading: string; body: string } | null;
   risk: { heading: string; body: string } | null;
   openRequests: Array<{ note: string; status: string; response: string | null }>;
+  /** Campaign colour override (null = Brand Kit). */
+  themeAccent: string | null;
+  brandPrimary: string;
 }
 
 const BADGE: Record<Badge, { label: string; cls: string }> = {
@@ -53,6 +56,7 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
   const [photos, setPhotos] = useState<string[] | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
+  const [colour, setColour] = useState(kit.themeAccent ?? kit.brandPrimary);
   const active = kit.tabs[Math.min(tab, kit.tabs.length - 1)];
 
   const approve = () =>
@@ -68,6 +72,13 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
       if (photos) await confirmPhotos(practiceId, photos);
       setPhotos(null);
       const r = await approveKitAction(practiceId, kit.id);
+      setMsg({ ok: r.ok, text: r.message });
+      router.refresh();
+    });
+
+  const applyColour = (accent: string | null) =>
+    start(async () => {
+      const r = await setKitThemeAction(practiceId, kit.id, accent);
       setMsg({ ok: r.ok, text: r.message });
       router.refresh();
     });
@@ -193,6 +204,22 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
           <button onClick={() => setAsking((a) => !a)} className="rounded-full px-4 py-2 text-sm text-stone-700 hover:bg-white hover:text-ink">
             Request an edit
           </button>
+        )}
+        {canCreate && !["approved", "scheduled"].includes(kit.status) && (
+          <span className="ml-auto flex items-center gap-2 text-xs text-stone-600">
+            <label className="flex items-center gap-1.5">
+              Campaign colour
+              <input type="color" value={colour} onChange={(e) => setColour(e.target.value.toUpperCase())} className="h-7 w-9 cursor-pointer rounded border border-line bg-white" aria-label="Campaign colour" />
+            </label>
+            <button onClick={() => applyColour(colour)} disabled={pending || colour === (kit.themeAccent ?? kit.brandPrimary)} className="rounded-full px-3 py-1 ring-1 ring-line hover:bg-white disabled:opacity-40">
+              Apply
+            </button>
+            {kit.themeAccent && (
+              <button onClick={() => applyColour(null)} disabled={pending} className="rounded-full px-3 py-1 hover:bg-white">
+                Use Brand Kit
+              </button>
+            )}
+          </span>
         )}
         {kit.openRequests.length > 0 && <span className="text-xs text-stone-500">{kit.openRequests.length} edit request{kit.openRequests.length === 1 ? "" : "s"} with our team</span>}
         {msg && <p className={`w-full text-sm ${msg.ok ? "text-emerald-800" : "text-rose-800"}`}>{msg.text}</p>}

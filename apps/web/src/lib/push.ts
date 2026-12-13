@@ -3,6 +3,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { channelSecret, GOOGLE_CHANNEL_DAYS, GRAPH_SUBSCRIPTION_DAYS, needsRenewal, pushOps, type ProviderKey, type PushState } from "@chairside/media";
 import { appUrl } from "@/lib/app-url";
 import { connectionToken } from "@/lib/cloud";
+import { recordHeartbeat } from "@/lib/ops";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -147,6 +148,7 @@ export async function recordNotification(connectionIds: string[]): Promise<void>
   const now = new Date().toISOString();
   await db.from("cloud_connections").update({ last_notification_at: now }).in("id", connectionIds);
   await db.from("folder_mappings").update({ last_event_at: now }).in("connection_id", connectionIds).eq("enabled", true);
+  await recordHeartbeat("cloud_webhook", true, { connections: connectionIds.length });
 }
 
 export async function connectionsForDropboxAccounts(accountIds: string[]): Promise<string[]> {

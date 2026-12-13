@@ -170,8 +170,10 @@ export interface QuickEdit {
   showPhoto: boolean;
 }
 
-export async function saveQuickEdit(practiceId: string, itemId: string, e: QuickEdit): Promise<boolean> {
+export async function saveQuickEdit(practiceId: string, itemId: string, e: QuickEdit, userId: string | null = null): Promise<boolean> {
   const item = await loadItem(practiceId, itemId);
+  // Only a 6-digit hex colour is a valid override (the database refuses anything else).
+  e = { ...e, accent: e.accent && /^#[0-9a-f]{6}$/i.test(e.accent.trim()) ? e.accent.trim().toUpperCase() : null };
   const body: ContentBody = structuredClone(item.body);
   body.title = e.title.slice(0, 120) || body.title;
   body.callToAction = e.callToAction.slice(0, 160);
@@ -192,6 +194,7 @@ export async function saveQuickEdit(practiceId: string, itemId: string, e: Quick
       aesthetic: e.aesthetic,
       override_theme: Boolean(e.accent),
       theme_override: e.accent ? { ...(item.theme_override ?? {}), color_primary: e.accent } : item.theme_override,
+      theme_override_by: userId,
       compliance,
       compliance_passed: compliance.passed,
       status: "draft",

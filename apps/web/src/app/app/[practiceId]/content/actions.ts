@@ -70,7 +70,7 @@ const editSchema = z.object({
 });
 
 export async function saveContent(practiceId: string, itemId: string, _prev: ContentState, formData: FormData): Promise<ContentState> {
-  await requirePracticeRole(practiceId, [...CREATORS]);
+  const { userId } = await requirePracticeRole(practiceId, [...CREATORS]);
   const item = await loadItem(practiceId, itemId);
   if (!item) return { ok: false, message: "Not found." };
   const parsed = editSchema.safeParse({
@@ -122,6 +122,7 @@ export async function saveContent(practiceId: string, itemId: string, _prev: Con
       compliance_passed: compliance.passed,
       override_theme: override,
       theme_override: themeOverride,
+      theme_override_by: userId,
       status: "draft",
       approved_at: null,
       approved_by: null,

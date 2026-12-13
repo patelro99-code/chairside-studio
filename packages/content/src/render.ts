@@ -54,7 +54,7 @@ export function renderNewsletterHtml(b: ContentBody, theme: ResolvedTheme, opts:
     )
     .join("");
   const cta = opts.link
-    ? `<tr><td style="padding:8px 32px 28px"><a href="${e(opts.link)}" style="display:inline-block;background:${theme.footerBackground};color:${theme.footerText};padding:12px 20px;border-radius:6px;font:600 16px Arial,sans-serif;text-decoration:none">${e(b.callToAction || "Find out more")}</a></td></tr>`
+    ? `<tr><td style="padding:8px 32px 28px"><a href="${e(opts.link)}" style="display:inline-block;background:${theme.headerBackground};color:${theme.headerText};padding:12px 20px;border-radius:6px;font:600 16px Arial,sans-serif;text-decoration:none">${e(b.callToAction || "Find out more")}</a></td></tr>`
     : "";
   return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${e(b.title)}</title></head>
 <body style="margin:0;background:#f4f4f4"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 8px">

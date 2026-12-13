@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { pollAll } from "@/lib/ingest";
+import { recordHeartbeat, withHeartbeat } from "@/lib/ops";
 import { renewDueChannels } from "@/lib/push";
 
 export const maxDuration = 300;
@@ -15,7 +16,10 @@ export async function GET(req: NextRequest) {
   const got = req.headers.get("authorization") ?? "";
   const want = `Bearer ${secret}`;
   if (!secret || got.length !== want.length || !timingSafeEqual(Buffer.from(got), Buffer.from(want))) return new NextResponse("Unauthorised", { status: 401 });
-  const poll = await pollAll();
-  const push = await renewDueChannels();
-  return NextResponse.json({ poll, push });
+  // Each step reports its own heartbeat; one failing doesn't stop the other.
+  const poll = await withHeartbeat("cloud_poll", () => pollAll()).catch((e: Error) => ({ error: e.message }));
+  const push = await withHeartbeat("channel_renewal", () => renewDueChannels()).catch((e: Error) => ({ error: e.message }));
+  const failed = "error" in poll || "error" in push;
+  await recordHeartbeat("daily_cron", !failed, failed ? "One or more steps failed" : { at: new Date().toISOString() });
+  return NextResponse.json({ poll, push }, { status: failed ? 500 : 200 });
 }

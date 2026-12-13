@@ -83,6 +83,8 @@ export function kitCardModel(k: ReviewKit, viewer: { canApproveClinical: boolean
   else if (k.status === "failed" || k.status === "archived") primary = { action: "none", label: k.status === "failed" ? "Couldn't generate" : "Archived" };
   else if (k.status === "approved" || k.status === "scheduled") primary = { action: "download", label: "Download pack" };
   else if (counts.needs_revision > 0 && counts.needs_revision === live.length) primary = { action: "fix", label: "Fix to approve" };
+  // Everything that can be approved is: the pack (approved designs only) is the next step.
+  else if (approvedCount > 0 && approvedCount === live.length - live.filter((i) => badgeFor(i, k.isClinical) === "needs_revision" && i.status !== "approved").length) primary = { action: "download", label: "Download pack" };
   else if (needsClinician) primary = { action: "wait", label: "Waiting for a clinician" };
   else primary = { action: "approve", label: counts.needs_revision ? `Approve ${live.length - counts.needs_revision} & schedule` : "Approve & schedule" };
 

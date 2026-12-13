@@ -1,3 +1,4 @@
+import { withHeartbeat } from "@/lib/ops";
 import { runAllWeeklyPacks } from "@/lib/studio";
 import { processDuePosts, refreshMetrics } from "@/lib/social";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -5,7 +6,7 @@ import { inngest } from "./client";
 
 export const publishDuePosts = inngest.createFunction(
   { id: "social-publish-due", name: "Social: confirm due posts", triggers: [{ cron: "*/5 * * * *" }], retries: 1 },
-  async ({ step }) => step.run("process", () => processDuePosts()),
+  async ({ step }) => step.run("process", () => withHeartbeat("social_publish", () => processDuePosts())),
 );
 
 export const refreshEngagement = inngest.createFunction(
@@ -23,5 +24,5 @@ export const refreshEngagement = inngest.createFunction(
 
 export const weeklyAutopilot = inngest.createFunction(
   { id: "autopilot-weekly-pack", name: "Autopilot: weekly goodwill pack", triggers: [{ cron: "TZ=Europe/London 15 7 * * 1" }], retries: 1, concurrency: [{ limit: 1 }] },
-  async ({ step }) => step.run("packs", () => runAllWeeklyPacks()),
+  async ({ step }) => step.run("packs", () => withHeartbeat("weekly_autopilot", () => runAllWeeklyPacks())),
 );

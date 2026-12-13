@@ -1,4 +1,5 @@
 import { JOB_EVENTS, pollAll, processJob, syncConnection, syncMapping, type Trigger } from "@/lib/ingest";
+import { withHeartbeat } from "@/lib/ops";
 import { renewDueChannels } from "@/lib/push";
 import { inngest } from "./client";
 
@@ -21,10 +22,10 @@ export const ingestionJobProcess = inngest.createFunction(
 
 export const cloudPoll = inngest.createFunction(
   { id: "watch-folder-sync", name: "Cloud: 5-minute fallback poll + retries", triggers: [{ cron: "*/5 * * * *" }], retries: 1, concurrency: [{ limit: 1 }] },
-  async ({ step }) => step.run("poll", () => pollAll()),
+  async ({ step }) => step.run("poll", () => withHeartbeat("cloud_poll", () => pollAll())),
 );
 
 export const cloudPushRenewal = inngest.createFunction(
   { id: "cloud-push-renewal", name: "Cloud: renew push channels + quota", triggers: [{ cron: "23 * * * *" }], retries: 1, concurrency: [{ limit: 1 }] },
-  async ({ step }) => step.run("renew", () => renewDueChannels()),
+  async ({ step }) => step.run("renew", () => withHeartbeat("channel_renewal", () => renewDueChannels())),
 );

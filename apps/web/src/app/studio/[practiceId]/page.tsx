@@ -83,7 +83,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
   const isClinical = isOwner || role === "clinician";
 
   const [{ data: kits }, { data: items }, { data: commands }, { data: posts }, { data: openEdits }, { data: toCheck }, { count: clinicianCount }, { data: profile }, flags] = await Promise.all([
-    supabase.from("campaign_kits").select("id, title, status, is_clinical, created_at").eq("practice_id", practiceId).neq("status", "archived").order("created_at", { ascending: false }).limit(12),
+    supabase.from("campaign_kits").select("id, title, status, is_clinical, created_at, theme_override").eq("practice_id", practiceId).neq("status", "archived").order("created_at", { ascending: false }).limit(12),
     supabase
       .from("content_items")
       .select(ROW_COLUMNS)
@@ -154,6 +154,8 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
   };
 
   const canCreate = isClinical || role === "marketing";
+  const { data: brandRow } = await supabase.from("practice_brand_profiles").select("color_primary").eq("practice_id", practiceId).maybeSingle();
+  const brandPrimary = /^#[0-9a-f]{6}$/i.test((brandRow?.color_primary as string | undefined) ?? "") ? (brandRow!.color_primary as string).toUpperCase() : "#0F4C5C";
   const kitRows = (kitItems ?? []) as Row[];
   const kitViews: KitView[] = sortFeed(
     (kits ?? []).map((k) => ({ ...k, status: k.status as KitStatus, createdAt: k.created_at as string })),
@@ -182,11 +184,13 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
       approvedCount: m.approvedCount,
       total: m.total,
       primary: m.primary,
-      canDownload: review.isClinical ? ["approved", "scheduled"].includes(k.status) : !["generating", "failed"].includes(k.status),
+      canDownload: review.isClinical ? ["approved", "scheduled"].includes(k.status) || m.approvedCount > 0 : !["generating", "failed"].includes(k.status),
       packHref: `/app/${practiceId}/kits/${review.id}/pack`,
       disclosures: [...new Set(its.flatMap((r) => r.compliance?.disclosures ?? []))],
       cover: review.isClinical ? (({ heading, body }) => ({ heading, body }))(find(/patient.s consent|one patient.s case/i) ?? { heading: "", body: "" }) : null,
       risk: (({ heading, body }) => ({ heading, body }))(find(/is it right for you/i) ?? { heading: "", body: "" }),
+      themeAccent: ((k.theme_override as { color_primary?: string } | null)?.color_primary as string | undefined) ?? null,
+      brandPrimary: brandPrimary,
       openRequests: (requests ?? []).filter((q) => q.kit_id === k.id).map((q) => ({ note: q.note as string, status: q.status as string, response: (q.response as string | null) ?? null })),
       tabs: m.tabs.map((t) => ({
         format: t.format,

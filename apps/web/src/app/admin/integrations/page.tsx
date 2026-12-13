@@ -1,14 +1,19 @@
 import { requireSuperAdmin } from "@/lib/auth";
 import { integrationStatuses } from "@/lib/integrations";
+import { automationStatuses, loadHeartbeats } from "@/lib/ops";
+import { Automations } from "./automations";
 
 export const dynamic = "force-dynamic";
 
 export default async function IntegrationsPage() {
   await requireSuperAdmin();
   const statuses = integrationStatuses();
+  const automations = automationStatuses(process.env, await loadHeartbeats().catch(() => []));
 
   return (
-    <div>
+    <div className="space-y-10">
+      <Automations rows={automations} />
+      <div>
       <h1 className="text-2xl font-semibold">Integrations</h1>
       <p className="mt-1 text-sm text-stone-600">
         Each service runs live once its environment variables are set in Vercel; until then a sandbox keeps every
@@ -42,6 +47,7 @@ export default async function IntegrationsPage() {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

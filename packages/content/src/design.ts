@@ -100,6 +100,7 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
   const footerSize = Math.max(17, Math.round(footerH * 0.28));
   const hf = `${escapeXml(t.heading_font)}, ${/playfair|garamond|lora|merriweather|baskerville|fraunces/i.test(t.heading_font) ? "serif" : "sans-serif"}`;
   const bf = `${escapeXml(t.body_font)}, sans-serif`;
+  const cf = `${escapeXml(t.complianceFont || t.body_font)}, sans-serif`;
   const a = o.aesthetic;
 
   // Palette per aesthetic, harmonised from brand colours.
@@ -252,17 +253,35 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
     const box: Box = top ? { x: W - pad - textW, y: 0, w: textW, h: bandH } : { x: W - pad - textW, y: H - footerH, w: textW, h: footerH };
     if (hasImg && boxesOverlap(box, imgBox)) throw new Error("Watermark would overlap the clinical photo");
     if (!top) wmReserve = textW + pad * 0.6;
-    wmSvg = `<g data-role="watermark" data-box="${box.x},${box.y},${box.w},${box.h}">${top ? `<rect x="0" y="0" width="${W}" height="${bandH}" fill="${t.footerBackground}"/>` : ""}<text x="${W - pad}" y="${box.y + bandH * 0.62}" text-anchor="end" font-size="${size}" font-weight="600" letter-spacing="1" fill="${t.footerText}" opacity="0.9" font-family="${bf}">${escapeXml(wm.text)}</text></g>`;
+    wmSvg = `<g data-role="watermark" data-box="${box.x},${box.y},${box.w},${box.h}">${top ? `<rect x="0" y="0" width="${W}" height="${bandH}" fill="${t.footerBackground}"/>` : ""}<text x="${W - pad}" y="${box.y + bandH * 0.62}" text-anchor="end" font-size="${size}" font-weight="600" letter-spacing="1" fill="${t.footerText}" opacity="0.9" font-family="${cf}">${escapeXml(wm.text)}</text></g>`;
   }
 
   // --- Logo + compliance footer (always legible) -------------------------------
   const logo = o.logoHref
     ? `<image href="${escapeXml(o.logoHref)}" x="${pad}" y="${H - footerH - unit * 0.075 - pad * 0.3}" width="${unit * 0.22}" height="${unit * 0.06}" preserveAspectRatio="xMinYMid meet"/>`
     : "";
-  const footerLines = wrap(o.disclosure, Math.floor((W - pad * 2 - wmReserve) / (footerSize * 0.52)), 2);
-  const footer = `<rect x="0" y="${H - footerH}" width="${W}" height="${footerH}" fill="${t.footerBackground}"/>${footerLines
-    .map((l, i) => `<text x="${pad}" y="${H - footerH + footerH * (footerLines.length === 1 ? 0.6 : 0.4 + i * 0.36)}" font-size="${footerSize}" fill="${t.footerText}" font-family="${bf}">${escapeXml(l)}</text>`)
-    .join("")}`;
+  // Compliance text is never truncated: shrink (to a legible floor) until every word fits the band.
+  const avail = W - pad * 2 - wmReserve;
+  const allWords = (text: string, max: number) => {
+    const out: string[] = [];
+    for (const w of text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean)) {
+      const last = out[out.length - 1];
+      if (last !== undefined && `${last} ${w}`.length <= max) out[out.length - 1] = `${last} ${w}`;
+      else out.push(w);
+    }
+    return out;
+  };
+  let fSize = footerSize;
+  let footerLines = allWords(o.disclosure, Math.floor(avail / (fSize * 0.52)));
+  const floor = Math.max(12, Math.round(footerH * 0.16));
+  while (footerLines.length * fSize * 1.2 > footerH * 0.9 && fSize > floor) {
+    fSize = Math.max(floor, fSize - 1);
+    footerLines = allWords(o.disclosure, Math.floor(avail / (fSize * 0.52)));
+  }
+  const firstY = H - footerH / 2 - ((footerLines.length - 1) * fSize * 1.2) / 2 + fSize * 0.35;
+  const footer = `<g data-role="compliance"><rect x="0" y="${H - footerH}" width="${W}" height="${footerH}" fill="${t.footerBackground}"/>${footerLines
+    .map((l, i) => `<text x="${pad}" y="${Math.round(firstY + i * fSize * 1.2)}" font-size="${fSize}" fill="${t.footerText}" font-family="${cf}">${escapeXml(l)}</text>`)
+    .join("")}</g>`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join("")}</defs>${layers.join("")}${img.join("")}${deco.join("")}${text.join("")}${o.qrSvgInner ? "" : logo}${footer}${wmSvg}${hasImg ? `<rect data-role="photo-area" data-box="${imgBox.x},${imgBox.y},${imgBox.w},${imgBox.h}" x="${imgBox.x}" y="${imgBox.y}" width="${imgBox.w}" height="${imgBox.h}" fill="none" stroke="none"/>` : ""}</svg>`;
 }

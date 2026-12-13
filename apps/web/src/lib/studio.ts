@@ -134,7 +134,7 @@ async function loadItem(practiceId: string, itemId: string): Promise<ContentItem
 
 const firstSentence = (s: string) => (s.match(/^.*?[.!?](\s|$)/)?.[0] ?? s).trim();
 
-export async function tweakItem(practiceId: string, itemId: string, prompt: string): Promise<string> {
+export async function tweakItem(practiceId: string, itemId: string, prompt: string, userId: string | null = null): Promise<string> {
   const item = await loadItem(practiceId, itemId);
   if (!item) throw new Error("Design not found.");
   const t = parseTweak(prompt);
@@ -147,6 +147,7 @@ export async function tweakItem(practiceId: string, itemId: string, prompt: stri
   if (t.colour) {
     update.override_theme = true;
     update.theme_override = { ...(item.theme_override ?? {}), color_primary: t.colour };
+    update.theme_override_by = userId;
   }
   if (t.removePhoto) media = [];
   if (t.swapPhoto) {

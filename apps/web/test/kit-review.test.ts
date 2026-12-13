@@ -32,7 +32,7 @@ vi.mock("@/lib/content/output", () => ({
   newsletterHtml: vi.fn(async () => "<html>email</html>"),
 }));
 
-const { approveKit, buildKitPack } = await import("@/lib/kit-review");
+const { approveKit, buildKitPack, setKitTheme } = await import("@/lib/kit-review");
 const { updateEditRequest } = await import("@/lib/edit-requests");
 
 const P = "11111111-1111-4111-8111-111111111111";
@@ -161,5 +161,37 @@ describe("edit request queue", () => {
     expect((await updateEditRequest({ id: "nope", status: "done" }, "founder")).ok).toBe(false);
     expect((await updateEditRequest({ id: "33333333-3333-4333-8333-333333333333", status: "deleted" }, "founder")).ok).toBe(false);
     expect(db.tables.edit_requests[0].status).toBe("open");
+  });
+});
+
+describe("campaign colour", () => {
+  it("applies to every draft in the campaign with the actor, keeps approved designs as signed off, and never touches the Brand Kit", async () => {
+    db.tables.practice_brand_profiles = [{ practice_id: P, color_primary: "#0F4C5C" }];
+    db.tables.content_items.find((i) => i.id === "i-fly")!.status = "approved";
+    db.tables.content_items.find((i) => i.id === "i-gbp")!.theme_override = { heading_font: "Lora" };
+    const r = await setKitTheme(P, K, "#aa0055", "marketing-1");
+    expect(r).toMatchObject({ ok: true, updated: 3 });
+    expect(r.message).toMatch(/1 approved design keeps its signed-off look/);
+    expect(db.tables.campaign_kits[0]).toMatchObject({ theme_override: { color_primary: "#AA0055" }, theme_override_by: "marketing-1" });
+    const byId = Object.fromEntries(db.tables.content_items.map((i) => [i.id, i]));
+    expect(byId["i-car"]).toMatchObject({ override_theme: true, theme_override: { color_primary: "#AA0055" }, theme_override_by: "marketing-1", status: "draft" });
+    expect(byId["i-gbp"].theme_override).toEqual({ heading_font: "Lora", color_primary: "#AA0055" });
+    expect(byId["i-fly"].status).toBe("approved");
+    expect(byId["i-fly"].theme_override_by).toBeUndefined();
+    expect(db.tables.practice_brand_profiles).toEqual([{ practice_id: P, color_primary: "#0F4C5C" }]);
+    expect(db.log.filter((l) => l.op !== "select").map((l) => l.table)).not.toContain("practice_brand_profiles");
+  });
+
+  it("goes back to the Brand Kit, keeping any other override, and refuses junk colours", async () => {
+    await setKitTheme(P, K, "#AA0055", "u1");
+    db.tables.content_items.find((i) => i.id === "i-gbp")!.theme_override = { heading_font: "Lora", color_primary: "#AA0055" };
+    const r = await setKitTheme(P, K, null, "u2");
+    expect(r.message).toBe("Back to your Brand Kit colours.");
+    const byId = Object.fromEntries(db.tables.content_items.map((i) => [i.id, i]));
+    expect(byId["i-car"]).toMatchObject({ override_theme: false, theme_override: null, theme_override_by: "u2" });
+    expect(byId["i-gbp"]).toMatchObject({ override_theme: true, theme_override: { heading_font: "Lora" } });
+    expect(db.tables.campaign_kits[0].theme_override).toBeNull();
+    expect((await setKitTheme(P, K, "red;}", "u")).ok).toBe(false);
+    expect((await setKitTheme("99999999-9999-4999-8999-999999999999", K, "#000000", "u")).message).toBe("Campaign not found.");
   });
 });

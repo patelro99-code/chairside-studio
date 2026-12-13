@@ -33,10 +33,10 @@ export async function runStudioCommand(practiceId: string, prompt: string, attac
 }
 
 export async function tweakAsset(practiceId: string, itemId: string, prompt: string): Promise<StudioResult> {
-  await requirePracticeRole(practiceId, [...CREATORS]);
+  const { userId } = await requirePracticeRole(practiceId, [...CREATORS]);
   if (!uuid.safeParse(itemId).success || prompt.trim().length < 2) return { ok: false, message: "Describe the change, e.g. “make it warmer”." };
   try {
-    const message = await tweakItem(practiceId, itemId, prompt.slice(0, 300));
+    const message = await tweakItem(practiceId, itemId, prompt.slice(0, 300), userId);
     revalidatePath(`/studio/${practiceId}`);
     return { ok: true, message };
   } catch (err) {
@@ -123,9 +123,9 @@ export async function simulatePhotoDrop(practiceId: string, category?: Category)
 
 
 export async function quickEdit(practiceId: string, itemId: string, edit: QuickEdit): Promise<StudioResult> {
-  await requirePracticeRole(practiceId, [...CREATORS]);
+  const { userId } = await requirePracticeRole(practiceId, [...CREATORS]);
   if (!uuid.safeParse(itemId).success) return { ok: false, message: "Design not found." };
-  const passed = await saveQuickEdit(practiceId, itemId, edit);
+  const passed = await saveQuickEdit(practiceId, itemId, edit, userId);
   revalidatePath(`/studio/${practiceId}`);
   return { ok: true, message: passed ? "Saved." : "Saved. One compliance point needs a look before approval." };
 }
@@ -232,4 +232,14 @@ export async function requestEdit(practiceId: string, input: { kitId: string | n
   if (error) return { ok: false, message: "Couldn't send that request." };
   revalidatePath(`/studio/${practiceId}`);
   return { ok: true, message: "Sent. We'll make the change and let you know here." };
+}
+
+/** Campaign colour (or back to Brand Kit). Creators only; never edits the Brand Kit. */
+export async function setKitThemeAction(practiceId: string, kitId: string, accent: string | null): Promise<StudioResult> {
+  const { userId } = await requirePracticeRole(practiceId, [...CREATORS]);
+  if (!uuid.safeParse(kitId).success) return { ok: false, message: "Campaign not found." };
+  const { setKitTheme } = await import("@/lib/kit-review");
+  const r = await setKitTheme(practiceId, kitId, accent, userId);
+  revalidatePath(`/studio/${practiceId}`);
+  return { ok: r.ok, message: r.message };
 }

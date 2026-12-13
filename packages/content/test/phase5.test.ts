@@ -40,6 +40,12 @@ describe("Ready for Review card", () => {
     expect(m.statusLabel).toBe("Ready for review · 1 needs revision");
   });
 
+  it("offers the pack once everything approvable is approved", () => {
+    const k = kit();
+    k.items = k.items.map((i) => (i.id === "s" ? { ...i, compliancePassed: false, complianceStatus: "needs_revision" as const } : { ...i, status: "approved" }));
+    expect(kitCardModel(k, { canApproveClinical: true }).primary).toEqual({ action: "download", label: "Download pack" });
+  });
+
   it("only clinicians/owners can approve clinical kits", () => {
     expect(kitCardModel(kit(), { canApproveClinical: false }).primary).toEqual({ action: "wait", label: "Waiting for a clinician" });
     expect(kitCardModel(kit({ isClinical: false }), { canApproveClinical: false }).primary.action).toBe("approve");
@@ -75,7 +81,11 @@ describe("download pack", () => {
   ];
 
   it("refuses clinical packs before approval", () => {
-    expect(planPack({ title: "K", status: "ready_for_review", isClinical: true, payloads: {} }, items)).toMatchObject({ allowed: false, reason: expect.stringMatching(/approved/) });
+    expect(planPack({ title: "K", status: "ready_for_review", isClinical: true, payloads: {} }, items.map((i) => ({ ...i, status: "draft" })))).toMatchObject({ allowed: false, reason: expect.stringMatching(/approved/) });
+    // Partly approved: only the approved designs ship.
+    const partial = planPack({ title: "K", status: "ready_for_review", isClinical: true, payloads: {} }, items.map((i) => (i.id === "c" ? i : { ...i, status: "draft" })));
+    expect(partial.allowed).toBe(true);
+    expect(new Set(partial.files.map((f) => f.itemId))).toEqual(new Set(["c"]));
   });
 
   it("lays out files by format, leaves out designs needing revision, and explains in the README", () => {
