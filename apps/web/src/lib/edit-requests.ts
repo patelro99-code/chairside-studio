@@ -104,19 +104,26 @@ export async function listTakedowns(): Promise<Takedown[]> {
         .in(itemIds.length ? "content_item_id" : "id", itemIds.length ? itemIds : [...postIds])
     : { data: [] };
   const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
-  const stalledBefore = new Date(Date.now() - CANCEL_STALL_MINUTES * 60_000).toISOString();
-  const { data: stalled } = await db
+  // Alert at once when the post is due soon (waiting would let it go live), after 2 failed attempts,
+  // or once the cancel has been pending past the stall threshold.
+  const now = Date.now();
+  const { data: pendingRows } = await db
     .from("scheduled_posts")
-    .select("id, platforms, cancel_attempts, error, practices(name)")
+    .select("id, platforms, cancel_attempts, cancel_requested_at, scheduled_for, error, practices(name)")
     .eq("status", "cancel_pending")
-    .lt("cancel_requested_at", stalledBefore)
-    .limit(100);
-  const stalledRows: Takedown[] = (stalled ?? []).map((p) => ({
+    .limit(200);
+  const stalled = (pendingRows ?? []).filter(
+    (p) =>
+      Date.parse(p.scheduled_for as string) <= now + CANCEL_STALL_MINUTES * 60_000 ||
+      ((p.cancel_attempts as number) ?? 0) >= 2 ||
+      (p.cancel_requested_at ? Date.parse(p.cancel_requested_at as string) < now - CANCEL_STALL_MINUTES * 60_000 : true),
+  );
+  const stalledRows: Takedown[] = stalled.map((p) => ({
     postId: p.id as string,
     practiceName: one(p.practices as unknown as { name: string } | null)?.name ?? "—",
     platforms: (p.platforms as string[] | null) ?? [],
     urls: {},
-    reason: `Cancel not confirmed by the social network after ${(p.cancel_attempts as number) ?? 0} attempt(s); check it hasn't gone live`,
+    reason: `Cancel not yet confirmed by the social network (${(p.cancel_attempts as number) ?? 0} failed attempt(s); due ${new Date(p.scheduled_for as string).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}): check it hasn't gone live`,
     flaggedInFlight: false,
     cancelStalled: true,
   }));

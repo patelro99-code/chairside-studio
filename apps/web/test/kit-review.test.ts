@@ -237,3 +237,20 @@ describe("consent gates the pack and approval", () => {
     expect(approveCalls).toEqual([]);
   });
 });
+
+describe("takedown alerts", () => {
+  it("flags pending cancels at once when the post is due soon, after 2 failures, or once stalled", async () => {
+    const { listTakedowns } = await import("@/lib/edit-requests");
+    const at = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
+    db.tables.campaign_kits = [];
+    db.tables.scheduled_posts = [
+      { id: "soon", status: "cancel_pending", platforms: ["instagram"], cancel_attempts: 0, cancel_requested_at: at(-1), scheduled_for: at(5) },
+      { id: "failing", status: "cancel_pending", platforms: ["instagram"], cancel_attempts: 2, cancel_requested_at: at(-1), scheduled_for: at(600) },
+      { id: "stalled", status: "cancel_pending", platforms: ["instagram"], cancel_attempts: 0, cancel_requested_at: at(-20), scheduled_for: at(600) },
+      { id: "fine", status: "cancel_pending", platforms: ["instagram"], cancel_attempts: 0, cancel_requested_at: at(-1), scheduled_for: at(600) },
+    ];
+    const rows = await listTakedowns();
+    expect(rows.map((r) => r.postId).sort()).toEqual(["failing", "soon", "stalled"]);
+    expect(rows.every((r) => r.cancelStalled)).toBe(true);
+  });
+});

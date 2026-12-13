@@ -10,11 +10,12 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 const cancelled: string[] = [];
 let providerUp = true;
+let providerError = "Ayrshare 503";
 let liveUrls: Record<string, string> | null = null;
 vi.mock("@/lib/social", () => ({
   ayrshareConfigured: () => true,
   cancelAtProvider: vi.fn(async (_p: string, id: string) => {
-    if (!providerUp) throw new Error("Ayrshare 503");
+    if (!providerUp) throw new Error(providerError);
     cancelled.push(id);
   }),
   providerPublishedUrls: vi.fn(async () => liveUrls),
@@ -24,6 +25,7 @@ const { consentCheck, recordConsent, retryPendingCancels, sweepExpiredConsent, w
 const CASE = "44444444-4444-4444-8444-444444444444";
 
 beforeEach(() => {
+  providerError = "Ayrshare 503";
   liveUrls = null;
   db = fakeDb({ scheduled_posts: [{ id: "p1", status: "cancel_pending", cancel_attempts: 0 }, { id: "p2", status: "cancel_pending", error: null, cancel_attempts: 0 }, { id: "p3", status: "cancel_pending", cancel_attempts: 0 }] });
   userCalls.length = 0;
@@ -98,6 +100,14 @@ describe("consent (app side)", () => {
     expect(await retryPendingCancels()).toEqual({ pending: 1, failures: 0 });
     expect(db.tables.scheduled_posts[0].status).toBe("cancelled");
     expect(cancelled).toEqual(["ayr-2"]);
+  });
+
+  it("a post the provider no longer has (404) is reconciled as cancelled, not retried forever", async () => {
+    db.tables.scheduled_posts = [{ id: "p1", practice_id: "pr", provider: "ayrshare", provider_post_id: "ayr-1", status: "cancel_pending", cancel_attempts: 4 }];
+    providerUp = false;
+    providerError = "Ayrshare /post: 404";
+    expect(await retryPendingCancels()).toEqual({ pending: 1, failures: 0 });
+    expect(db.tables.scheduled_posts[0]).toMatchObject({ status: "cancelled", error: expect.stringMatching(/not found at the provider/) });
   });
 
   it("the expiry sweep reuses the same cancellation, and surfaces DB failures", async () => {

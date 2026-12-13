@@ -112,7 +112,8 @@ export async function schedulePost(p: { practiceId: string; practiceName: string
         body: JSON.stringify(ayrsharePostBody({ caption: p.caption, platforms: p.platforms, mediaUrls: media.urls, scheduledFor: p.scheduledFor, isVideo: false, altText: item.body.altText })),
       });
       const now = p.scheduledFor.getTime() <= Date.now() + 60_000;
-      await db
+      // Guarded on "still queued": consent may have been withdrawn while the post was being sent.
+      const { data: kept } = await db
         .from("scheduled_posts")
         .update({
           provider_post_id: r.id ?? null,
@@ -121,7 +122,16 @@ export async function schedulePost(p: { practiceId: string; practiceName: string
           post_urls: Object.fromEntries((r.postIds ?? []).filter((x) => x.postUrl).map((x) => [x.platform, x.postUrl])),
           attempts: 1,
         })
-        .eq("id", row.id);
+        .eq("id", row.id)
+        .eq("status", "queued")
+        .select("id");
+      if (!kept?.length && r.id) {
+        // Withdrawn mid-send: the provider now has a post we must take back. Record it, then cancel there
+        // (pending until confirmed, so the poll retries if this attempt fails).
+        await db.from("scheduled_posts").update({ provider_post_id: r.id, status: "cancel_pending", cancel_requested_at: new Date().toISOString() }).eq("id", row.id);
+        const { cancelProviderPosts } = await import("@/lib/consent");
+        await cancelProviderPosts([{ id: row.id, practice_id: p.practiceId, provider: "ayrshare", provider_post_id: r.id, status: "cancel_pending" }]);
+      }
     }
   } catch (err) {
     await db.from("scheduled_posts").update({ status: "failed", error: (err as Error).message.slice(0, 300), attempts: 1 }).eq("id", row.id);

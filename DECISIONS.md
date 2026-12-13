@@ -157,3 +157,11 @@ Short log of choices made while building. Newest last.
 - **Previews stop after withdrawal.** The design download/preview route checks consent for in-Studio previews as well (any-use check; downloads also check the channel). Blocked campaign cards hide their previews. All clinical media, design and pack routes send `Cache-Control: private, no-store`, so nothing is served stale from a cache. The underlying clinical photos stay viewable: they are the practice's own clinical record, not marketing.
 - **Archived campaigns don't trap a case.** The scheduling check ignores blocked campaigns that are archived or failed, so archiving a dead blocked campaign after re-consent frees the case.
 - **Real-concurrency test.** `packages/db-tests/concurrency/revoke-race.sh` runs two real Postgres connections: withdrawal against a publish, in both orders. PGlite is single-connection and can't do this. It needs a real Postgres binary and a non-root user.
+- **Gemini review round 2 (adopted).**
+  - Pending cancels are flagged at once when the post is due within 15 minutes, after 2 failed attempts, or once pending for 15 minutes.
+  - A provider 404 reconciles as cancelled rather than retrying forever.
+  - Withdrawal while a post is being sent to Ayrshare is caught: the post-send update is guarded on "still queued", and otherwise the new provider post is cancelled.
+  - Photos from a case whose consent is missing, withdrawn or expired are visible only to clinicians and owners, not the marketing role.
+  - The publish worker only ever touches `queued` rows; `retryPendingCancels` is the sole reconciler for `cancel_pending`.
+- **Race test passed on real Postgres 17:** 7/7 checks. Withdrawal and publish serialise on the case row in both orders.
+- **Gemini's remaining pre-photo gate (ops, not code):** Inngest and `CRON_SECRET` must be live, otherwise nothing retries in the background. Separately, the Art. 28 data processing agreement and the privacy notice must be signed with each pilot practice.

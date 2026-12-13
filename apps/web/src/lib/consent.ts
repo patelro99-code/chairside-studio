@@ -95,13 +95,21 @@ export async function cancelProviderPosts(posts: CancelledPost[]): Promise<numbe
       await cancelAtProvider(p.practice_id, p.provider_post_id);
       await db.from("scheduled_posts").update({ status: "cancelled", error: "Consent withdrawn: cancelled at the provider" }).eq("id", p.id).eq("status", "cancel_pending");
     } catch (err) {
-      failures++;
       let live: Record<string, string> | null = null;
-      try {
-        if (ayrshareConfigured()) live = await providerPublishedUrls(p.practice_id, p.provider_post_id);
-      } catch {
-        // status unknown: keep pending
+      let gone = isNotFound(err);
+      if (!gone) {
+        try {
+          if (ayrshareConfigured()) live = await providerPublishedUrls(p.practice_id, p.provider_post_id);
+        } catch (e) {
+          gone = isNotFound(e); // otherwise status unknown: keep pending
+        }
       }
+      if (gone) {
+        // The provider no longer has it (deleted there, or expired): nothing can go out. Reconciled.
+        await db.from("scheduled_posts").update({ status: "cancelled", error: "Consent withdrawn: not found at the provider (already removed)" }).eq("id", p.id).eq("status", "cancel_pending");
+        continue;
+      }
+      failures++;
       const { data: row } = await db.from("scheduled_posts").select("cancel_attempts").eq("id", p.id).maybeSingle();
       const attempts = ((row?.cancel_attempts as number | undefined) ?? 0) + 1;
       if (live) {
@@ -118,6 +126,8 @@ export async function cancelProviderPosts(posts: CancelledPost[]): Promise<numbe
   }
   return failures;
 }
+
+const isNotFound = (e: unknown) => /\b404\b|not found/i.test((e as Error)?.message ?? "");
 
 /** Retry unconfirmed provider cancels (every poll). */
 export async function retryPendingCancels(): Promise<{ pending: number; failures: number }> {
