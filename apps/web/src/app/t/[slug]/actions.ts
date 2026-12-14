@@ -2,12 +2,16 @@
 
 import { submitEnquiry, type SubmitResult } from "@/lib/enquiries";
 
-export async function sendEnquiry(_prev: SubmitResult | null, form: FormData): Promise<SubmitResult> {
+/** What the visitor typed, handed back on an error so the form doesn't empty itself. */
+export type FormValues = { name: string; phone: string; email: string; treatment: string; window: string; existing: string; consent: boolean };
+export type FormState = (SubmitResult & { values?: FormValues }) | null;
+
+export async function sendEnquiry(_prev: FormState, form: FormData): Promise<FormState> {
   const v = (k: string) => {
     const x = form.get(k);
     return typeof x === "string" ? x : null;
   };
-  return submitEnquiry({
+  const r = await submitEnquiry({
     page: v("page") ?? "",
     via: v("via") || null,
     channel: v("c") === "qr" ? "qr" : v("c") === "link" ? "link" : null,
@@ -20,4 +24,9 @@ export async function sendEnquiry(_prev: SubmitResult | null, form: FormData): P
     consent: v("consent") ?? undefined,
     company: v("company") ?? "",
   });
+  if (r.ok) return r;
+  return {
+    ...r,
+    values: { name: v("name") ?? "", phone: v("phone") ?? "", email: v("email") ?? "", treatment: v("treatment") ?? "", window: v("window") ?? "any", existing: v("existing") ?? "no", consent: v("consent") === "on" },
+  };
 }

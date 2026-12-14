@@ -8,6 +8,7 @@ const field = "mt-1.5 w-full rounded-xl border border-line bg-white px-4 py-3 te
 
 export function EnquiryForm(p: { page: string; via: string | null; channel: string | null; treatment: Treatment; practiceName: string; buttonBg: string }) {
   const [state, action, pending] = useActionState(sendEnquiry, null);
+  const v = state && !state.ok ? state.values : undefined;
   if (state?.ok) {
     return (
       <div className="rounded-2xl border border-line bg-white p-8" role="status">
@@ -17,7 +18,7 @@ export function EnquiryForm(p: { page: string; via: string | null; channel: stri
     );
   }
   return (
-    <form action={action} className="rounded-2xl border border-line bg-white p-6 sm:p-8" noValidate>
+    <form key={v ? JSON.stringify(v) : "blank"} action={action} className="rounded-2xl border border-line bg-white p-6 sm:p-8" noValidate>
       <input type="hidden" name="page" value={p.page} />
       {p.via && <input type="hidden" name="via" value={p.via} />}
       {p.channel && <input type="hidden" name="c" value={p.channel} />}
@@ -33,22 +34,22 @@ export function EnquiryForm(p: { page: string; via: string | null; channel: stri
       <div className="mt-6 grid gap-5">
         <label className="block text-sm font-medium text-ink">
           Your name
-          <input name="name" required autoComplete="name" className={field} />
+          <input name="name" required autoComplete="name" defaultValue={v?.name} className={field} />
         </label>
         <div className="grid gap-5 sm:grid-cols-2">
           <label className="block text-sm font-medium text-ink">
             Phone
-            <input name="phone" type="tel" autoComplete="tel" className={field} />
+            <input name="phone" type="tel" autoComplete="tel" defaultValue={v?.phone} className={field} />
           </label>
           <label className="block text-sm font-medium text-ink">
             Email
-            <input name="email" type="email" autoComplete="email" className={field} />
+            <input name="email" type="email" autoComplete="email" defaultValue={v?.email} className={field} />
           </label>
         </div>
         <p className="-mt-2 text-xs text-slate">Give at least one, so reception can reach you.</p>
         <label className="block text-sm font-medium text-ink">
           Treatment you&apos;re asking about
-          <select name="treatment" defaultValue={p.treatment} className={field}>
+          <select name="treatment" defaultValue={v?.treatment || p.treatment} className={field}>
             {(Object.keys(TREATMENTS) as Treatment[]).map((t) => (
               <option key={t} value={t}>
                 {TREATMENTS[t]}
@@ -61,7 +62,7 @@ export function EnquiryForm(p: { page: string; via: string | null; channel: stri
           <div className="mt-2 flex flex-wrap gap-2">
             {Object.entries(CONTACT_WINDOWS).map(([k, label]) => (
               <label key={k} className="cursor-pointer rounded-full border border-line px-4 py-2 text-sm text-slate has-[:checked]:border-ink has-[:checked]:text-ink">
-                <input type="radio" name="window" value={k} defaultChecked={k === "any"} className="sr-only" />
+                <input type="radio" name="window" value={k} defaultChecked={k === (v?.window ?? "any")} className="sr-only" />
                 {label}
               </label>
             ))}
@@ -75,14 +76,14 @@ export function EnquiryForm(p: { page: string; via: string | null; channel: stri
               ["yes", "Yes"],
             ].map(([k, label]) => (
               <label key={k} className="cursor-pointer rounded-full border border-line px-4 py-2 text-sm text-slate has-[:checked]:border-ink has-[:checked]:text-ink">
-                <input type="radio" name="existing" value={k} defaultChecked={k === "no"} className="sr-only" />
+                <input type="radio" name="existing" value={k} defaultChecked={k === (v?.existing ?? "no")} className="sr-only" />
                 {label}
               </label>
             ))}
           </div>
         </fieldset>
         <label className="flex items-start gap-3 text-sm text-ink">
-          <input type="checkbox" name="consent" className="mt-0.5 h-4 w-4 shrink-0 accent-ink" />
+          <input type="checkbox" name="consent" defaultChecked={v?.consent} className="mt-0.5 h-4 w-4 shrink-0 accent-ink" />
           <span>
             I agree that {p.practiceName} may contact me about this enquiry using the details above. They won&apos;t be used for marketing, and are deleted when no longer
             needed.

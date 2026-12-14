@@ -172,13 +172,20 @@ export async function createLandingDraft(practiceId: string, userId: string, tre
   for (let attempt = 0; attempt < 5; attempt++) {
     const { data, error } = await db
       .from("landing_pages")
-      .insert({ practice_id: practiceId, slug: newSlug(8), treatment, kit_id: kitId, content, compliance, compliance_passed: compliance.passed, created_by: userId })
+      .insert({ practice_id: practiceId, slug: newSlug(8), treatment, kit_id: kitId, content, compliance, compliance_passed: compliance.passed, created_by: userId || null })
       .select("id")
       .single();
     if (data) return data.id as string;
     if (!error?.message.includes("duplicate")) throw new Error(error?.message ?? "Couldn't create the page");
   }
   throw new Error("Couldn't create the page, please retry.");
+}
+
+/** For autonomous campaigns: make sure a draft exists for the treatment, so a clinician only has to approve it. */
+export async function ensureLandingDraft(practiceId: string, treatment: Treatment, kitId: string | null): Promise<void> {
+  if (treatment === "general") return;
+  const { data } = await createAdminClient().from("landing_pages").select("id").eq("practice_id", practiceId).eq("treatment", treatment).neq("status", "archived").limit(1).maybeSingle();
+  if (!data) await createLandingDraft(practiceId, "", treatment, kitId);
 }
 
 export async function saveLandingDraft(practiceId: string, pageId: string, raw: unknown): Promise<ComplianceResult> {

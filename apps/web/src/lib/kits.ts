@@ -13,7 +13,7 @@ import {
   type ComplianceResult,
   type KitDeliverable,
 } from "@chairside/content";
-import { campaignLink } from "@/lib/enquiries";
+import { campaignLink, ensureLandingDraft } from "@/lib/enquiries";
 import { shortUrlFor } from "@/lib/links";
 
 const LINKED_FORMATS = ["leaflet", "tv_video", "newsletter", "follow_up_email", "gbp_post"];
@@ -116,6 +116,7 @@ async function buildKit(kitId: string, c: CaseRow, plan: KitDeliverable[]) {
   // One tagged link per linked format, so each scan or click is credited to the format that carried it.
   // Links point at the practice's approved treatment page when there is one, else its website.
   const treatment = treatmentForCase(c.case_type);
+  await ensureLandingDraft(c.practice_id, treatment, kitId).catch(() => undefined);
   const links = new Map<string, { id: string; slug: string } | null>();
   const linkFor = async (format: string) => {
     if (!LINKED_FORMATS.includes(format)) return null;

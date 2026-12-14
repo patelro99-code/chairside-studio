@@ -225,6 +225,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
 
   const { data: weekRows } = await supabase.from("value_summaries").select("*").eq("practice_id", practiceId).order("week_start", { ascending: false }).limit(6);
   const growth = growthStrip((weekRows ?? []) as WeekRow[]);
+  const { count: pagesToApprove } = await supabase.from("landing_pages").select("id", { count: "exact", head: true }).eq("practice_id", practiceId).eq("status", "draft");
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Europe/London" }).format(new Date()));
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
@@ -269,7 +270,8 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
         <span className="text-slate">
           <span className="font-display text-xl text-ink tabular-nums">{growth.observed.enquiries}</span> enquiries
         </span>
-        <span className={`ml-auto ${growth.unlogged ? "text-warn" : "text-slate"}`}>{growth.unlogged ? `${growth.unlogged} to log` : growth.observed.enquiries ? "Check-in up to date" : "Open Enquiries"}</span>
+        <span className={`ml-auto ${growth.unlogged || pagesToApprove ? "text-warn" : "text-slate"}`}>{[growth.unlogged ? `${growth.unlogged} to log` : null, pagesToApprove ? `${pagesToApprove} treatment page${pagesToApprove === 1 ? "" : "s"} to approve` : null].filter(Boolean).join(" · ") ||
+            (growth.observed.enquiries ? "Check-in up to date" : "Open Enquiries")}</span>
       </Link>
 
       {(clinicianCount ?? 0) === 0 || !practice.nhs_status ? (

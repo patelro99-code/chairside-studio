@@ -27,6 +27,7 @@ const FORMAT_LABEL: Record<string, string> = {
 
 function source(channel: string, format: string | null): string {
   if (channel === "direct") return "Visited the page directly";
+  if (format === "landing_page") return channel === "qr" ? "Scanned the practice's QR code for this page" : "Followed the practice's link to this page";
   const where = format ? FORMAT_LABEL[format] ?? format : "a campaign";
   return channel === "qr" ? `Scanned the QR on a ${where}` : `Followed the link in a ${where}`;
 }
