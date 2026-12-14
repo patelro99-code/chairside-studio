@@ -80,9 +80,9 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
         </span>
       </button>
 
-      <div className="mt-3 flex items-start justify-between gap-3 px-1">
+      <div className="mt-3 flex flex-col gap-2.5 px-1">
         <div className="min-w-0">
-          <p className="truncate text-[15px] font-medium">{item.topic}</p>
+          <p className="line-clamp-2 text-[15px] font-medium leading-snug">{item.topic}</p>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate/80">
             <span className={`h-1.5 w-1.5 rounded-full ${approved ? "bg-ok" : item.passed ? "bg-gold-deep" : "bg-warn"}`} />
             {item.formatLabel}
@@ -90,7 +90,7 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
             {when ? ` · ${new Date(when).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}` : ""}
           </p>
         </div>
-        <div className="relative flex shrink-0 items-center gap-1" ref={menuRef}>
+        <div className="relative flex items-center gap-1" ref={menuRef}>
           {primary && (
             <button onClick={primary.onClick} disabled={pending} className="h-8 rounded-full bg-ink px-3.5 text-xs font-medium text-surface hover:bg-ink/90 disabled:opacity-50">
               {pending ? "…" : primary.label}
@@ -100,7 +100,7 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
             ⋯
           </button>
           {menu && (
-            <div className="absolute right-0 top-9 z-20 w-48 rounded-2xl bg-enamel p-1.5 text-sm shadow-[0_24px_48px_-24px_rgba(27,37,51,0.35)] ring-1 ring-line">
+            <div className="absolute left-0 top-9 z-20 w-48 rounded-2xl bg-enamel p-1.5 text-sm shadow-[0_24px_48px_-24px_rgba(27,37,51,0.35)] ring-1 ring-line">
               {[
                 ["Edit design", () => setEditing(true)],
                 ["Tweak with a prompt", () => setMode("tweak")],

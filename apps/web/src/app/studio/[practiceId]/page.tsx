@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OpenCreateLink } from "./open-create";
 import {
   AESTHETICS,
   badgeFor,
@@ -244,9 +245,9 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
           <Link href={`/studio/${practiceId}/photos`} className="rounded-full px-4 py-2 text-sm font-medium ring-1 ring-ink/15 hover:ring-ink/35">
             Photos
           </Link>
-          <a href="#create" className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-surface hover:bg-ink/90">
+          <OpenCreateLink className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-surface hover:bg-ink/90">
             Create something new
-          </a>
+          </OpenCreateLink>
         </div>
       </header>
 

@@ -200,3 +200,8 @@ Short log of choices made while building. Newest last.
 - /login: private-portal split screen. Studio: greeting, feed-first, editorial kit cards, calendar "Schedule", collapsed "Create something new". Master Console: sidebar nav, serif KPIs, unified status pills, quota bars, legacy table/heading styles fixed (selectors previously never matched `main.legacy`).
 - Styling, copy and fonts only: no schema, RLS, consent, lock, compliance or gate changes. 540 tests, 7/7 race checks, strict typecheck and build green.
 - CRON_SECRET set in Vercel (sensitive) so the daily sweep runs; Inngest still needs the owner's account for minute-level jobs.
+
+## 2026-12-14 — Beta run-through fixes
+- "Create something new" in the Studio header now opens the collapsed create panel (client opener), rather than only jumping to it.
+- Design cards stack the title above the actions so narrow grid columns no longer truncate titles to a few letters.
+- Live run-through: campaign generation, Video studio clip load and looks all worked on production. The Chrome session dropped before a video export could be recorded.
