@@ -1,0 +1,66 @@
+import Link from "next/link";
+import { requirePractice } from "@/lib/practice";
+import { createClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Photos · Arc" };
+
+const CLINICAL = new Set(["intraoral", "extraoral", "smile", "radiograph"]);
+
+export default async function PhotosPage({ params }: { params: Promise<{ practiceId: string }> }) {
+  const { practiceId } = await params;
+  await requirePractice(practiceId);
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("media_assets")
+    .select("id, title, kind, clinical_lock, illustrative, created_at")
+    .eq("practice_id", practiceId)
+    .eq("bucket", "clinical-media")
+    .eq("status", "ready")
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(120);
+  const rows = data ?? [];
+  const groups = [
+    { title: "Team, practice and library", hint: "Edit freely: crop, filters, light and AI tools.", rows: rows.filter((r) => !r.clinical_lock && !CLINICAL.has(r.kind as string)) },
+    { title: "Clinical", hint: "Crop, rotate and flip only. Results are never retouched.", rows: rows.filter((r) => r.clinical_lock || CLINICAL.has(r.kind as string)) },
+  ];
+  return (
+    <main className="mx-auto max-w-6xl px-5 pb-24 pt-8 sm:px-8">
+      <h1 className="font-display text-4xl font-semibold sm:text-5xl">Photos</h1>
+      <p className="mt-3 max-w-2xl text-lg text-stone-600">Edit any photo Arc uses in your designs. Your originals are always kept, so you can go back at any time.</p>
+      {!rows.length && (
+        <p className="mt-10 max-w-md text-stone-600">
+          No photos yet. Drop some onto the prompt on the{" "}
+          <Link href={`/studio/${practiceId}`} className="font-medium text-accent underline underline-offset-4">
+            Studio home
+          </Link>
+          , or connect a photo folder in Settings.
+        </p>
+      )}
+      {groups.map(
+        (g) =>
+          g.rows.length > 0 && (
+            <section key={g.title} className="mt-12">
+              <h2 className="font-display text-2xl font-semibold">{g.title}</h2>
+              <p className="mt-1 text-sm text-stone-600">{g.hint}</p>
+              <ul className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                {g.rows.map((r) => (
+                  <li key={r.id as string}>
+                    <Link href={`/studio/${practiceId}/photos/${r.id}`} className="group block">
+                      <span className="block overflow-hidden rounded-2xl bg-white ring-1 ring-line group-hover:ring-stone-400">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={`/app/${practiceId}/media/file/${r.id}/thumb`} alt="" loading="lazy" className="aspect-square w-full object-cover" />
+                      </span>
+                      <span className="mt-2 block truncate text-sm">{(r.title as string | null) ?? "Photo"}</span>
+                      {r.illustrative && <span className="text-xs text-stone-500">Arc library</span>}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ),
+      )}
+    </main>
+  );
+}

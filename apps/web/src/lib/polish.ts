@@ -32,9 +32,19 @@ export async function polishAsset(assetId: string, captureSource: CaptureSource 
   }
 }
 
-/** The best current image for rendering: the polished derivative if fresh, else the edited photo. */
+/**
+ * The best current image for rendering: the practice's own look or AI edit (non-clinical photos only),
+ * else the automatic polish, else the framed photo.
+ */
 export async function readBestImage(assetId: string): Promise<{ bytes: Buffer; contentType: string } | null> {
   const db = createAdminClient();
+  for (const kind of ["styled", "ai_edit"] as const) {
+    const { data: s } = await db.from("media_derivatives").select("storage_path").eq("asset_id", assetId).eq("kind", kind).is("superseded_at", null).maybeSingle();
+    if (s?.storage_path) {
+      const { data: blob } = await db.storage.from("clinical-media").download(s.storage_path as string);
+      if (blob) return { bytes: Buffer.from(await blob.arrayBuffer()), contentType: blob.type || "image/jpeg" };
+    }
+  }
   const { data: d } = await db.from("media_derivatives").select("storage_path").eq("asset_id", assetId).eq("kind", "polished").is("superseded_at", null).maybeSingle();
   if (d?.storage_path) {
     const { data: blob } = await db.storage.from("clinical-media").download(d.storage_path);

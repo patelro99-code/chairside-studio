@@ -156,3 +156,73 @@ export function wrapText(text: string, maxWidth: number, measure: (s: string) =>
   }
   return lines;
 }
+
+/* ---------- Multi-clip sequences and captions ---------- */
+
+export interface ClipSpan {
+  start: number;
+  end: number;
+}
+
+export type SeqPhase =
+  | { kind: "intro"; p: number }
+  | { kind: "clip"; index: number; clipTime: number; p: number; showName: number; showQuote: number; outStart: number }
+  | { kind: "outro"; p: number };
+
+const len = (c: ClipSpan) => Math.max(0.1, c.end - c.start);
+export const sequenceClipSeconds = (clips: ClipSpan[]) => clips.reduce((n, c) => n + len(c), 0);
+export const sequenceSeconds = (clips: ClipSpan[]) => INTRO_SECONDS + sequenceClipSeconds(clips) + OUTRO_SECONDS;
+
+/** Where we are at output time t across several trimmed clips played back to back. */
+export function sequencePhase(t: number, clips: ClipSpan[], quoteFrom = 0.45): SeqPhase {
+  if (t < INTRO_SECONDS) return { kind: "intro", p: t / INTRO_SECONDS };
+  const total = sequenceClipSeconds(clips);
+  const ct = t - INTRO_SECONDS;
+  if (ct >= total || !clips.length) return { kind: "outro", p: Math.min(1, Math.max(0, ct - total) / OUTRO_SECONDS) };
+  const fade = (x: number) => Math.min(1, Math.max(0, x / 0.4));
+  const showName = Math.min(fade(ct - 0.3), fade(NAME_SECONDS - ct));
+  const qStart = total * quoteFrom;
+  const showQuote = total > 6 ? Math.min(fade(ct - qStart), fade(total - 0.3 - ct)) : 0;
+  let acc = 0;
+  for (let i = 0; i < clips.length; i++) {
+    const l = len(clips[i]);
+    if (ct < acc + l) return { kind: "clip", index: i, clipTime: clips[i].start + (ct - acc), p: ct / total, showName, showQuote, outStart: INTRO_SECONDS + acc };
+    acc += l;
+  }
+  return { kind: "outro", p: 0 };
+}
+
+export interface Caption {
+  start: number; // output seconds
+  end: number;
+  text: string;
+}
+
+/** Maps per-clip transcript segments (source seconds) onto the output timeline, dropping trimmed parts. */
+export function mapCaptions(perClip: Array<Array<{ start: number; end: number; text: string }>>, clips: ClipSpan[]): Caption[] {
+  const out: Caption[] = [];
+  let acc = INTRO_SECONDS;
+  clips.forEach((c, i) => {
+    for (const s of perClip[i] ?? []) {
+      const a = Math.max(s.start, c.start);
+      const b = Math.min(s.end, c.end);
+      const text = s.text.trim();
+      if (b - a > 0.15 && text) out.push({ start: acc + (a - c.start), end: acc + (b - c.start), text });
+    }
+    acc += len(c);
+  });
+  return out;
+}
+
+export const captionAt = (t: number, captions: Caption[]): string | null => captions.find((c) => t >= c.start && t < c.end)?.text ?? null;
+
+/** Splits long transcript segments into short on-screen lines (about 6 words), timed proportionally. */
+export function chunkCaptions(caps: Caption[], maxWords = 6): Caption[] {
+  return caps.flatMap((c) => {
+    const words = c.text.split(/\s+/).filter(Boolean);
+    if (words.length <= maxWords) return [c];
+    const n = Math.ceil(words.length / maxWords);
+    const d = (c.end - c.start) / n;
+    return Array.from({ length: n }, (_, i) => ({ start: c.start + i * d, end: c.start + (i + 1) * d, text: words.slice(i * maxWords, (i + 1) * maxWords).join(" ") }));
+  });
+}

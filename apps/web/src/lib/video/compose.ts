@@ -3,7 +3,8 @@
  * Runs entirely on the user's device (no server video stack), so patient footage never leaves it.
  * Only global, whole-frame adjustments exist here: nothing retouches faces or teeth.
  */
-import { coverRect, END_CARD_SECONDS, INTRO_SECONDS, layersAt, pickMimeType, type Shot, testimonialPhase, wrapText } from "./timeline";
+import { type Look, lookToFilter } from "@chairside/content/look";
+import { type Caption, captionAt, type ClipSpan, coverRect, END_CARD_SECONDS, INTRO_SECONDS, layersAt, sequencePhase, pickMimeType, type Shot, testimonialPhase, wrapText } from "./timeline";
 
 export interface Brand {
   practiceName: string;
@@ -44,7 +45,7 @@ export function drawSource(ctx: CanvasRenderingContext2D, src: Src, w: number, h
   ctx.save();
   if (mismatch > fitAbove) {
     const bg = coverRect(sw, sh, w, h, { scale: 1.15, dx: 0, dy: 0 });
-    ctx.filter = `blur(${Math.round(w / 28)}px) brightness(0.6) saturate(1.1)`;
+    ctx.filter = `blur(${Math.round(w / 28)}px) brightness(0.6) saturate(1.1)${filter !== "none" ? ` ${filter}` : ""}`;
     ctx.drawImage(src, bg.x, bg.y, bg.w, bg.h);
     const fit = Math.min(w / sw, h / sh) * l.scale;
     ctx.filter = filter;
@@ -289,6 +290,153 @@ export function drawTestimonialFrame(
     ctx.restore();
   }
   drawDisclosure(ctx, w, h, brand);
+}
+
+/* ---------- Edited video (multi-clip, look, captions) ---------- */
+
+export interface EditFrameOpts {
+  videos: HTMLVideoElement[];
+  clips: ClipSpan[];
+  brand: Brand;
+  text: TestimonialText;
+  look: Look;
+  fill: boolean;
+  captions: Caption[];
+}
+
+function vignetteOver(ctx: CanvasRenderingContext2D, w: number, h: number, amount: number) {
+  if (amount <= 0) return;
+  const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.hypot(w, h) / 2);
+  g.addColorStop(0, "rgba(0,0,0,0)");
+  g.addColorStop(1, `rgba(0,0,0,${(amount * 0.6).toFixed(3)})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+}
+
+export function drawEditFrame(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, o: EditFrameOpts) {
+  const ph = sequencePhase(t, o.clips);
+  const unit = Math.min(w, h);
+  const filter = lookToFilter(o.look);
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, w, h);
+  const first = o.videos[0];
+  if (!first) return;
+
+  if (ph.kind === "intro") {
+    drawSource(ctx, first, w, h, { scale: 1.08 - 0.04 * ph.p, dx: 0, dy: 0 }, `blur(${Math.round(unit / 40)}px) brightness(0.5)`);
+    const a = Math.min(1, ph.p * 3) * Math.min(1, (1 - ph.p) * 6 + 0.001);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    const x = w * 0.08;
+    let y = h * 0.4;
+    ctx.fillStyle = o.brand.accent;
+    ctx.fillRect(x, y - unit * 0.05, unit * 0.12 * Math.min(1, ph.p * 2.5), unit * 0.012);
+    ctx.fillStyle = "#fff";
+    ctx.font = `700 ${Math.round(unit * 0.085)}px ${displayFamily()}`;
+    for (const line of wrapText(o.text.title, w * 0.84, (s) => ctx.measureText(s).width, 3)) {
+      ctx.fillText(line, x, y);
+      y += unit * 0.1;
+    }
+    ctx.font = `500 ${Math.round(unit * 0.036)}px ${fontFamily()}`;
+    ctx.fillStyle = "rgba(255,255,255,0.82)";
+    ctx.fillText(o.brand.practiceName, x, y + unit * 0.02);
+    ctx.restore();
+    drawDisclosure(ctx, w, h, o.brand);
+    return;
+  }
+
+  if (ph.kind === "outro") {
+    const last = o.videos[o.videos.length - 1];
+    drawSource(ctx, last, w, h, { scale: 1, dx: 0, dy: 0 }, filter);
+    ctx.globalAlpha = Math.min(1, ph.p * 5);
+    drawEndCard(ctx, w, h, o.brand, ph.p);
+    ctx.globalAlpha = 1;
+    drawDisclosure(ctx, w, h, o.brand);
+    return;
+  }
+
+  const v = o.videos[ph.index] ?? first;
+  drawSource(ctx, v, w, h, { scale: 1 + 0.03 * ph.p, dx: 0, dy: 0 }, filter, o.fill ? 99 : 0.55);
+  vignetteOver(ctx, w, h, o.look.vignette);
+  const inFade = Math.min(1, (t - INTRO_SECONDS) / 0.4);
+  if (inFade < 1) {
+    ctx.fillStyle = `rgba(0,0,0,${0.5 * (1 - inFade)})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+  const band = disclosureHeight(ctx, w, h, o.brand);
+  const caption = captionAt(t, o.captions);
+
+  if (ph.showName > 0 && o.text.firstName) {
+    ctx.save();
+    ctx.globalAlpha = ph.showName;
+    const fs = Math.round(unit * 0.046);
+    ctx.font = `700 ${fs}px ${fontFamily()}`;
+    const nameW = ctx.measureText(o.text.firstName).width;
+    ctx.font = `500 ${Math.round(fs * 0.72)}px ${fontFamily()}`;
+    const subW = o.text.treatment ? ctx.measureText(o.text.treatment).width : 0;
+    const bw = Math.max(nameW, subW) + unit * 0.09;
+    const bh = o.text.treatment ? fs * 2.5 : fs * 1.7;
+    const x = w * 0.06 - (1 - ph.showName) * unit * 0.04;
+    const y = h * 0.12;
+    ctx.fillStyle = "rgba(255,255,255,0.94)";
+    roundRect(ctx, x, y, bw, bh, unit * 0.02);
+    ctx.fill();
+    ctx.fillStyle = o.brand.accent;
+    ctx.fillRect(x, y + unit * 0.02, unit * 0.012, bh - unit * 0.04);
+    ctx.textBaseline = "top";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#0f172a";
+    ctx.font = `700 ${fs}px ${fontFamily()}`;
+    ctx.fillText(o.text.firstName, x + unit * 0.045, y + fs * 0.35);
+    if (o.text.treatment) {
+      ctx.fillStyle = "#475569";
+      ctx.font = `500 ${Math.round(fs * 0.72)}px ${fontFamily()}`;
+      ctx.fillText(o.text.treatment, x + unit * 0.045, y + fs * 1.45);
+    }
+    ctx.restore();
+  }
+
+  if (caption) {
+    ctx.save();
+    const fs = Math.round(unit * 0.05);
+    ctx.font = `700 ${fs}px ${fontFamily()}`;
+    const lines = wrapText(caption, w * 0.84, (s) => ctx.measureText(s).width, 2);
+    const lh = fs * 1.25;
+    const bh = lines.length * lh + fs * 0.6;
+    const y = h - band - bh - unit * 0.06;
+    const bw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + fs * 1.2;
+    ctx.fillStyle = "rgba(0,0,0,0.62)";
+    roundRect(ctx, (w - bw) / 2, y, bw, bh, fs * 0.4);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    lines.forEach((l, i) => ctx.fillText(l, w / 2, y + fs * 0.3 + i * lh));
+    ctx.restore();
+  } else if (ph.showQuote > 0 && o.text.quote.trim()) {
+    ctx.save();
+    ctx.globalAlpha = ph.showQuote;
+    const fs = Math.round(unit * 0.058);
+    ctx.font = `700 ${fs}px ${displayFamily()}`;
+    const lines = wrapText(`\u201C${o.text.quote.trim().replace(/^["\u201C]|["\u201D]$/g, "")}\u201D`, w * 0.8, (s) => ctx.measureText(s).width, 4);
+    const lh = fs * 1.22;
+    const bh = lines.length * lh + unit * 0.08;
+    const y = h - band - bh - unit * 0.05;
+    const g = ctx.createLinearGradient(0, y - unit * 0.15, 0, h);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(0.35, "rgba(0,0,0,0.55)");
+    g.addColorStop(1, "rgba(0,0,0,0.7)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y - unit * 0.15, w, h - y + unit * 0.15);
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    lines.forEach((l, i) => ctx.fillText(l, w / 2, y + unit * 0.04 + i * lh));
+    ctx.restore();
+  }
+  drawDisclosure(ctx, w, h, o.brand);
 }
 
 /* ---------- Recording ---------- */

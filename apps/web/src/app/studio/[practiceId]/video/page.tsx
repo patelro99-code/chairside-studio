@@ -1,4 +1,5 @@
 import { FORMATS, framesFor, type ContentBody, type ContentFormat } from "@chairside/content";
+import { allowanceFor, providers } from "@/lib/ai-media";
 import { requirePractice } from "@/lib/practice";
 import { createClient } from "@/lib/supabase/server";
 import { loadTestimonialCases, loadVideoBrand } from "@/lib/testimonials";
@@ -14,9 +15,10 @@ export default async function VideoPage({ params, searchParams }: { params: Prom
   const { item: focus } = await searchParams;
   const { role } = await requirePractice(practiceId);
   const supabase = await createClient();
-  const [brand, cases, { data: items }] = await Promise.all([
+  const [brand, cases, allowance, { data: items }] = await Promise.all([
     loadVideoBrand(practiceId),
     loadTestimonialCases(practiceId),
+    allowanceFor(practiceId),
     supabase.from("content_items").select("id, format, topic, body, status, updated_at").eq("practice_id", practiceId).in("format", MOTION_FORMATS).neq("status", "archived").order("created_at", { ascending: false }).limit(24),
   ]);
   const designs: DesignChoice[] = (items ?? []).map((r) => {
@@ -32,14 +34,19 @@ export default async function VideoPage({ params, searchParams }: { params: Prom
       frames: frames.map((_, i) => `${base}/frame-${i}.png?v=${v}`),
       thumb: `${base}/frame-0.svg?inline=1&v=${v}`,
       name: (r.topic as string).slice(0, 40),
+      script: frames
+        .map((f) => [f.heading, f.body].filter(Boolean).join(". "))
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .slice(0, 1000),
     };
   });
   const canExportTestimonials = role === "owner" || role === "clinician" || role === "super_admin";
   return (
     <main className="mx-auto max-w-6xl px-5 pb-24 pt-8 sm:px-8">
       <h1 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl">Video studio</h1>
-      <p className="mt-3 max-w-2xl text-lg text-stone-600">Turn a patient&apos;s phone video into a polished testimonial, or bring any design to life as a Reel. Everything is edited on this computer: patient footage is never uploaded.</p>
-      <VideoStudio practiceId={practiceId} brand={brand} cases={cases} designs={designs} focus={focus ?? null} canExportTestimonials={canExportTestimonials} />
+      <p className="mt-3 max-w-2xl text-lg text-stone-600">Join and trim clips, set the look, add captions, words and your closing card, or turn any design into a Reel with a voiceover. Patient footage is edited on this computer and never uploaded.</p>
+      <VideoStudio practiceId={practiceId} brand={brand} cases={cases} designs={designs} focus={focus ?? null} canExportTestimonials={canExportTestimonials} voice={{ on: providers().elevenlabs, ...allowance.voiceover }} />
     </main>
   );
 }

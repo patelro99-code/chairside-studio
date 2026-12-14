@@ -73,3 +73,58 @@ describe("testimonial timeline", () => {
     expect(wrapText("Short", 100, (s) => s.length)).toEqual(["Short"]);
   });
 });
+
+import { captionAt, chunkCaptions, mapCaptions, sequencePhase, sequenceSeconds } from "@/lib/video/timeline";
+
+describe("multi-clip sequences", () => {
+  const clips = [
+    { start: 2, end: 6 },
+    { start: 10, end: 13 },
+  ];
+  it("plays clips back to back between intro and outro", () => {
+    expect(sequenceSeconds(clips)).toBeCloseTo(INTRO_SECONDS + 7 + OUTRO_SECONDS);
+    expect(sequencePhase(INTRO_SECONDS + 1, clips)).toMatchObject({ kind: "clip", index: 0, clipTime: 3 });
+    expect(sequencePhase(INTRO_SECONDS + 5, clips)).toMatchObject({ kind: "clip", index: 1, clipTime: 11, outStart: INTRO_SECONDS + 4 });
+    expect(sequencePhase(INTRO_SECONDS + 7.5, clips).kind).toBe("outro");
+  });
+  it("matches the single-clip timeline", () => {
+    for (const t of [0.5, 3, 9, 20]) {
+      const a = testimonialPhase(t, 1, 12);
+      const b = sequencePhase(t, [{ start: 1, end: 12 }]);
+      expect(b.kind).toBe(a.kind);
+      if (a.kind === "clip" && b.kind === "clip") expect(b.clipTime).toBeCloseTo(a.clipTime);
+    }
+  });
+});
+
+describe("captions", () => {
+  const clips = [
+    { start: 2, end: 6 },
+    { start: 10, end: 13 },
+  ];
+  it("maps transcript times onto the edit and drops trimmed speech", () => {
+    const caps = mapCaptions(
+      [
+        [
+          { start: 0, end: 1.5, text: "cut away" },
+          { start: 2.5, end: 4, text: "I was nervous" },
+        ],
+        [{ start: 11, end: 12, text: "now I smile" }],
+      ],
+      clips,
+    );
+    expect(caps).toEqual([
+      { start: INTRO_SECONDS + 0.5, end: INTRO_SECONDS + 2, text: "I was nervous" },
+      { start: INTRO_SECONDS + 5, end: INTRO_SECONDS + 6, text: "now I smile" },
+    ]);
+    expect(captionAt(INTRO_SECONDS + 1, caps)).toBe("I was nervous");
+    expect(captionAt(INTRO_SECONDS + 3, caps)).toBeNull();
+  });
+  it("splits long lines into short timed chunks", () => {
+    const c = chunkCaptions([{ start: 0, end: 4, text: "one two three four five six seven eight" }], 4);
+    expect(c).toEqual([
+      { start: 0, end: 2, text: "one two three four" },
+      { start: 2, end: 4, text: "five six seven eight" },
+    ]);
+  });
+});

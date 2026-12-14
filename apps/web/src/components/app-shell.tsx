@@ -29,6 +29,9 @@ export async function AppShell({ practiceId, children, legacy = false }: { pract
               <Link href={`/studio/${practice.id}/video`} className="rounded-full px-3 py-1.5 text-stone-600 hover:bg-white hover:text-ink">
                 Video studio
               </Link>
+              <Link href={`/studio/${practice.id}/photos`} className="rounded-full px-3 py-1.5 text-stone-600 hover:bg-white hover:text-ink">
+                Photos
+              </Link>
             </nav>
           </div>
           <div className="flex items-center gap-2">

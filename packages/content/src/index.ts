@@ -8,6 +8,7 @@ export * from "./qr";
 export * from "./integrations";
 export * from "./library";
 export * from "./stock";
+export * from "./look";
 export * from "./autopilot";
 export * from "./orchestrator";
 export * from "./design";
