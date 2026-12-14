@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requirePractice } from "@/lib/practice";
 import { createClient } from "@/lib/supabase/server";
+import { PhotoDrop } from "./photo-drop";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Photos · Arc" };
@@ -9,7 +10,7 @@ const CLINICAL = new Set(["intraoral", "extraoral", "smile", "radiograph"]);
 
 export default async function PhotosPage({ params }: { params: Promise<{ practiceId: string }> }) {
   const { practiceId } = await params;
-  await requirePractice(practiceId);
+  const { role } = await requirePractice(practiceId);
   const supabase = await createClient();
   const { data } = await supabase
     .from("media_assets")
@@ -29,13 +30,14 @@ export default async function PhotosPage({ params }: { params: Promise<{ practic
     <main className="mx-auto max-w-6xl px-5 pb-24 pt-8 sm:px-8">
       <h1 className="font-display text-4xl font-semibold sm:text-5xl">Photos</h1>
       <p className="mt-3 max-w-2xl text-lg text-stone-600">Edit any photo Arc uses in your designs. Your originals are always kept, so you can go back at any time.</p>
+      <PhotoDrop practiceId={practiceId} canUpload={role !== "marketing"} />
       {!rows.length && (
         <p className="mt-10 max-w-md text-stone-600">
-          No photos yet. Drop some onto the prompt on the{" "}
-          <Link href={`/studio/${practiceId}`} className="font-medium text-accent underline underline-offset-4">
-            Studio home
+          No photos yet. Drag some in above, or connect a photo folder in{" "}
+          <Link href={`/studio/${practiceId}?settings=1`} className="font-medium text-accent underline underline-offset-4">
+            Settings
           </Link>
-          , or connect a photo folder in Settings.
+          .
         </p>
       )}
       {groups.map(
