@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { approveKitAction, confirmPhotos, requestEdit, setKitThemeAction, withdrawCaseConsent } from "./actions";
+import { approveKitAction, confirmPhotos, requestEdit, setKitThemeAction, unblockKitAction, withdrawCaseConsent } from "./actions";
 import { AssetCard, type CardItem } from "./asset-card";
 import type { EditorConfig } from "./editor-sheet";
 
@@ -141,6 +141,26 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
         <div className="mx-8 mt-6 rounded-xl border border-bad/25 bg-bad-soft px-5 py-4 text-sm text-bad" role="status">
           <strong>Blocked:</strong> {kit.consentBlocked}. Nothing from this campaign can be scheduled, downloaded or sent to an editor. Anything already posted
           should be taken down.
+          {canApproveClinical && (
+            <p className="mt-3 text-ink">
+              If the patient has consented again, you can{" "}
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    const r = await unblockKitAction(practiceId, kit.id, "Patient consented again");
+                    setMsg({ ok: r.ok, text: r.message });
+                    router.refresh();
+                  })
+                }
+                className="font-medium underline underline-offset-2 disabled:opacity-50"
+              >
+                unblock this campaign
+              </button>
+              . Its approved designs go back for review.
+            </p>
+          )}
         </div>
       )}
 
@@ -255,7 +275,7 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
           </span>
         )}
         {kit.openRequests.length > 0 && <span className="text-xs text-slate/80">{kit.openRequests.length} edit request{kit.openRequests.length === 1 ? "" : "s"} with our team</span>}
-        {msg && <p className={`w-full text-sm ${msg.ok ? "text-emerald-800" : "text-rose-800"}`}>{msg.text}</p>}
+        {msg && <p className={`w-full text-sm ${msg.ok ? "text-ok" : "text-bad"}`}>{msg.text}</p>}
         {photos && (
           <div className="w-full rounded-xl border border-warn/25 bg-warn-soft px-5 py-4 text-sm text-ink">
             Check the photos in this campaign show nothing that identifies the patient (no full face unless they consented, no names or charts).

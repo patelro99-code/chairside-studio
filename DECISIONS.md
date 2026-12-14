@@ -205,3 +205,9 @@ Short log of choices made while building. Newest last.
 - "Create something new" in the Studio header now opens the collapsed create panel (client opener), rather than only jumping to it.
 - Design cards stack the title above the actions so narrow grid columns no longer truncate titles to a few letters.
 - Live run-through: campaign generation, Video studio clip load and looks all worked on production. The Chrome session dropped before a video export could be recorded.
+
+## 2026-12-14: Phase 0 of the revenue OS RFC (security and consent fixes)
+- **Case photos: allowlist, live consent.** The media route now lets only `owner` and `clinician` see a case photo when consent isn't live. Every other role (marketing, platform admin, any future role) is refused. Consent is read live through `public.case_consent_active()` (service role only), not the stored `consent_status`, which the sweep updates on each poll. A failed lookup refuses.
+- **Mid-send revoke** has a DB test for the exact fallback: revoke cancels a queued post with no provider id yet, then the app records the id and moves it to `cancel_pending` without tripping C2.
+- **Short-link salt fails closed.** Without `LINK_HASH_SALT` (16+ chars), links still redirect so printed QR codes never break, but unique visitors are not counted. The old fallback to the service key or a fixed string is gone. A new salt was set in Vercel; that day's unique-visitor counts restart.
+- **Explicit unblock.** `unblock_campaign_kit` (owner or clinician) works only once consent is live again. It returns approved designs to draft and the kit to review, and records who unblocked it and why. Re-consent alone still never unblocks.

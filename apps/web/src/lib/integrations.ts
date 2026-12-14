@@ -125,6 +125,14 @@ export function integrationStatuses(): IntegrationStatus[] {
       sandboxBehaviour: "The built-in Studio editor handles edits; the Canva button shows as coming soon.",
     },
     {
+      key: "link_salt",
+      label: "Short-link visitor counting (secret salt)",
+      live: (process.env.LINK_HASH_SALT?.trim().length ?? 0) >= 16,
+      required: false,
+      envVars: ["LINK_HASH_SALT"],
+      sandboxBehaviour: "Links and QR codes still redirect, but unique visitors are not counted.",
+    },
+    {
       key: "pexels",
       label: "Arc photo library (Pexels, free licence)",
       live: has("PEXELS_API_KEY"),

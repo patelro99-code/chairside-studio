@@ -20,8 +20,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
   const ua = req.headers.get("user-agent") ?? "";
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim();
   const day = new Date().toISOString().slice(0, 10);
-  const salt = process.env.LINK_HASH_SALT ?? process.env.SUPABASE_SECRET_KEY ?? "chairside";
-  const visitor = ip ? createHash("sha256").update(`${salt}|${day}|${ip}|${ua}`).digest("hex") : null;
+  // Fails closed: without its own secret salt, unique visitors are not counted (the redirect still works,
+  // so printed QR codes never break). A guessable salt would make the daily hash reversible.
+  const salt = process.env.LINK_HASH_SALT;
+  const visitor = ip && salt && salt.length >= 16 ? createHash("sha256").update(`${salt}|${day}|${ip}|${ua}`).digest("hex") : null;
   let referrerHost: string | null = null;
   try {
     referrerHost = req.headers.get("referer") ? new URL(req.headers.get("referer")!).host : null;

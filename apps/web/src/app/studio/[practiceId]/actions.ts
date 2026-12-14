@@ -223,6 +223,18 @@ export async function declineCase(practiceId: string, caseId: string): Promise<S
   return { ok: true, message: "Kept out of marketing." };
 }
 
+/** Unblock a campaign after the patient has consented again. Approved designs go back for review. */
+export async function unblockKitAction(practiceId: string, kitId: string, note: string | null): Promise<StudioResult> {
+  await requirePracticeRole(practiceId, [...CLINICAL]);
+  if (!uuid.safeParse(kitId).success) return { ok: false, message: "Campaign not found." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("unblock_campaign_kit", { p_kit_id: kitId, p_note: note ? note.slice(0, 300) : null });
+  if (error) return { ok: false, message: error.message.replace(/^consent:\s*/, "") };
+  revalidatePath(`/studio/${practiceId}`);
+  const demoted = (data as { demoted_items?: number } | null)?.demoted_items ?? 0;
+  return { ok: true, message: demoted ? `Unblocked. ${demoted} approved design${demoted === 1 ? "" : "s"} went back for review.` : "Unblocked. Review the campaign again before scheduling." };
+}
+
 // --- Phase 5: campaign review ---
 
 export async function approveKitAction(practiceId: string, kitId: string): Promise<import("@/lib/kit-review").KitApproveResult> {
