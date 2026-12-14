@@ -7,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * each automation reads Active, Fallback, Waiting on <ENV>, Overdue or Failing.
  */
 
-export const AUTOMATIONS = ["cloud_webhook", "cloud_poll", "channel_renewal", "daily_cron", "job_queue", "social_publish", "weekly_autopilot", "video_pipeline", "vision"] as const;
+export const AUTOMATIONS = ["cloud_webhook", "cloud_poll", "channel_renewal", "daily_cron", "job_queue", "social_publish", "weekly_autopilot", "video_pipeline", "vision", "enquiry_retention"] as const;
 export type AutomationName = (typeof AUTOMATIONS)[number];
 
 export interface Heartbeat {
@@ -105,6 +105,13 @@ export function automationStatuses(env: Env, beats: Heartbeat[], now = new Date(
     everyMin: 24 * 60,
     schedule: "Daily 05:40 UTC",
     note: "Vercel calls /api/cron/cloud with the secret; without it the route refuses every call.",
+  });
+  add("enquiry_retention", "Enquiry contact retention", {
+    configured: cron || inngest,
+    missing: cron || inngest ? [] : ["CRON_SECRET"],
+    everyMin: 24 * 60,
+    schedule: "Daily, with the cron",
+    note: "Erases enquiry contact details 60 days after a closed outcome and 180 days after the last update if still open.",
   });
   add("social_publish", "Scheduled social posts", {
     configured: social && inngest,

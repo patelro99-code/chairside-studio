@@ -8,7 +8,15 @@ export function shortUrlFor(slug: string): string {
 }
 
 /** Practice-owned short link (first-party, so scans are counted without a third party). */
-export async function createShortLink(p: { practiceId: string; userId: string; destination: string; label?: string | null; contentItemId?: string | null; campaign?: string }) {
+export interface LinkTags {
+  kitId: string | null;
+  format: string | null;
+  treatment: string | null;
+  hookAngle: string | null;
+  speakerRole: string | null;
+}
+
+export async function createShortLink(p: { practiceId: string; userId: string; destination: string; label?: string | null; contentItemId?: string | null; campaign?: string; tags?: LinkTags }) {
   const own = new URL(appUrl()).host;
   const dest = validDestination(p.destination, own);
   if (!dest) throw new Error("Enter a valid web address (https://…).");
@@ -18,7 +26,17 @@ export async function createShortLink(p: { practiceId: string; userId: string; d
     const slug = newSlug();
     const { data, error } = await db
       .from("short_links")
-      .insert({ practice_id: p.practiceId, slug, destination: finalDest, label: p.label ?? null, content_item_id: p.contentItemId ?? null, created_by: p.userId || null })
+      .insert({
+        practice_id: p.practiceId,
+        slug,
+        destination: finalDest,
+        label: p.label ?? null,
+        content_item_id: p.contentItemId ?? null,
+        created_by: p.userId || null,
+        ...(p.tags
+          ? { kit_id: p.tags.kitId, format: p.tags.format, treatment_category: p.tags.treatment, hook_angle: p.tags.hookAngle, speaker_role: p.tags.speakerRole }
+          : {}),
+      })
       .select("id, slug")
       .single();
     if (!error && data) return data as { id: string; slug: string };

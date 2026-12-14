@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { pollAll } from "@/lib/ingest";
 import { recordHeartbeat, withHeartbeat } from "@/lib/ops";
 import { renewDueChannels } from "@/lib/push";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const maxDuration = 300;
 
@@ -19,7 +20,12 @@ export async function GET(req: NextRequest) {
   // Each step reports its own heartbeat; one failing doesn't stop the other.
   const poll = await withHeartbeat("cloud_poll", () => pollAll()).catch((e: Error) => ({ error: e.message }));
   const push = await withHeartbeat("channel_renewal", () => renewDueChannels()).catch((e: Error) => ({ error: e.message }));
-  const failed = "error" in poll || "error" in push;
+  const retention = await withHeartbeat("enquiry_retention", async () => {
+    const { data, error } = await createAdminClient().rpc("sweep_enquiry_retention");
+    if (error) throw new Error(error.message);
+    return { erased: data as number };
+  }).catch((e: Error) => ({ error: e.message }));
+  const failed = "error" in poll || "error" in push || "error" in retention;
   await recordHeartbeat("daily_cron", !failed, failed ? "One or more steps failed" : { at: new Date().toISOString() });
-  return NextResponse.json({ poll, push }, { status: failed ? 500 : 200 });
+  return NextResponse.json({ poll, push, retention }, { status: failed ? 500 : 200 });
 }

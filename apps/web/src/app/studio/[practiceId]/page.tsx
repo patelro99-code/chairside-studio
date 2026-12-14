@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { growthStrip, type WeekRow } from "@chairside/content";
 import { OpenCreateLink } from "./open-create";
 import {
   AESTHETICS,
@@ -222,6 +223,8 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
   const loose = rows.filter((r) => !r.command_id || !(commands ?? []).some((c) => c.id === r.command_id));
   const firstName = ((profile?.full_name as string | null | undefined) ?? "").split(/\s+/).find((w: string) => w && !/^dr\.?$/i.test(w)) ?? null;
 
+  const { data: weekRows } = await supabase.from("value_summaries").select("*").eq("practice_id", practiceId).order("week_start", { ascending: false }).limit(6);
+  const growth = growthStrip((weekRows ?? []) as WeekRow[]);
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Europe/London" }).format(new Date()));
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
@@ -250,6 +253,24 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
           </OpenCreateLink>
         </div>
       </header>
+
+      <Link
+        href={`/studio/${practiceId}/enquiries`}
+        className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-2 rounded-2xl border border-line bg-enamel px-6 py-4 text-sm hover:border-ink/25"
+        aria-label="Growth over the last 4 weeks; open Enquiries"
+      >
+        <span className="font-medium text-ink">Last 4 weeks</span>
+        <span className="text-slate">
+          <span className="font-display text-xl text-ink tabular-nums">{growth.observed.scans}</span> QR scans
+        </span>
+        <span className="text-slate">
+          <span className="font-display text-xl text-ink tabular-nums">{growth.observed.clicks}</span> link clicks
+        </span>
+        <span className="text-slate">
+          <span className="font-display text-xl text-ink tabular-nums">{growth.observed.enquiries}</span> enquiries
+        </span>
+        <span className={`ml-auto ${growth.unlogged ? "text-warn" : "text-slate"}`}>{growth.unlogged ? `${growth.unlogged} to log` : growth.observed.enquiries ? "Check-in up to date" : "Open Enquiries"}</span>
+      </Link>
 
       {(clinicianCount ?? 0) === 0 || !practice.nhs_status ? (
         <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-y border-line py-4 text-sm">

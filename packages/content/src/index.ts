@@ -19,3 +19,4 @@ export * from "./review";
 export * from "./calendar";
 export * from "./pack";
 export * from "./consent";
+export * from "./funnel";

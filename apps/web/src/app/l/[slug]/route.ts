@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
+import { appUrl } from "@/lib/app-url";
 
 /**
  * Public short-link redirect. Uses only the publishable key and a SECURITY
@@ -45,5 +46,17 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
   if (typeof data !== "string" || !/^https?:\/\//.test(data)) {
     return new NextResponse("This link isn't active.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
   }
-  return NextResponse.redirect(data, { status: 302, headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+  // Our own treatment pages learn which link or QR brought the visitor, for the enquiry form.
+  let target = data;
+  try {
+    const u = new URL(data);
+    if (u.host === new URL(appUrl()).host && u.pathname.startsWith("/t/")) {
+      u.searchParams.set("via", slug.toLowerCase());
+      u.searchParams.set("c", req.nextUrl.searchParams.get("q") === "1" ? "qr" : "link");
+      target = u.toString();
+    }
+  } catch {
+    // keep the stored destination
+  }
+  return NextResponse.redirect(target, { status: 302, headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" } });
 }

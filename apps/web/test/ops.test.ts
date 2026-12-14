@@ -89,7 +89,7 @@ describe("daily cron route", () => {
   it("runs both steps and records heartbeats; one failing step is reported, not hidden", async () => {
     vi.stubEnv("CRON_SECRET", "s3cret");
     expect((await call("Bearer s3cret")).status).toBe(200);
-    expect(db.tables.ops_heartbeats.map((h) => h.name).sort()).toEqual(["channel_renewal", "cloud_poll", "daily_cron"]);
+    expect(db.tables.ops_heartbeats.map((h) => h.name).sort()).toEqual(["channel_renewal", "cloud_poll", "daily_cron", "enquiry_retention"]);
     pollImpl = async () => Promise.reject(new Error("Dropbox 503"));
     const r = await call("Bearer s3cret");
     expect(r.status).toBe(500);

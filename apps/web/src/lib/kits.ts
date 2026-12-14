@@ -7,12 +7,16 @@ import {
   planKit,
   reelPlan,
   shapeForKit,
+  treatmentForCase,
   type CaseType,
   type Category,
   type ComplianceResult,
   type KitDeliverable,
 } from "@chairside/content";
-import { createShortLink, shortUrlFor } from "@/lib/links";
+import { campaignLink } from "@/lib/enquiries";
+import { shortUrlFor } from "@/lib/links";
+
+const LINKED_FORMATS = ["leaflet", "tv_video", "newsletter", "follow_up_email", "gbp_post"];
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateContent } from "./content/generate";
 
@@ -109,15 +113,27 @@ async function buildKit(kitId: string, c: CaseRow, plan: KitDeliverable[]) {
   ]);
   const clinicianIds = (clinicians ?? []).map((x) => x.id);
   const category = CATEGORY_FOR[c.case_type];
-  let link: { id: string; url: string } | null = null;
-  if (brand?.website_url) {
-    try {
-      const l = await createShortLink({ practiceId: c.practice_id, userId: "", destination: brand.website_url, label: `${CASE_TYPES[c.case_type].label} campaign`, campaign: `kit-${c.case_type}` });
-      link = { id: l.id, url: shortUrlFor(l.slug) };
-    } catch {
-      link = null;
+  // One tagged link per linked format, so each scan or click is credited to the format that carried it.
+  // Links point at the practice's approved treatment page when there is one, else its website.
+  const treatment = treatmentForCase(c.case_type);
+  const links = new Map<string, { id: string; slug: string } | null>();
+  const linkFor = async (format: string) => {
+    if (!LINKED_FORMATS.includes(format)) return null;
+    if (!links.has(format)) {
+      const l = await campaignLink({
+        practiceId: c.practice_id,
+        treatment,
+        format,
+        kitId,
+        hookAngle: "case_spotlight",
+        speakerRole: "practice",
+        label: `${CASE_TYPES[c.case_type].label} campaign (${format.replace("_", " ")})`,
+        fallbackUrl: brand?.website_url ?? null,
+      });
+      links.set(format, l);
     }
-  }
+    return links.get(format)?.id ?? null;
+  };
 
   const items: Array<{ id: string; format: string; compliance: ComplianceResult; body: { caption: string; frames: Array<{ heading: string; body: string; seconds?: number }> } }> = [];
   for (const d of plan) {
@@ -137,7 +153,7 @@ async function buildKit(kitId: string, c: CaseRow, plan: KitDeliverable[]) {
       kitId,
       caseId: c.id,
       beforeAfter: d.beforeAfter && media.length === 2,
-      shortLinkId: link && ["leaflet", "tv_video", "newsletter", "follow_up_email", "gbp_post"].includes(d.format) ? link.id : null,
+      shortLinkId: await linkFor(d.format),
       shape: (body) => shapeForKit(body, d, c.case_type),
     });
     const { data: row } = await db.from("content_items").select("id, format, compliance, body").eq("id", id).single();
@@ -153,8 +169,9 @@ async function buildKit(kitId: string, c: CaseRow, plan: KitDeliverable[]) {
   const gbp = items.find((i) => i.format === "gbp_post");
   const reel = items.find((i) => i.format === "reel");
   const disclosure = gbp?.compliance.disclosures?.join(" · ") ?? "";
+  const gbpSlug = links.get("gbp_post")?.slug;
   const payloads = {
-    gbp_post: gbp ? gbpPostPayload({ summary: gbp.body.caption, disclosure, ctaUrl: link?.url ?? brand?.website_url ?? null }) : null,
+    gbp_post: gbp ? gbpPostPayload({ summary: gbp.body.caption, disclosure, ctaUrl: gbpSlug ? shortUrlFor(gbpSlug) : (brand?.website_url ?? null) }) : null,
     reel_plan: reel
       ? reelPlan({ frames: reel.body.frames, before: c.before_asset_ids, after: c.after_asset_ids, others: c.other_asset_ids, videoId: video?.id ?? null, disclosure: reel.compliance.disclosures?.join(" · ") ?? "" })
       : null,

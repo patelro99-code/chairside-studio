@@ -4,7 +4,7 @@
  * layout/action: this only stops signed-out visitors early.
  */
 const PUBLIC_EXACT = new Set(["/", "/login", "/sign-in", "/favicon.ico", "/robots.txt"]);
-const PUBLIC_PREFIX = ["/auth/", "/l/", "/api/webhooks/", "/api/inngest", "/_next/"];
+const PUBLIC_PREFIX = ["/auth/", "/l/", "/t/", "/api/webhooks/", "/api/inngest", "/_next/"];
 const PROTECTED_PREFIX = ["/studio", "/app", "/admin", "/account", "/portal"];
 
 export type Access = "public" | "protected";
