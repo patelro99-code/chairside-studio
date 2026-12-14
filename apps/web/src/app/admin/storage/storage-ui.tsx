@@ -42,31 +42,31 @@ export interface MappingView {
 }
 
 const PUSH: Record<ConnectionView["push"], { label: string; cls: string }> = {
-  live: { label: "Instant", cls: "bg-emerald-50 text-emerald-800" },
-  polling_only: { label: "Every 5 min", cls: "bg-stone-100 text-stone-600" },
-  off: { label: "Not set up", cls: "bg-stone-100 text-stone-500" },
-  error: { label: "Push error · polling", cls: "bg-amber-50 text-amber-800" },
+  live: { label: "Instant", cls: "bg-ok-soft text-ok" },
+  polling_only: { label: "Every 5 min", cls: "bg-parchment text-slate" },
+  off: { label: "Not set up", cls: "bg-parchment text-slate/80" },
+  error: { label: "Push error · polling", cls: "bg-warn-soft text-warn" },
 };
 
 function Quota({ used, total, checked }: { used: number | null; total: number | null; checked: string | null }) {
-  if (used === null && total === null) return <span className="text-xs text-stone-400">Quota not read yet</span>;
+  if (used === null && total === null) return <span className="text-xs text-slate/70">Quota not read yet</span>;
   const pct = quotaPercent(used, total);
   return (
     <div className="w-44" title={checked ? `Checked ${checked}` : undefined}>
-      <div className="flex justify-between text-[11px] text-stone-500">
+      <div className="flex justify-between text-[11px] text-slate/80">
         <span>{formatBytes(used)}</span>
         <span>{total ? `of ${formatBytes(total)}` : "no fixed limit"}</span>
       </div>
       {pct !== null && (
-        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-stone-100">
-          <div className={`h-full rounded-full ${pct >= 90 ? "bg-rose-500" : pct >= 75 ? "bg-amber-500" : "bg-ink"}`} style={{ width: `${pct}%` }} />
+        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-parchment">
+          <div className={`h-full rounded-full ${pct >= 90 ? "bg-bad" : pct >= 75 ? "bg-warn" : "bg-ink"}`} style={{ width: `${pct}%` }} />
         </div>
       )}
     </div>
   );
 }
 
-const DOT: Record<Health, string> = { green: "bg-emerald-500", amber: "bg-amber-500", red: "bg-rose-500", pending: "bg-stone-300", paused: "bg-stone-300" };
+const DOT: Record<Health, string> = { green: "bg-ok", amber: "bg-warn", red: "bg-bad", pending: "bg-line", paused: "bg-line" };
 const HEALTH_LABEL: Record<Health, string> = { green: "Healthy", amber: "Delayed", red: "Needs attention", pending: "Waiting for first sync", paused: "Paused" };
 const PURPOSE: Record<MappingView["purpose"], string> = { clinical_cases: "Clinical cases", team_lifestyle: "Team & lifestyle", mixed: "Mixed" };
 
@@ -93,30 +93,30 @@ export function MappingRow({ m }: { m: MappingView }) {
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{m.practice}</p>
-        <p className="truncate text-xs text-stone-500">
+        <p className="truncate text-xs text-slate/80">
           {m.folder} · {PURPOSE[m.purpose]} · {m.source}
         </p>
-        {m.error && <p className="mt-1 text-xs text-rose-700">{m.error}</p>}
-        {msg && !msg.ok && <p className="mt-1 text-xs text-rose-700">{msg.message}</p>}
+        {m.error && <p className="mt-1 text-xs text-bad">{m.error}</p>}
+        {msg && !msg.ok && <p className="mt-1 text-xs text-bad">{msg.message}</p>}
       </div>
-      <span className="w-32 text-xs text-stone-500">
+      <span className="w-32 text-xs text-slate/80">
         Synced {m.lastSynced}
-        {m.lastEvent && <span className="block text-stone-400">Notified {m.lastEvent}</span>}
+        {m.lastEvent && <span className="block text-slate/70">Notified {m.lastEvent}</span>}
       </span>
-      <span className="w-20 text-xs text-stone-500">{m.files} files</span>
+      <span className="w-20 text-xs text-slate/80">{m.files} files</span>
       <div className="flex gap-1">
         {m.enabled && (
-          <button disabled={pending} onClick={() => run(() => (m.sandbox ? simulateArrival(m.id) : forceSync(m.id)))} className="rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+          <button disabled={pending} onClick={() => run(() => (m.sandbox ? simulateArrival(m.id) : forceSync(m.id)))} className="rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-surface disabled:opacity-50">
             {pending ? "…" : m.sandbox ? "Simulate file" : "Force sync"}
           </button>
         )}
-        <button disabled={pending} onClick={() => run(() => toggleMapping(m.id, !m.enabled))} className="rounded-full px-3 py-1.5 text-xs text-stone-600 hover:bg-stone-100">
+        <button disabled={pending} onClick={() => run(() => toggleMapping(m.id, !m.enabled))} className="rounded-full px-3 py-1.5 text-xs text-slate hover:bg-parchment">
           {m.enabled ? "Pause" : "Resume"}
         </button>
         <button
           disabled={pending}
           onClick={() => confirm(`Unmap ${m.folder} from ${m.practice}?`) && run(() => unmap(m.id))}
-          className="rounded-full px-3 py-1.5 text-xs text-stone-500 hover:bg-stone-100"
+          className="rounded-full px-3 py-1.5 text-xs text-slate/80 hover:bg-parchment"
         >
           Unmap
         </button>
@@ -131,27 +131,27 @@ export function ConnectionRow({ c }: { c: ConnectionView }) {
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line px-5 py-4 last:border-0">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">
-          {c.provider} <span className="font-normal text-stone-500">· {c.account}</span>
+          {c.provider} <span className="font-normal text-slate/80">· {c.account}</span>
         </p>
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-slate/80">
           {c.ownerKind === "founder" ? "Founder account" : `Owned by ${c.owner}`} · {c.folders} folder{c.folders === 1 ? "" : "s"} mapped
           {!c.live && " · sandbox"}
         </p>
-        {(c.error || c.status === "needs_reconnect") && <p className="mt-1 text-xs text-rose-700">{c.error ?? "Needs reconnecting."}</p>}
-        {msg && <p className={`mt-1 text-xs ${msg.ok ? "text-emerald-700" : "text-rose-700"}`}>{msg.message}</p>}
+        {(c.error || c.status === "needs_reconnect") && <p className="mt-1 text-xs text-bad">{c.error ?? "Needs reconnecting."}</p>}
+        {msg && <p className={`mt-1 text-xs ${msg.ok ? "text-ok" : "text-bad"}`}>{msg.message}</p>}
       </div>
       <span className="w-40 text-xs" title={c.pushExpires ? `Channel renews before ${new Date(c.pushExpires).toLocaleString("en-GB")}` : undefined}>
         <span className={`rounded-full px-2 py-0.5 ${PUSH[c.push].cls}`}>{c.live ? PUSH[c.push].label : "Sandbox"}</span>
-        <span className="mt-1 block text-stone-400">Last notice {c.lastNotification}</span>
+        <span className="mt-1 block text-slate/70">Last notice {c.lastNotification}</span>
       </span>
       <Quota used={c.quotaUsed} total={c.quotaTotal} checked={c.quotaChecked} />
       <div className="flex gap-1">
         {c.folders > 0 && c.live && (
-          <button disabled={pending} onClick={() => run(() => forceSyncConnection(c.id))} className="rounded-full px-3 py-1.5 text-xs text-stone-600 hover:bg-stone-100">
+          <button disabled={pending} onClick={() => run(() => forceSyncConnection(c.id))} className="rounded-full px-3 py-1.5 text-xs text-slate hover:bg-parchment">
             Sync all
           </button>
         )}
-        <button disabled={pending} onClick={() => run(() => refreshPush(c.id))} className="rounded-full px-3 py-1.5 text-xs text-stone-600 hover:bg-stone-100" title="Re-open the notification channel and re-read quota">
+        <button disabled={pending} onClick={() => run(() => refreshPush(c.id))} className="rounded-full px-3 py-1.5 text-xs text-slate hover:bg-parchment" title="Re-open the notification channel and re-read quota">
           Refresh
         </button>
         <button
@@ -160,7 +160,7 @@ export function ConnectionRow({ c }: { c: ConnectionView }) {
             confirm(c.ownerKind === "founder" ? "Disconnect this account? Its folders will be paused." : `Disconnect ${c.owner}'s account here? Its folders will be paused until the practice reconnects.`) &&
             run(() => disconnect(c.id))
           }
-          className="rounded-full px-3 py-1.5 text-xs text-stone-500 hover:bg-stone-100"
+          className="rounded-full px-3 py-1.5 text-xs text-slate/80 hover:bg-parchment"
         >
           Disconnect
         </button>
@@ -192,10 +192,10 @@ export function MapFolder({ connections, practices }: { connections: ConnectionV
       setMsg(null);
     });
 
-  if (!usable.length) return <p className="mt-3 rounded-3xl bg-white px-5 py-6 text-sm text-stone-500 ring-1 ring-line">Connect a cloud account first.</p>;
+  if (!usable.length) return <p className="mt-3 rounded-3xl bg-enamel px-5 py-6 text-sm text-slate/80 ring-1 ring-line">Connect a cloud account first.</p>;
 
   return (
-    <div className="mt-3 space-y-4 rounded-3xl bg-white p-5 ring-1 ring-line">
+    <div className="mt-3 space-y-4 rounded-3xl bg-enamel p-5 ring-1 ring-line">
       <div className="flex flex-wrap gap-3">
         <select
           value={connId}
@@ -213,14 +213,14 @@ export function MapFolder({ connections, practices }: { connections: ConnectionV
             </option>
           ))}
         </select>
-        <button disabled={pending} onClick={() => open([])} className="h-10 rounded-full px-4 text-sm ring-1 ring-line hover:ring-stone-300">
+        <button disabled={pending} onClick={() => open([])} className="h-10 rounded-full px-4 text-sm ring-1 ring-line hover:ring-line">
           {folders ? "Back to top" : "Browse folders"}
         </button>
       </div>
 
       {folders && (
         <div>
-          <p className="text-xs text-stone-500">
+          <p className="text-xs text-slate/80">
             {trail.length ? (
               <>
                 <button className="underline" onClick={() => open(trail.slice(0, -1))}>
@@ -236,14 +236,14 @@ export function MapFolder({ connections, practices }: { connections: ConnectionV
             {folders.length ? (
               folders.map((f) => (
                 <li key={f.id}>
-                  <button disabled={pending} onClick={() => open([...trail, f])} className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm hover:bg-stone-50">
+                  <button disabled={pending} onClick={() => open([...trail, f])} className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm hover:bg-parchment">
                     <span className="truncate">📁 {f.name}</span>
-                    <span className="text-xs text-stone-400">open</span>
+                    <span className="text-xs text-slate/70">open</span>
                   </button>
                 </li>
               ))
             ) : (
-              <li className="px-4 py-3 text-sm text-stone-500">No subfolders.</li>
+              <li className="px-4 py-3 text-sm text-slate/80">No subfolders.</li>
             )}
           </ul>
         </div>
@@ -284,13 +284,13 @@ export function MapFolder({ connections, practices }: { connections: ConnectionV
                 }
               })
             }
-            className="h-10 rounded-full bg-ink px-5 text-sm font-medium text-white disabled:opacity-40"
+            className="h-10 rounded-full bg-ink px-5 text-sm font-medium text-surface disabled:opacity-40"
           >
             Map folder
           </button>
         </div>
       )}
-      {msg && <p className={`text-sm ${msg.ok ? "text-emerald-700" : "text-rose-700"}`}>{msg.message}</p>}
+      {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-bad"}`}>{msg.message}</p>}
     </div>
   );
 }

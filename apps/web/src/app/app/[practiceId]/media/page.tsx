@@ -52,7 +52,7 @@ export default async function MediaPage({
       <div className="flex items-end justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Clinical photos</h1>
-          <p className="mt-1 text-sm text-stone-600">
+          <p className="mt-1 text-sm text-slate">
             Location, camera and date metadata is removed on arrival. Crop and cover anything identifying, then confirm before a photo can
             be used in content.
           </p>
@@ -78,7 +78,7 @@ export default async function MediaPage({
                 <div key={p.key} className="flex items-center justify-between text-sm">
                   <span>
                     {p.label}
-                    {!live && <span className="ml-1 rounded bg-stone-100 px-1.5 text-[10px] uppercase text-stone-500">sandbox</span>}
+                    {!live && <span className="ml-1 rounded bg-stone-100 px-1.5 text-[10px] uppercase text-slate/80">sandbox</span>}
                   </span>
                   {c ? (
                     <span className="flex gap-3">
@@ -86,7 +86,7 @@ export default async function MediaPage({
                         Browse
                       </Link>
                       <form action={disconnectProvider.bind(null, practiceId, p.key)}>
-                        <button className="text-stone-500 underline">Disconnect</button>
+                        <button className="text-slate/80 underline">Disconnect</button>
                       </form>
                     </span>
                   ) : (
@@ -97,7 +97,7 @@ export default async function MediaPage({
                 </div>
               );
             })}
-            <details className="text-xs text-stone-600">
+            <details className="text-xs text-slate">
               <summary className="cursor-pointer">iCloud Photos or Adobe Lightroom?</summary>
               <p className="mt-2">
                 Neither offers a practice-safe API for photo libraries. Export the selected photos (iCloud: Photos → Share → Save to Files;
@@ -116,14 +116,14 @@ export default async function MediaPage({
           ["ready", "Ready to use"],
           ...(clinical && vault?.enabled ? [["vault", "Vault"]] : []),
         ].map(([k, label]) => (
-          <Link key={k} href={`/app/${practiceId}/media${k ? `?filter=${k}` : ""}`} className={(filter ?? "") === k ? "font-semibold text-brand" : "text-stone-600"}>
+          <Link key={k} href={`/app/${practiceId}/media${k ? `?filter=${k}` : ""}`} className={(filter ?? "") === k ? "font-semibold text-brand" : "text-slate"}>
             {label}
           </Link>
         ))}
       </nav>
 
       {(assets ?? []).length === 0 ? (
-        <p className="text-sm text-stone-500">No photos yet.</p>
+        <p className="text-sm text-slate/80">No photos yet.</p>
       ) : (
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           {assets!.map((a) => (
@@ -133,7 +133,7 @@ export default async function MediaPage({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={`/app/${practiceId}/media/file/${a.id}/thumb`} alt={a.title ?? "Clinical photo"} className="aspect-square w-full bg-stone-100 object-cover" loading="lazy" />
                 ) : (
-                  <div className="flex aspect-square items-center justify-center bg-stone-100 text-xs text-stone-500">{a.status}</div>
+                  <div className="flex aspect-square items-center justify-center bg-stone-100 text-xs text-slate/80">{a.status}</div>
                 )}
                 <div className="space-y-1 p-2">
                   <p className="truncate text-xs font-medium">{a.title ?? a.kind}</p>

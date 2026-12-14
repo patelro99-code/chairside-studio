@@ -18,41 +18,41 @@ export async function AppShell({ practiceId, children, legacy = false }: { pract
 
   return (
     <div className={`min-h-screen bg-surface ${legacy ? "legacy" : ""}`}>
-      <header className="sticky top-0 z-30 border-b border-transparent bg-surface/70 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
+        <div className="mx-auto flex h-[4.5rem] max-w-[1120px] items-center justify-between px-6">
           <div className="flex items-center gap-6">
             <Logo href={`/studio/${practice.id}`} subtitle={practice.name} />
-            <nav aria-label="Studio" className="hidden items-center gap-1 text-sm md:flex">
-              <Link href={`/studio/${practice.id}`} className="rounded-full px-3 py-1.5 text-stone-600 hover:bg-white hover:text-ink">
+            <nav aria-label="Studio" className="hidden items-center gap-1 border-l border-line pl-6 text-[13px] md:flex">
+              <Link href={`/studio/${practice.id}`} className="rounded-full px-3 py-1.5 text-slate hover:bg-parchment hover:text-ink">
                 Create & review
               </Link>
-              <Link href={`/studio/${practice.id}/video`} className="rounded-full px-3 py-1.5 text-stone-600 hover:bg-white hover:text-ink">
+              <Link href={`/studio/${practice.id}/video`} className="rounded-full px-3 py-1.5 text-slate hover:bg-parchment hover:text-ink">
                 Video studio
               </Link>
-              <Link href={`/studio/${practice.id}/photos`} className="rounded-full px-3 py-1.5 text-stone-600 hover:bg-white hover:text-ink">
+              <Link href={`/studio/${practice.id}/photos`} className="rounded-full px-3 py-1.5 text-slate hover:bg-parchment hover:text-ink">
                 Photos
               </Link>
             </nav>
           </div>
           <div className="flex items-center gap-2">
-            {flags.pro && <span className="hidden rounded-full bg-ink px-2.5 py-1 text-[11px] font-semibold text-white sm:inline">Studio Pro</span>}
+            {flags.pro && <span className="hidden rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-gold-deep ring-1 ring-accent/50 sm:inline">Studio Pro</span>}
             <SettingsDrawer s={drawer} />
             <details className="relative">
-              <summary aria-label="Account" className="grid h-9 w-9 cursor-pointer list-none place-items-center rounded-full bg-white text-sm font-semibold ring-1 ring-line hover:ring-stone-300 [&::-webkit-details-marker]:hidden">
+              <summary aria-label="Account" className="grid h-9 w-9 cursor-pointer list-none place-items-center rounded-full bg-enamel text-sm font-semibold ring-1 ring-line hover:ring-ink/30 [&::-webkit-details-marker]:hidden">
                 {initial}
               </summary>
-              <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-white p-1.5 text-sm shadow-xl ring-1 ring-line">
-                <p className="truncate px-3 py-2 text-xs text-stone-500">{user?.email}</p>
+              <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-enamel p-1.5 text-sm shadow-[0_24px_48px_-24px_rgba(27,37,51,0.35)] ring-1 ring-line">
+                <p className="truncate px-3 py-2 text-xs text-slate/80">{user?.email}</p>
                 {role === "super_admin" && (
-                  <Link href="/admin" className="block rounded-xl px-3 py-2 hover:bg-stone-50">
+                  <Link href="/admin" className="block rounded-xl px-3 py-2 hover:bg-parchment">
                     Super-Admin console
                   </Link>
                 )}
-                <Link href="/account/password" className="block rounded-xl px-3 py-2 hover:bg-stone-50">
+                <Link href="/account/password" className="block rounded-xl px-3 py-2 hover:bg-parchment">
                   Change password
                 </Link>
                 <form action="/auth/signout" method="post">
-                  <button className="w-full rounded-xl px-3 py-2 text-left hover:bg-stone-50">Sign out</button>
+                  <button className="w-full rounded-xl px-3 py-2 text-left hover:bg-parchment">Sign out</button>
                 </form>
               </div>
             </details>
@@ -61,8 +61,8 @@ export async function AppShell({ practiceId, children, legacy = false }: { pract
       </header>
       {locked ? (
         <main className="mx-auto max-w-lg px-6 py-28 text-center">
-          <h1 className="text-3xl font-semibold">{flags.access === "paywall" ? "Your pilot has finished" : "This workspace is closed"}</h1>
-          <p className="mt-3 text-stone-500">{flags.access === "paywall" ? "Thank you for piloting Arc. Everything you've made is safe." : "Contact us if you'd like to reopen it."}</p>
+          <h1 className="font-display text-4xl font-light">{flags.access === "paywall" ? "Your pilot has finished" : "This workspace is closed"}</h1>
+          <p className="mt-3 text-slate/80">{flags.access === "paywall" ? "Thank you for piloting Arc. Everything you've made is safe." : "Contact us if you'd like to reopen it."}</p>
           {flags.access === "paywall" && (
             <Link href={`/app/${practice.id}/billing`} className={buttonClass("primary", "lg", "mt-8")}>
               See how to continue
@@ -70,8 +70,8 @@ export async function AppShell({ practiceId, children, legacy = false }: { pract
           )}
         </main>
       ) : legacy ? (
-        <main className="mx-auto max-w-5xl px-6 pb-24 pt-6">
-          <Link href={`/studio/${practice.id}`} className="mb-6 inline-flex items-center gap-1 text-sm text-stone-500 hover:text-ink">
+        <main className="mx-auto max-w-[1120px] px-6 pb-24 pt-6">
+          <Link href={`/studio/${practice.id}`} className="mb-6 inline-flex items-center gap-1 text-sm text-slate/80 hover:text-ink">
             Back to Studio
           </Link>
           {children}

@@ -96,7 +96,7 @@ export function PhotoEditor({ practiceId, asset, baseSrc, originalSrc, ai }: { p
   return (
     <main className="mx-auto max-w-7xl px-5 pb-24 pt-6 sm:px-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href={`/studio/${practiceId}/photos`} className="text-sm text-stone-600 hover:text-ink">
+        <Link href={`/studio/${practiceId}/photos`} className="text-sm text-slate hover:text-ink">
           All photos
         </Link>
         <div className="flex items-center gap-2">
@@ -106,7 +106,7 @@ export function PhotoEditor({ practiceId, asset, baseSrc, originalSrc, ai }: { p
             onPointerLeave={() => setCompare(false)}
             onKeyDown={(e) => e.key === " " && setCompare(true)}
             onKeyUp={() => setCompare(false)}
-            className="rounded-full bg-white px-4 py-2 text-sm ring-1 ring-line"
+            className="rounded-full bg-enamel px-4 py-2 text-sm ring-1 ring-line"
           >
             Hold to compare
           </button>
@@ -119,23 +119,23 @@ export function PhotoEditor({ practiceId, asset, baseSrc, originalSrc, ai }: { p
               })
             }
             disabled={pending}
-            className="rounded-full px-4 py-2 text-sm text-stone-600 ring-1 ring-line hover:text-ink"
+            className="rounded-full px-4 py-2 text-sm text-slate ring-1 ring-line hover:text-ink"
           >
             Reset to original
           </button>
-          <button onClick={save} disabled={pending || !img} className="rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-40">
+          <button onClick={save} disabled={pending || !img} className="rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-ink hover:brightness-110 disabled:opacity-40">
             {pending ? "Working…" : "Save"}
           </button>
         </div>
       </div>
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="grid min-h-[60vh] place-items-center rounded-[2rem] bg-ink/95 p-4">
+        <div className="grid min-h-[60vh] place-items-center rounded-2xl bg-ink p-4">
           <canvas ref={canvas} className="max-h-[75vh] max-w-full rounded-lg" aria-label="Photo preview" />
         </div>
 
         <aside>
-          <div role="tablist" className="grid grid-cols-4 rounded-full bg-white p-1 text-sm ring-1 ring-line">
+          <div role="tablist" className="grid grid-cols-4 rounded-full bg-enamel p-1 text-sm ring-1 ring-line">
             {(
               [
                 ["frame", "Crop"],
@@ -144,19 +144,19 @@ export function PhotoEditor({ practiceId, asset, baseSrc, originalSrc, ai }: { p
                 ["motion", "Animate"],
               ] as const
             ).map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-full py-2 font-medium ${tab === k ? "bg-ink text-white" : "text-stone-600 hover:text-ink"}`}>
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-full py-2 font-medium ${tab === k ? "bg-ink text-surface" : "text-slate hover:text-ink"}`}>
                 {label}
               </button>
             ))}
           </div>
 
-          {note && <p className={`mt-4 rounded-xl px-3 py-2 text-sm ${note.ok ? "bg-emerald-50 text-emerald-900" : "bg-rose-50 text-rose-800"}`}>{note.text}</p>}
+          {note && <p className={`mt-4 rounded-xl px-3 py-2 text-sm ${note.ok ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad"}`}>{note.text}</p>}
 
           {tab === "frame" && (
             <div className="mt-6 space-y-5 text-sm">
               <div className="flex flex-wrap gap-2">
                 {ASPECTS.map(([label, a]) => (
-                  <button key={label} onClick={() => setFraming((f) => ({ ...f, aspect: a, panX: 0, panY: 0 }))} aria-pressed={framing.aspect === a} className={`rounded-full px-3 py-1.5 ring-1 ${framing.aspect === a ? "bg-ink text-white ring-ink" : "bg-white ring-line"}`}>
+                  <button key={label} onClick={() => setFraming((f) => ({ ...f, aspect: a, panX: 0, panY: 0 }))} aria-pressed={framing.aspect === a} className={`rounded-full px-3 py-1.5 ring-1 ${framing.aspect === a ? "bg-ink text-surface ring-ink" : "bg-enamel ring-line"}`}>
                     {label}
                   </button>
                 ))}
@@ -165,10 +165,10 @@ export function PhotoEditor({ practiceId, asset, baseSrc, originalSrc, ai }: { p
               <Slider label="Left / right" min={-1} max={1} step={0.01} value={framing.panX} onChange={(v) => setFraming((f) => ({ ...f, panX: v }))} />
               <Slider label="Up / down" min={-1} max={1} step={0.01} value={framing.panY} onChange={(v) => setFraming((f) => ({ ...f, panY: v }))} />
               <div className="flex gap-2">
-                <button onClick={() => setFraming((f) => ({ ...f, rotate: ((f.rotate + 90) % 360) as Framing["rotate"] }))} className="rounded-full bg-white px-4 py-2 ring-1 ring-line">
+                <button onClick={() => setFraming((f) => ({ ...f, rotate: ((f.rotate + 90) % 360) as Framing["rotate"] }))} className="rounded-full bg-enamel px-4 py-2 ring-1 ring-line">
                   Rotate
                 </button>
-                <button onClick={() => setFraming((f) => ({ ...f, flip: !f.flip }))} className="rounded-full bg-white px-4 py-2 ring-1 ring-line">
+                <button onClick={() => setFraming((f) => ({ ...f, flip: !f.flip }))} className="rounded-full bg-enamel px-4 py-2 ring-1 ring-line">
                   Flip
                 </button>
               </div>
@@ -179,7 +179,7 @@ export function PhotoEditor({ practiceId, asset, baseSrc, originalSrc, ai }: { p
             <div className="mt-6 space-y-5 text-sm">
               <div className="grid grid-cols-4 gap-2">
                 {Object.entries(PRESETS).map(([k, p]) => (
-                  <button key={k} onClick={() => setLook(p.look)} className={`rounded-xl px-2 py-2 text-center text-xs ring-1 ${JSON.stringify(look) === JSON.stringify(p.look) ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:ring-stone-400"}`}>
+                  <button key={k} onClick={() => setLook(p.look)} className={`rounded-xl px-2 py-2 text-center text-xs ring-1 ${JSON.stringify(look) === JSON.stringify(p.look) ? "bg-ink text-surface ring-ink" : "bg-enamel ring-line hover:ring-ink/30"}`}>
                     {p.label}
                   </button>
                 ))}
@@ -187,7 +187,7 @@ export function PhotoEditor({ practiceId, asset, baseSrc, originalSrc, ai }: { p
               {SLIDERS.map(([k, label, min, max]) => (
                 <Slider key={k} label={label} min={min} max={max} step={0.01} value={look[k] as number} onChange={(v) => setLook((l) => clampLook({ ...l, [k]: v }))} format={(v) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}`} />
               ))}
-              <p className="text-xs text-stone-500">Sharpen shows in the saved photo. Light and colour change the whole photo only; nothing targets faces or teeth.</p>
+              <p className="text-xs text-slate/80">Sharpen shows in the saved photo. Light and colour change the whole photo only; nothing targets faces or teeth.</p>
             </div>
           )}
 
@@ -206,22 +206,22 @@ function AiEditPanel({ practiceId, assetId, quota, pending, run, onDone }: { pra
   const left = quota.limit - quota.used;
   return (
     <div className="mt-6 space-y-4 text-sm">
-      <p className="text-stone-600">Change the room, the background or the light. People&apos;s faces, teeth and skin are never changed.</p>
+      <p className="text-slate">Change the room, the background or the light. People&apos;s faces, teeth and skin are never changed.</p>
       <div className="grid grid-cols-2 gap-2">
         {Object.entries(AI_EDITS).map(([k, e]) => (
-          <button key={k} disabled={pending || left <= 0} onClick={() => run(() => aiEditAction(practiceId, assetId, k, null), onDone)} className="rounded-xl bg-white px-3 py-2.5 text-left ring-1 ring-line hover:ring-stone-400 disabled:opacity-40">
+          <button key={k} disabled={pending || left <= 0} onClick={() => run(() => aiEditAction(practiceId, assetId, k, null), onDone)} className="rounded-xl bg-enamel px-3 py-2.5 text-left ring-1 ring-line hover:ring-ink/30 disabled:opacity-40">
             {e.label}
           </button>
         ))}
       </div>
       <label className="block">
-        <span className="mb-1 block text-stone-600">Or describe it</span>
+        <span className="mb-1 block text-slate">Or describe it</span>
         <textarea value={custom} onChange={(e) => setCustom(e.target.value)} rows={2} maxLength={400} placeholder="Add a vase of white flowers on the reception desk" className="w-full px-3 py-2" />
       </label>
-      <button disabled={pending || !custom.trim() || left <= 0} onClick={() => run(() => aiEditAction(practiceId, assetId, null, custom), onDone)} className="w-full rounded-full bg-ink px-5 py-2.5 font-medium text-white disabled:opacity-40">
+      <button disabled={pending || !custom.trim() || left <= 0} onClick={() => run(() => aiEditAction(practiceId, assetId, null, custom), onDone)} className="w-full rounded-full bg-ink px-5 py-2.5 font-medium text-surface disabled:opacity-40">
         {pending ? "Editing…" : "Edit with AI"}
       </button>
-      <p className="text-xs text-stone-500">{left} of {quota.limit} AI edits left this month.</p>
+      <p className="text-xs text-slate/80">{left} of {quota.limit} AI edits left this month.</p>
     </div>
   );
 }
@@ -246,9 +246,9 @@ function AnimatePanel({ practiceId, assetId, quota }: { practiceId: string; asse
   if (!quota.on) return <Off what="Photo to video" detail="It's ready once the owner adds a Runway key in Automations & keys." />;
   return (
     <div className="mt-6 space-y-4 text-sm">
-      <p className="text-stone-600">Turn this photo into a 5-second moving clip for Reels and Stories.</p>
+      <p className="text-slate">Turn this photo into a 5-second moving clip for Reels and Stories.</p>
       <label className="block">
-        <span className="mb-1 block text-stone-600">Movement</span>
+        <span className="mb-1 block text-slate">Movement</span>
         <input value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={300} className="w-full px-3 py-2" />
       </label>
       <div className="flex gap-2">
@@ -258,7 +258,7 @@ function AnimatePanel({ practiceId, assetId, quota }: { practiceId: string; asse
             [false, "Wide 16:9"],
           ] as const
         ).map(([v, l]) => (
-          <button key={l} onClick={() => setPortrait(v)} aria-pressed={portrait === v} className={`rounded-full px-3 py-1.5 ring-1 ${portrait === v ? "bg-ink text-white ring-ink" : "bg-white ring-line"}`}>
+          <button key={l} onClick={() => setPortrait(v)} aria-pressed={portrait === v} className={`rounded-full px-3 py-1.5 ring-1 ${portrait === v ? "bg-ink text-surface ring-ink" : "bg-enamel ring-line"}`}>
             {l}
           </button>
         ))}
@@ -273,7 +273,7 @@ function AnimatePanel({ practiceId, assetId, quota }: { practiceId: string; asse
           if (r.ok && r.id) setJob({ id: r.id, status: "pending" });
           else setError(r.message);
         }}
-        className="w-full rounded-full bg-ink px-5 py-2.5 font-medium text-white disabled:opacity-40"
+        className="w-full rounded-full bg-ink px-5 py-2.5 font-medium text-surface disabled:opacity-40"
       >
         {job?.status === "pending" ? "Making your clip…" : "Make clip"}
       </button>
@@ -282,23 +282,23 @@ function AnimatePanel({ practiceId, assetId, quota }: { practiceId: string; asse
       {job?.status === "ready" && job.url && (
         <div>
           <video src={job.url} controls playsInline className="w-full rounded-2xl bg-ink" />
-          <a href={job.url} download="arc-clip.mp4" className="mt-3 block rounded-full bg-accent px-5 py-2.5 text-center font-semibold text-white">
+          <a href={job.url} download="arc-clip.mp4" className="mt-3 block rounded-full bg-accent px-5 py-2.5 text-center font-semibold text-ink">
             Download clip
           </a>
-          <p className="mt-2 text-xs text-stone-500">Drop it into the Video studio to add your words, captions and closing card.</p>
+          <p className="mt-2 text-xs text-slate/80">Drop it into the Video studio to add your words, captions and closing card.</p>
         </div>
       )}
-      <p className="text-xs text-stone-500">{quota.limit - quota.used} of {quota.limit} clips left this month.</p>
+      <p className="text-xs text-slate/80">{quota.limit - quota.used} of {quota.limit} clips left this month.</p>
     </div>
   );
 }
 
 function Upsell({ what }: { what: string }) {
-  return <p className="mt-6 rounded-2xl bg-white p-4 text-sm text-stone-600 ring-1 ring-line">{what} is part of Studio Pro. Ask the practice owner to upgrade in Settings.</p>;
+  return <p className="mt-6 rounded-2xl bg-enamel p-4 text-sm text-slate ring-1 ring-line">{what} is part of Studio Pro. Ask the practice owner to upgrade in Settings.</p>;
 }
 function Off({ what, detail }: { what: string; detail: string }) {
   return (
-    <p className="mt-6 rounded-2xl bg-white p-4 text-sm text-stone-600 ring-1 ring-line">
+    <p className="mt-6 rounded-2xl bg-enamel p-4 text-sm text-slate ring-1 ring-line">
       {what} isn&apos;t switched on yet. {detail}
     </p>
   );
@@ -309,7 +309,7 @@ function Slider({ label, min, max, step, value, onChange, format }: { label: str
     <label className="block">
       <span className="flex justify-between">
         <span>{label}</span>
-        <span className="tabular-nums text-stone-500">{format ? format(value) : value.toFixed(2)}</span>
+        <span className="tabular-nums text-slate/80">{format ? format(value) : value.toFixed(2)}</span>
       </span>
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} onDoubleClick={() => onChange(min < 0 ? 0 : min)} className="mt-2 w-full accent-[var(--color-accent)]" />
     </label>

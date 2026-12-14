@@ -72,19 +72,19 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
 
   return (
     <article className="group flex flex-col">
-      <button onClick={() => setEditing(true)} className={`relative ${item.aspect} overflow-hidden rounded-3xl bg-stone-100 ring-1 ring-line transition group-hover:shadow-xl group-hover:shadow-stone-900/5`} aria-label={`Edit ${item.formatLabel}`}>
+      <button onClick={() => setEditing(true)} className={`relative ${item.aspect} overflow-hidden rounded-2xl bg-parchment ring-1 ring-line transition group-hover:ring-ink/25`} aria-label={`Edit ${item.formatLabel}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={item.preview} alt={`${item.formatLabel}: ${item.topic}`} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.015]" />
         <span className="absolute inset-x-0 bottom-0 flex translate-y-2 justify-center pb-3 opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100">
-          <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-medium text-ink shadow-lg backdrop-blur">Edit</span>
+          <span className="rounded-full bg-enamel/95 px-3 py-1 text-xs font-medium text-ink shadow-lg backdrop-blur">Edit</span>
         </span>
       </button>
 
       <div className="mt-3 flex items-start justify-between gap-3 px-1">
         <div className="min-w-0">
           <p className="truncate text-[15px] font-medium">{item.topic}</p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-stone-500">
-            <span className={`h-1.5 w-1.5 rounded-full ${approved ? "bg-emerald-500" : item.passed ? "bg-sky-500" : "bg-amber-500"}`} />
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate/80">
+            <span className={`h-1.5 w-1.5 rounded-full ${approved ? "bg-ok" : item.passed ? "bg-gold-deep" : "bg-warn"}`} />
             {item.formatLabel}
             {item.editedVia ? ` · edited in ${item.editedVia === "canva" ? "Canva" : "Adobe Express"}` : ""}
             {when ? ` · ${new Date(when).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}` : ""}
@@ -92,29 +92,29 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
         </div>
         <div className="relative flex shrink-0 items-center gap-1" ref={menuRef}>
           {primary && (
-            <button onClick={primary.onClick} disabled={pending} className="h-8 rounded-full bg-ink px-3.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50">
+            <button onClick={primary.onClick} disabled={pending} className="h-8 rounded-full bg-ink px-3.5 text-xs font-medium text-surface hover:bg-ink/90 disabled:opacity-50">
               {pending ? "…" : primary.label}
             </button>
           )}
-          <button onClick={() => setMenu((m) => !m)} aria-label="More actions" aria-expanded={menu} className="grid h-8 w-8 place-items-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-ink">
+          <button onClick={() => setMenu((m) => !m)} aria-label="More actions" aria-expanded={menu} className="grid h-8 w-8 place-items-center rounded-full text-slate/80 hover:bg-parchment hover:text-ink">
             ⋯
           </button>
           {menu && (
-            <div className="absolute right-0 top-9 z-20 w-48 rounded-2xl bg-white p-1.5 text-sm shadow-xl ring-1 ring-line">
+            <div className="absolute right-0 top-9 z-20 w-48 rounded-2xl bg-enamel p-1.5 text-sm shadow-[0_24px_48px_-24px_rgba(27,37,51,0.35)] ring-1 ring-line">
               {[
                 ["Edit design", () => setEditing(true)],
                 ["Tweak with a prompt", () => setMode("tweak")],
                 ...(!approved ? ([["Download", () => setMode("download")]] as const) : []),
               ].map(([label, fn]) => (
-                <button key={label as string} onClick={() => { setMenu(false); (fn as () => void)(); }} className="block w-full rounded-xl px-3 py-2 text-left hover:bg-stone-50">
+                <button key={label as string} onClick={() => { setMenu(false); (fn as () => void)(); }} className="block w-full rounded-xl px-3 py-2 text-left hover:bg-parchment">
                   {label as string}
                 </button>
               ))}
-              <Link href={item.detailsHref} className="block rounded-xl px-3 py-2 hover:bg-stone-50">
+              <Link href={item.detailsHref} className="block rounded-xl px-3 py-2 hover:bg-parchment">
                 Details &amp; video
               </Link>
               {!approved && (
-                <button onClick={() => { setMenu(false); start(async () => dismissAsset(practiceId, item.id)); }} className="block w-full rounded-xl px-3 py-2 text-left text-stone-500 hover:bg-stone-50">
+                <button onClick={() => { setMenu(false); start(async () => dismissAsset(practiceId, item.id)); }} className="block w-full rounded-xl px-3 py-2 text-left text-slate/80 hover:bg-parchment">
                   Dismiss
                 </button>
               )}
@@ -140,7 +140,7 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
           className="mt-3 flex gap-2 px-1"
         >
           <input autoFocus value={tweak} onChange={(e) => setTweak(e.target.value)} placeholder="Make it warmer · swap the photo · shorter" className="h-9 min-w-0 flex-1 px-3 text-sm" />
-          <button disabled={pending} className="h-9 rounded-full bg-ink px-4 text-xs font-medium text-white disabled:opacity-50">
+          <button disabled={pending} className="h-9 rounded-full bg-ink px-4 text-xs font-medium text-surface disabled:opacity-50">
             Go
           </button>
         </form>
@@ -148,7 +148,7 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
       {mode === "download" && (
         <div className="mt-3 flex flex-wrap gap-1.5 px-1">
           {item.downloads.map((d) => (
-            <a key={d.href} href={d.href} className="rounded-full bg-white px-3 py-1 text-xs font-medium ring-1 ring-line hover:ring-stone-300">
+            <a key={d.href} href={d.href} className="rounded-full bg-enamel px-3 py-1 text-xs font-medium ring-1 ring-line hover:ring-ink/30">
               {d.label}
             </a>
           ))}
@@ -156,7 +156,7 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
       )}
 
       {confirm && confirm.length > 0 && (
-        <div className="mt-3 flex items-center gap-3 rounded-2xl bg-amber-50 p-3 text-xs text-amber-950">
+        <div className="mt-3 flex items-center gap-3 rounded-2xl bg-warn-soft p-3 text-xs text-ink">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`/app/${practiceId}/media/file/${confirm[0]}/thumb`} alt="Photo to check" className="h-10 w-10 rounded-lg object-cover" />
           <span className="flex-1">Nothing identifying in the photo?</span>
@@ -170,14 +170,14 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
                 approve();
               })
             }
-            className="rounded-full bg-ink px-3 py-1.5 font-medium text-white"
+            className="rounded-full bg-ink px-3 py-1.5 font-medium text-surface"
           >
             Yes, approve
           </button>
         </div>
       )}
       {disclosure && (
-        <div className="mt-3 flex items-center gap-3 rounded-2xl bg-amber-50 p-3 text-xs text-amber-950">
+        <div className="mt-3 flex items-center gap-3 rounded-2xl bg-warn-soft p-3 text-xs text-ink">
           <span className="flex-1">Is the GDC / NHS disclosure line still visible after editing?</span>
           <button
             disabled={pending}
@@ -188,19 +188,19 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
                 approve();
               })
             }
-            className="rounded-full bg-ink px-3 py-1.5 font-medium text-white"
+            className="rounded-full bg-ink px-3 py-1.5 font-medium text-surface"
           >
             Yes, approve
           </button>
         </div>
       )}
       {setupGap && (
-        <Link href={setupGap === "clinicians" ? `/app/${practiceId}/clinicians` : `/app/${practiceId}/onboarding`} className="mt-3 block rounded-2xl bg-sky-50 px-3 py-2.5 text-xs font-medium text-sky-900">
+        <Link href={setupGap === "clinicians" ? `/app/${practiceId}/clinicians` : `/app/${practiceId}/onboarding`} className="mt-3 block rounded-2xl bg-parchment px-3 py-2.5 text-xs font-medium text-ink">
           {setupGap === "clinicians" ? "Add your GDC numbers once to approve" : "Add your NHS/private status once to approve"} →
         </Link>
       )}
-      {!approved && !item.passed && !confirm && !disclosure && !setupGap && item.blocker && <p className="mt-2 px-1 text-xs text-amber-800">{item.blocker}</p>}
-      {msg && <p className={`mt-2 px-1 text-xs ${msg.ok ? "text-emerald-700" : "text-rose-700"}`}>{msg.text}</p>}
+      {!approved && !item.passed && !confirm && !disclosure && !setupGap && item.blocker && <p className="mt-2 px-1 text-xs text-warn">{item.blocker}</p>}
+      {msg && <p className={`mt-2 px-1 text-xs ${msg.ok ? "text-ok" : "text-bad"}`}>{msg.text}</p>}
 
       {editing && <EditorSheet practiceId={practiceId} item={item} editors={editors} onClose={() => setEditing(false)} />}
     </article>

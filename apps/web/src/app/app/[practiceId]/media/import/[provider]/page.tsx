@@ -50,7 +50,7 @@ export default async function ImportPage({
   return (
     <div className="space-y-6">
       <div>
-        <Link href={`/app/${practiceId}/media`} className="text-sm text-stone-500 hover:text-brand">
+        <Link href={`/app/${practiceId}/media`} className="text-sm text-slate/80 hover:text-brand">
           ← Clinical photos
         </Link>
         <h1 className="mt-2 text-2xl font-semibold">Import from {label}</h1>

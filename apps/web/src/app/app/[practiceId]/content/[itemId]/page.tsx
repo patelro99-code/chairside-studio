@@ -35,11 +35,11 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link href={`/app/${practiceId}/content`} className="text-sm text-stone-500 hover:text-brand">
+          <Link href={`/app/${practiceId}/content`} className="text-sm text-slate/80 hover:text-brand">
             ← Content
           </Link>
           <h1 className="mt-2 text-2xl font-semibold">{item.topic}</h1>
-          <p className="text-sm text-stone-600">
+          <p className="text-sm text-slate">
             {FORMATS[format].label}
             {item.paper_size ? ` · ${item.paper_size === "LETTER" ? "US Letter" : item.paper_size}` : ""} · drafted by {item.engine === "bedrock" ? "Claude (Bedrock)" : "sandbox extractor"} · {item.status}
           </p>
@@ -48,7 +48,7 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
           {canApprove && item.status !== "approved" && <ApproveButton practiceId={practiceId} itemId={itemId} disabled={!item.compliance_passed} />}
           {item.status === "approved" && <span className="rounded bg-green-100 px-3 py-1 text-sm text-green-900">Approved</span>}
           <form action={archiveContent.bind(null, practiceId, itemId)}>
-            <button className="text-sm text-stone-500 underline">Archive</button>
+            <button className="text-sm text-slate/80 underline">Archive</button>
           </form>
         </div>
       </div>
@@ -60,13 +60,13 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
             {item.compliance.findings.map((f, i) => (
               <li key={i}>
                 <span className={f.severity === "block" ? "font-medium text-red-800" : "text-amber-900"}>{f.severity === "block" ? "Must fix" : "Check"}:</span> {f.message}
-                {f.excerpt && <span className="block pl-4 text-xs italic text-stone-600">{f.excerpt}</span>}
+                {f.excerpt && <span className="block pl-4 text-xs italic text-slate">{f.excerpt}</span>}
               </li>
             ))}
           </ul>
         ) : null}
-        <p className="mt-2 text-xs text-stone-600">Added to the asset: {item.compliance.disclosures?.join(" · ")}</p>
-        <p className="mt-1 text-xs text-stone-500">Automated checks support, but don&apos;t replace, your professional judgement.</p>
+        <p className="mt-2 text-xs text-slate">Added to the asset: {item.compliance.disclosures?.join(" · ")}</p>
+        <p className="mt-1 text-xs text-slate/80">Automated checks support, but don&apos;t replace, your professional judgement.</p>
       </section>
 
       {visual && (
@@ -128,7 +128,7 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
             {link ? (
               <div className="mt-2 space-y-2">
                 <p className="break-all font-mono text-xs">{shortUrlFor(link.slug)}</p>
-                <p className="break-all text-xs text-stone-500">→ {link.destination}</p>
+                <p className="break-all text-xs text-slate/80">→ {link.destination}</p>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={dl("qr.svg", true)} alt="QR code" className="h-32 w-32" />
                 <div className="flex gap-3 text-xs">
@@ -143,7 +143,7 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
           <div className="rounded-lg border border-stone-200 bg-white p-4 text-sm">
             <h3 className="font-semibold">Evidence</h3>
             {role === "super_admin" ? (
-              <ul className="mt-2 space-y-1 text-xs text-stone-600">
+              <ul className="mt-2 space-y-1 text-xs text-slate">
                 {(item.citations as Array<{ documentTitle: string; heading: string | null; evidenceLevel: string | null }>).map((c, i) => (
                   <li key={i}>
                     [{i + 1}] {c.documentTitle}
@@ -154,7 +154,7 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
                 {(item.citations as unknown[]).length === 0 && <li>Tier 2: mainstream UK guidance ({item.engine}).</li>}
               </ul>
             ) : (
-              <p className="mt-2 text-xs text-stone-600">Written from peer-reviewed clinical evidence and mainstream UK guidance, then checked against GDC and ASA rules.</p>
+              <p className="mt-2 text-xs text-slate">Written from peer-reviewed clinical evidence and mainstream UK guidance, then checked against GDC and ASA rules.</p>
             )}
           </div>
         </div>

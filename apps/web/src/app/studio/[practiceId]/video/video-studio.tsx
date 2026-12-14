@@ -54,20 +54,20 @@ export function VideoStudio(props: { practiceId: string; brand: VideoBrand; case
   const brand = useBrand(props.brand);
   return (
     <div className="mt-8">
-      <div role="tablist" aria-label="What are you making?" className="inline-flex rounded-full bg-white p-1 ring-1 ring-line">
+      <div role="tablist" aria-label="What are you making?" className="inline-flex rounded-full bg-enamel p-1 ring-1 ring-line">
         {(
           [
             ["clips", "Edit video clips"],
             ["design", "Design to Reel"],
           ] as const
         ).map(([m, label]) => (
-          <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)} className={`rounded-full px-5 py-2 text-sm font-medium ${mode === m ? "bg-ink text-white" : "text-stone-600 hover:text-ink"}`}>
+          <button key={m} role="tab" aria-selected={mode === m} onClick={() => setMode(m)} className={`rounded-full px-5 py-2 text-sm font-medium ${mode === m ? "bg-ink text-surface" : "text-slate hover:text-ink"}`}>
             {label}
           </button>
         ))}
       </div>
       {!brand ? (
-        <p className="mt-10 text-stone-500">Loading your brand…</p>
+        <p className="mt-10 text-slate/80">Loading your brand…</p>
       ) : mode === "clips" ? (
         <ClipEditor practiceId={props.practiceId} brand={brand} cases={props.cases} canExportTestimonials={props.canExportTestimonials} />
       ) : (
@@ -334,16 +334,16 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
             setDragging(false);
             addFiles([...(e.dataTransfer.files ?? [])]);
           }}
-          className={`relative mx-auto overflow-hidden rounded-[2rem] bg-ink transition ${dragging ? "ring-4 ring-accent" : ""} ${layout === "landscape" ? "w-full" : layout === "square" ? "max-w-md" : "max-w-xs"}`}
+          className={`relative mx-auto overflow-hidden rounded-2xl bg-ink transition ${dragging ? "ring-4 ring-accent" : ""} ${layout === "landscape" ? "w-full" : layout === "square" ? "max-w-md" : "max-w-xs"}`}
           style={{ aspectRatio: `${size.w} / ${size.h}` }}
         >
           <canvas ref={canvasRef} width={size.w} height={size.h} className="h-full w-full" aria-label="Video preview" />
           {!clips.length && (
-            <label className="absolute inset-0 grid cursor-pointer place-items-center bg-ink p-8 text-center text-white">
+            <label className="absolute inset-0 grid cursor-pointer place-items-center bg-ink p-8 text-center text-surface">
               <span>
-                <span className="block font-display text-2xl font-semibold">Drag videos here</span>
-                <span className="mt-2 block text-sm text-white/70">A patient testimonial, your team, or a tour of the practice. Add several clips to join them. Everything stays on this computer.</span>
-                <span className="mt-6 inline-block rounded-full bg-white px-5 py-2.5 text-sm font-medium text-ink">Or choose files</span>
+                <span className="block font-display text-[1.9rem] font-normal">Drag videos here</span>
+                <span className="mt-2 block text-sm text-surface/70">A patient testimonial, your team, or a tour of the practice. Add several clips to join them. Everything stays on this computer.</span>
+                <span className="mt-6 inline-block rounded-full bg-enamel px-5 py-2.5 text-sm font-medium text-ink">Or choose files</span>
               </span>
               <input type="file" accept="video/*" multiple className="sr-only" onChange={(e) => addFiles([...(e.target.files ?? [])])} />
             </label>
@@ -367,10 +367,10 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
         ))}
         {clips.length > 0 && (
           <div className="mt-4 flex items-center justify-center gap-3">
-            <button onClick={preview} disabled={Boolean(busy)} className="rounded-full bg-white px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-stone-400">
+            <button onClick={preview} disabled={Boolean(busy)} className="rounded-full bg-enamel px-5 py-2.5 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
               {playing ? "Stop preview" : `Play preview (${fmt(seconds)})`}
             </button>
-            <label className="cursor-pointer text-sm text-stone-600 underline-offset-4 hover:underline">
+            <label className="cursor-pointer text-sm text-slate underline-offset-4 hover:underline">
               Add another clip
               <input type="file" accept="video/*" multiple className="sr-only" onChange={(e) => addFiles([...(e.target.files ?? [])])} />
             </label>
@@ -384,17 +384,17 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
             <div className="space-y-3 text-sm">
               <ul className="space-y-2">
                 {clips.map((c, i) => (
-                  <li key={c.id} className={`flex items-center gap-2 rounded-2xl px-3 py-2 ring-1 ${selected?.id === c.id ? "bg-white ring-ink" : "bg-white/60 ring-line"}`}>
+                  <li key={c.id} className={`flex items-center gap-2 rounded-2xl px-3 py-2 ring-1 ${selected?.id === c.id ? "bg-enamel ring-ink" : "bg-enamel/60 ring-line"}`}>
                     <button onClick={() => setSel(c.id)} className="min-w-0 flex-1 truncate text-left">
-                      {i + 1}. {c.file.name} <span className="text-stone-500">({fmt(c.end - c.start)})</span>
+                      {i + 1}. {c.file.name} <span className="text-slate/80">({fmt(c.end - c.start)})</span>
                     </button>
-                    <button aria-label="Move earlier" onClick={() => move(c.id, -1)} className="px-1 text-stone-500 hover:text-ink">
+                    <button aria-label="Move earlier" onClick={() => move(c.id, -1)} className="px-1 text-slate/80 hover:text-ink">
                       ↑
                     </button>
-                    <button aria-label="Move later" onClick={() => move(c.id, 1)} className="px-1 text-stone-500 hover:text-ink">
+                    <button aria-label="Move later" onClick={() => move(c.id, 1)} className="px-1 text-slate/80 hover:text-ink">
                       ↓
                     </button>
-                    <button aria-label="Remove clip" onClick={() => remove(c.id)} className="px-1 text-stone-500 hover:text-rose-700">
+                    <button aria-label="Remove clip" onClick={() => remove(c.id)} className="px-1 text-slate/80 hover:text-bad">
                       ×
                     </button>
                   </li>
@@ -406,17 +406,17 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
                   <RangeRow label="Ends at" value={selected.end} min={selected.start + 1} max={selected.duration} onChange={(x) => update(selected.id, { end: x })} />
                 </>
               )}
-              <p className="text-stone-500">Total {fmt(seconds)} with the opening and closing cards. Reels work best at 20–45 seconds.</p>
+              <p className="text-slate/80">Total {fmt(seconds)} with the opening and closing cards. Reels work best at 20–45 seconds.</p>
             </div>
           ) : (
-            <p className="text-sm text-stone-500">Add a video first.</p>
+            <p className="text-sm text-slate/80">Add a video first.</p>
           )}
         </Step>
 
         <Step n={2} title="Look" done>
           <div className="grid grid-cols-4 gap-2 text-xs">
             {Object.entries(PRESETS).map(([k, p]) => (
-              <button key={k} onClick={() => setLook(p.look)} className={`rounded-xl px-2 py-2 ring-1 ${JSON.stringify(look) === JSON.stringify(p.look) ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:ring-stone-400"}`}>
+              <button key={k} onClick={() => setLook(p.look)} className={`rounded-xl px-2 py-2 ring-1 ${JSON.stringify(look) === JSON.stringify(p.look) ? "bg-ink text-surface ring-ink" : "bg-enamel ring-line hover:ring-ink/30"}`}>
                 {p.label}
               </button>
             ))}
@@ -434,7 +434,7 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
               <label key={k} className="block">
                 <span className="flex justify-between">
                   <span>{label}</span>
-                  <span className="tabular-nums text-stone-500">{Math.round((look[k] as number) * 100)}</span>
+                  <span className="tabular-nums text-slate/80">{Math.round((look[k] as number) * 100)}</span>
                 </span>
                 <input type="range" min={k === "vignette" ? 0 : -1} max={1} step={0.01} value={look[k] as number} onChange={(e) => setLook((l) => clampLook({ ...l, [k]: Number(e.target.value) }))} className="mt-1 w-full accent-[var(--color-accent)]" />
               </label>
@@ -444,10 +444,10 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
             <input type="checkbox" checked={fill} onChange={(e) => setFill(e.target.checked)} className="mt-1" />
             <span>
               Zoom to fill the screen
-              <span className="block text-xs text-stone-500">Off shows the whole video over a soft blurred background.</span>
+              <span className="block text-xs text-slate/80">Off shows the whole video over a soft blurred background.</span>
             </span>
           </label>
-          <p className="mt-2 text-xs text-stone-500">Looks change light and colour across the whole frame. Faces and teeth are never retouched.</p>
+          <p className="mt-2 text-xs text-slate/80">Looks change light and colour across the whole frame. Faces and teeth are never retouched.</p>
         </Step>
 
         <Step n={3} title="Words and captions" done={Boolean(firstName.trim() || captions.length)}>
@@ -466,31 +466,31 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
             </Field>
           </div>
 
-          <div className="mt-5 rounded-2xl bg-white p-4 text-sm ring-1 ring-line">
+          <div className="mt-5 rounded-2xl bg-enamel p-4 text-sm ring-1 ring-line">
             <div className="flex items-center justify-between gap-3">
               <span>
                 <span className="block font-medium">Captions</span>
-                <span className="block text-xs text-stone-500">Made on this computer. The audio isn&apos;t uploaded.</span>
+                <span className="block text-xs text-slate/80">Made on this computer. The audio isn&apos;t uploaded.</span>
               </span>
-              <button onClick={makeCaptions} disabled={!clips.length || Boolean(capBusy) || clips.some((c) => !c.duration)} className="rounded-full bg-ink px-4 py-2 text-white disabled:opacity-40">
+              <button onClick={makeCaptions} disabled={!clips.length || Boolean(capBusy) || clips.some((c) => !c.duration)} className="rounded-full bg-ink px-4 py-2 text-surface disabled:opacity-40">
                 {captions.length ? "Redo" : "Add captions"}
               </button>
             </div>
-            {capBusy && <p className="mt-3 text-stone-600">{capBusy}</p>}
+            {capBusy && <p className="mt-3 text-slate">{capBusy}</p>}
             {captions.length > 0 && (
               <ul className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
                 {captions.map((c, i) => (
                   <li key={i} className="grid grid-cols-[3rem_1fr_1.5rem] items-center gap-2">
-                    <span className="tabular-nums text-xs text-stone-500">{fmt(c.start - INTRO_SECONDS)}</span>
+                    <span className="tabular-nums text-xs text-slate/80">{fmt(c.start - INTRO_SECONDS)}</span>
                     <input value={c.text} onChange={(e) => setCaptions((cs) => cs.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} className="w-full px-2 py-1" />
-                    <button aria-label="Remove caption" onClick={() => setCaptions((cs) => cs.filter((_, j) => j !== i))} className="text-stone-400 hover:text-rose-700">
+                    <button aria-label="Remove caption" onClick={() => setCaptions((cs) => cs.filter((_, j) => j !== i))} className="text-slate/70 hover:text-bad">
                       ×
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            {captions.length > 0 && <p className="mt-2 text-xs text-stone-500">Fix any misheard words. Don&apos;t change what the patient meant.</p>}
+            {captions.length > 0 && <p className="mt-2 text-xs text-slate/80">Fix any misheard words. Don&apos;t change what the patient meant.</p>}
           </div>
           {issues.map((m) => (
             <p key={m} className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">
@@ -502,9 +502,9 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
         <Step n={4} title="Where it's going" done>
           <div className="grid grid-cols-3 gap-2">
             {(Object.keys(LAYOUT_SIZE) as Layout[]).map((l) => (
-              <button key={l} onClick={() => setLayout(l)} aria-pressed={layout === l} className={`rounded-2xl px-3 py-3 text-left text-sm ring-1 ${layout === l ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:ring-stone-400"}`}>
+              <button key={l} onClick={() => setLayout(l)} aria-pressed={layout === l} className={`rounded-2xl px-3 py-3 text-left text-sm ring-1 ${layout === l ? "bg-ink text-surface ring-ink" : "bg-enamel ring-line hover:ring-ink/30"}`}>
                 <span className="block font-medium">{LAYOUT_SIZE[l].label.split(" ").slice(0, -1).join(" ")}</span>
-                <span className={`block text-xs ${layout === l ? "text-white/70" : "text-stone-500"}`}>{LAYOUT_SIZE[l].label.split(" ").at(-1)}</span>
+                <span className={`block text-xs ${layout === l ? "text-surface/70" : "text-slate/80"}`}>{LAYOUT_SIZE[l].label.split(" ").at(-1)}</span>
               </button>
             ))}
           </div>
@@ -519,14 +519,14 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
                 ["nobody", "Nobody identifiable"],
               ] as const
             ).map(([k, label]) => (
-              <button key={k} role="radio" aria-checked={subject === k} onClick={() => setSubject(k)} className={`rounded-2xl px-3 py-2.5 text-left ring-1 ${subject === k ? "bg-ink text-white ring-ink" : "bg-white ring-line hover:ring-stone-400"}`}>
+              <button key={k} role="radio" aria-checked={subject === k} onClick={() => setSubject(k)} className={`rounded-2xl px-3 py-2.5 text-left ring-1 ${subject === k ? "bg-ink text-surface ring-ink" : "bg-enamel ring-line hover:ring-ink/30"}`}>
                 {label}
               </button>
             ))}
           </div>
 
           {subject === "patient" && (
-            <div className="mt-4 space-y-3 rounded-2xl bg-white p-4 text-sm ring-1 ring-line">
+            <div className="mt-4 space-y-3 rounded-2xl bg-enamel p-4 text-sm ring-1 ring-line">
               {cases.length > 0 && (
                 <Field label="Patient">
                   <select value={caseId} onChange={(e) => setCaseId(e.target.value)} className="w-full px-3 py-2">
@@ -561,9 +561,9 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
                       </label>
                     </Field>
                   </div>
-                  <p className="text-xs text-stone-500">Only a fingerprint of the form is stored, as proof it existed. The form itself stays with you.</p>
+                  <p className="text-xs text-slate/80">Only a fingerprint of the form is stored, as proof it existed. The form itself stays with you.</p>
                   <fieldset>
-                    <legend className="text-stone-600">Their consent also covers</legend>
+                    <legend className="text-slate">Their consent also covers</legend>
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
                       {(
                         [
@@ -592,7 +592,7 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
               ) : (
                 consentBlock && <p className="rounded-xl bg-amber-50 px-3 py-2 text-amber-900">{consentBlock}</p>
               )}
-              {!canExportTestimonials && <p className="text-stone-500">A clinician or the practice owner needs to export patient testimonials.</p>}
+              {!canExportTestimonials && <p className="text-slate/80">A clinician or the practice owner needs to export patient testimonials.</p>}
             </div>
           )}
 
@@ -606,10 +606,10 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
                   : "Nobody can be identified in this video."}
             </span>
           </label>
-          <button onClick={exportVideo} disabled={!ready || Boolean(busy)} className="mt-5 w-full rounded-full bg-accent px-6 py-3.5 text-base font-semibold text-white shadow-sm hover:brightness-110 disabled:opacity-40">
+          <button onClick={exportVideo} disabled={!ready || Boolean(busy)} className="mt-5 w-full rounded-full bg-accent px-6 py-3.5 text-base font-semibold text-ink shadow-sm hover:brightness-110 disabled:opacity-40">
             {busy ?? "Make video"}
           </button>
-          {busy?.startsWith("Making") && <p className="mt-2 text-center text-xs text-stone-500">Keep this tab open while it records in real time.</p>}
+          {busy?.startsWith("Making") && <p className="mt-2 text-center text-xs text-slate/80">Keep this tab open while it records in real time.</p>}
           {error && <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
           {result && <Result href={result.href} name={result.name} ext={result.ext} landscape={layout === "landscape"} />}
         </Step>
@@ -722,7 +722,7 @@ function DesignMaker({ practiceId, designs, focus, brand, voice }: { practiceId:
     }
   }
 
-  if (!designs.length) return <p className="mt-10 max-w-md text-stone-600">Make a carousel, Reel or story in the Studio first, then come back to turn it into a video.</p>;
+  if (!designs.length) return <p className="mt-10 max-w-md text-slate">Make a carousel, Reel or story in the Studio first, then come back to turn it into a video.</p>;
 
   return (
     <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem]">
@@ -730,22 +730,22 @@ function DesignMaker({ practiceId, designs, focus, brand, voice }: { practiceId:
         {designs.map((x) => (
           <li key={x.id}>
             <button onClick={() => setPick(x.id)} aria-pressed={pick === x.id} className="group block w-full text-left">
-              <span className={`block overflow-hidden rounded-2xl bg-white ring-2 transition ${pick === x.id ? "ring-accent" : "ring-transparent group-hover:ring-line"}`}>
+              <span className={`block overflow-hidden rounded-2xl bg-enamel ring-2 transition ${pick === x.id ? "ring-accent" : "ring-transparent group-hover:ring-line"}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={x.thumb} alt="" className={`w-full object-cover ${x.landscape ? "aspect-video" : "aspect-[4/5]"}`} loading="lazy" />
               </span>
               <span className="mt-2 line-clamp-2 block text-sm">{x.label}</span>
-              {!x.approved && <span className="text-xs text-stone-500">Draft</span>}
+              {!x.approved && <span className="text-xs text-slate/80">Draft</span>}
             </button>
           </li>
         ))}
       </ul>
       <div className="lg:sticky lg:top-24 lg:self-start">
         {d && (
-          <div className="space-y-5 rounded-3xl bg-white p-6 ring-1 ring-line">
+          <div className="space-y-5 rounded-2xl bg-enamel p-6 ring-1 ring-line">
             <div>
-              <p className="font-display text-xl font-semibold">{d.label}</p>
-              <p className="mt-2 text-sm text-stone-600">
+              <p className="font-display text-[1.5rem] font-normal">{d.label}</p>
+              <p className="mt-2 text-sm text-slate">
                 {d.frames.length} scene{d.frames.length === 1 ? "" : "s"} with slow camera moves and soft transitions, ending on your logo and &ldquo;Book a consultation&rdquo;. {d.landscape ? "16:9 for the waiting-room screen." : "9:16 for Reels, Stories and TikTok."}
               </p>
             </div>
@@ -753,15 +753,15 @@ function DesignMaker({ practiceId, designs, focus, brand, voice }: { practiceId:
             <div className="text-sm">
               <p className="font-medium">Voiceover</p>
               {voice.limit === 0 ? (
-                <p className="mt-1 text-stone-500">Natural AI voiceovers are part of Studio Pro.</p>
+                <p className="mt-1 text-slate/80">Natural AI voiceovers are part of Studio Pro.</p>
               ) : !voice.on ? (
-                <p className="mt-1 text-stone-500">Voiceovers aren&apos;t switched on yet. The owner can add an ElevenLabs key in Automations &amp; keys.</p>
+                <p className="mt-1 text-slate/80">Voiceovers aren&apos;t switched on yet. The owner can add an ElevenLabs key in Automations &amp; keys.</p>
               ) : (
                 <>
                   <textarea value={script} onChange={(e) => setScript(e.target.value)} rows={4} maxLength={1200} className="mt-2 w-full px-3 py-2" placeholder="What should the voice say?" />
                   <div className="mt-2 flex items-center justify-between">
-                    <span className="text-xs text-stone-500">{voice.limit - voice.used} left this month</span>
-                    <button onClick={makeVoice} disabled={Boolean(busy) || script.trim().length < 5} className="rounded-full bg-ink px-4 py-2 text-white disabled:opacity-40">
+                    <span className="text-xs text-slate/80">{voice.limit - voice.used} left this month</span>
+                    <button onClick={makeVoice} disabled={Boolean(busy) || script.trim().length < 5} className="rounded-full bg-ink px-4 py-2 text-surface disabled:opacity-40">
                       {voUrl ? "Redo voiceover" : "Make voiceover"}
                     </button>
                   </div>
@@ -777,11 +777,11 @@ function DesignMaker({ practiceId, designs, focus, brand, voice }: { practiceId:
                 <span className="truncate">{music?.name ?? "Add a track you have the rights to use"}</span>
                 <input type="file" accept="audio/*" className="sr-only" onChange={(e) => setMusic(e.target.files?.[0] ?? null)} />
               </label>
-              <p className="mt-1 text-xs text-stone-500">It plays quietly under the voiceover and fades out at the end.</p>
+              <p className="mt-1 text-xs text-slate/80">It plays quietly under the voiceover and fades out at the end.</p>
             </div>
 
             {!d.approved && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">This design isn&apos;t approved yet, so the file is marked DRAFT. Approve it in the Studio before posting.</p>}
-            <button onClick={make} disabled={Boolean(busy)} className="w-full rounded-full bg-accent px-6 py-3.5 text-base font-semibold text-white hover:brightness-110 disabled:opacity-40">
+            <button onClick={make} disabled={Boolean(busy)} className="w-full rounded-full bg-accent px-6 py-3.5 text-base font-semibold text-ink hover:brightness-110 disabled:opacity-40">
               {busy ?? "Make video"}
             </button>
             {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
@@ -797,12 +797,12 @@ function DesignMaker({ practiceId, designs, focus, brand, voice }: { practiceId:
 
 function Result({ href, name, ext, landscape }: { href: string; name: string; ext: string; landscape: boolean }) {
   return (
-    <div className="mt-5 rounded-3xl bg-white p-4 ring-1 ring-line">
+    <div className="mt-5 rounded-2xl bg-enamel p-4 ring-1 ring-line">
       <video src={href} controls playsInline className={`mx-auto rounded-2xl bg-ink ${landscape ? "w-full" : "max-h-96"}`} />
-      <a href={href} download={`${name}.${ext}`} className="mt-4 block rounded-full bg-ink px-5 py-3 text-center text-sm font-medium text-white">
+      <a href={href} download={`${name}.${ext}`} className="mt-4 block rounded-full bg-ink px-5 py-3 text-center text-sm font-medium text-surface">
         Download {ext.toUpperCase()}
       </a>
-      {ext === "webm" && <p className="mt-2 text-xs text-stone-500">This browser records WebM. For Instagram, use Chrome or Safari on a computer to get an MP4.</p>}
+      {ext === "webm" && <p className="mt-2 text-xs text-slate/80">This browser records WebM. For Instagram, use Chrome or Safari on a computer to get an MP4.</p>}
     </div>
   );
 }
@@ -810,11 +810,11 @@ function Result({ href, name, ext, landscape }: { href: string; name: string; ex
 function Step({ n, title, done, children }: { n: number; title: string; done: boolean; children: React.ReactNode }) {
   return (
     <li className="grid grid-cols-[2.25rem_1fr] gap-4">
-      <span aria-hidden className={`grid h-9 w-9 place-items-center rounded-full font-display text-sm font-semibold ${done ? "bg-ink text-white" : "bg-white text-stone-500 ring-1 ring-line"}`}>
+      <span aria-hidden className={`grid h-9 w-9 place-items-center rounded-full font-display text-sm font-semibold ${done ? "bg-ink text-surface" : "bg-enamel text-slate/80 ring-1 ring-line"}`}>
         {n}
       </span>
       <div>
-        <h2 className="font-display text-lg font-semibold leading-9">{title}</h2>
+        <h2 className="font-display text-[1.3rem] font-normal leading-9">{title}</h2>
         <div className="mt-2">{children}</div>
       </div>
     </li>
@@ -824,7 +824,7 @@ function Step({ n, title, done, children }: { n: number; title: string; done: bo
 function Field({ label, wide, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
   return (
     <label className={`block ${wide ? "sm:col-span-2" : ""}`}>
-      <span className="mb-1 block text-stone-600">{label}</span>
+      <span className="mb-1 block text-slate">{label}</span>
       {children}
     </label>
   );
@@ -833,9 +833,9 @@ function Field({ label, wide, children }: { label: string; wide?: boolean; child
 function RangeRow({ label, value, min = 0, max, onChange }: { label: string; value: number; min?: number; max: number; onChange: (v: number) => void }) {
   return (
     <label className="grid grid-cols-[5rem_1fr_3rem] items-center gap-3">
-      <span className="text-stone-600">{label}</span>
+      <span className="text-slate">{label}</span>
       <input type="range" min={min} max={max} step={0.1} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-[var(--color-accent)]" />
-      <span className="text-right tabular-nums text-stone-500">{fmt(value)}</span>
+      <span className="text-right tabular-nums text-slate/80">{fmt(value)}</span>
     </label>
   );
 }

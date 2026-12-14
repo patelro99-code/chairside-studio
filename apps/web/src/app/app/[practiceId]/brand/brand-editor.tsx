@@ -64,7 +64,7 @@ export function BrandEditor({
             )}
           </div>
           {logoColors.length > 0 && (
-            <p className="mt-2 flex items-center gap-2 text-xs text-stone-600">
+            <p className="mt-2 flex items-center gap-2 text-xs text-slate">
               From your logo:
               {logoColors.map((c) => (
                 <button
@@ -81,7 +81,7 @@ export function BrandEditor({
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
             {COLOR_FIELDS.map(([key, label]) => (
               <label key={key} className="block text-sm">
-                <span className="text-stone-600">{label}</span>
+                <span className="text-slate">{label}</span>
                 <div className="mt-1 flex items-center gap-2">
                   <input type="color" value={tokens[key]} onChange={set(key)} className="h-9 w-10 rounded border border-stone-300" />
                   <input
@@ -130,7 +130,7 @@ export function BrandEditor({
           <h2 className="font-semibold">Tone of voice</h2>
           <div className="mt-3 grid gap-4 sm:grid-cols-4">
             <label className="block text-sm">
-              <span className="text-stone-600">Formality</span>
+              <span className="text-slate">Formality</span>
               <select name="formality" defaultValue={tone.formality ?? "warm_professional"} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-2">
                 <option value="friendly">Friendly</option>
                 <option value="warm_professional">Warm professional</option>
@@ -138,7 +138,7 @@ export function BrandEditor({
               </select>
             </label>
             <label className="block text-sm">
-              <span className="text-stone-600">Voice</span>
+              <span className="text-slate">Voice</span>
               <select name="person" defaultValue={tone.person ?? "we"} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-2">
                 <option value="we">“We” (the practice)</option>
                 <option value="i">“I” (a clinician)</option>
@@ -146,7 +146,7 @@ export function BrandEditor({
               </select>
             </label>
             <label className="block text-sm">
-              <span className="text-stone-600">Spelling</span>
+              <span className="text-slate">Spelling</span>
               <select name="spelling" defaultValue={tone.spelling ?? "en-GB"} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-2">
                 <option value="en-GB">British English</option>
                 <option value="en-US">US English</option>
@@ -156,21 +156,21 @@ export function BrandEditor({
               </select>
             </label>
             <label className="block text-sm">
-              <span className="text-stone-600">Reading age</span>
+              <span className="text-slate">Reading age</span>
               <input name="reading_age" type="number" min={8} max={18} defaultValue={tone.reading_age ?? 12} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-2" />
             </label>
           </div>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="block text-sm">
-              <span className="text-stone-600">Always (one per line)</span>
+              <span className="text-slate">Always (one per line)</span>
               <textarea name="tone_do" rows={4} defaultValue={(tone.do ?? []).join("\n")} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-2" />
             </label>
             <label className="block text-sm">
-              <span className="text-stone-600">Never (one per line)</span>
+              <span className="text-slate">Never (one per line)</span>
               <textarea name="tone_avoid" rows={4} defaultValue={(tone.avoid ?? []).join("\n")} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-2" />
             </label>
           </div>
-          <p className="mt-2 text-xs text-stone-500">
+          <p className="mt-2 text-xs text-slate/80">
             Regulatory wording (GDC numbers, NHS/private status, required warnings) is always added on top of your tone.
           </p>
         </section>
@@ -179,12 +179,12 @@ export function BrandEditor({
           <h2 className="font-semibold">Website and social</h2>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <label className="block text-sm sm:col-span-2">
-              <span className="text-stone-600">Website</span>
+              <span className="text-slate">Website</span>
               <input name="website_url" defaultValue={brand.website_url ?? ""} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-2" />
             </label>
             {(["instagram", "facebook", "tiktok", "linkedin"] as const).map((k) => (
               <label key={k} className="block text-sm">
-                <span className="capitalize text-stone-600">{k}</span>
+                <span className="capitalize text-slate">{k}</span>
                 <input name={k} defaultValue={brand.social_handles?.[k] ?? ""} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-2" />
               </label>
             ))}
@@ -193,7 +193,7 @@ export function BrandEditor({
 
         <section>
           <h2 className="font-semibold">Watermark</h2>
-          <p className="mt-1 text-sm text-stone-500">Shown in the design&apos;s border band, never on top of a patient photo.</p>
+          <p className="mt-1 text-sm text-slate/80">Shown in the design&apos;s border band, never on top of a patient photo.</p>
           <div className="mt-3 grid gap-4 sm:grid-cols-3">
             <label className="flex items-center gap-2 text-sm">
               <input type="hidden" name="watermark_enabled" value="off" />
@@ -201,11 +201,11 @@ export function BrandEditor({
               Add a watermark
             </label>
             <label className="block text-sm">
-              <span className="text-stone-600">Text</span>
+              <span className="text-slate">Text</span>
               <input name="watermark_text" maxLength={60} placeholder="@yourpractice or website" defaultValue={brand.watermark_text ?? ""} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-2" />
             </label>
             <label className="block text-sm">
-              <span className="text-stone-600">Position</span>
+              <span className="text-slate">Position</span>
               <select name="watermark_position" defaultValue={brand.watermark_position} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-2">
                 <option value="bottom_border">Bottom border</option>
                 <option value="top_border">Top border</option>
@@ -225,7 +225,7 @@ export function BrandEditor({
           />
           <span>
             <span className="font-medium">Apply this brand to every new asset by default</span>
-            <span className="block text-stone-600">
+            <span className="block text-slate">
               Team members can still switch on “Override theme for this asset” for a one-off design.
             </span>
           </span>
@@ -249,7 +249,7 @@ export function BrandEditor({
       </fieldset>
 
       <aside className="lg:sticky lg:top-6 lg:self-start">
-        <p className="mb-2 text-xs font-medium uppercase tracking-wide text-stone-500">Live preview</p>
+        <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate/80">Live preview</p>
         <BrandPreview t={{ ...tokens, logoUrl, practiceName }} />
       </aside>
     </form>

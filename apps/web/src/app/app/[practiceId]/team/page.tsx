@@ -36,7 +36,7 @@ export default async function TeamPage({ params }: { params: Promise<{ practiceI
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-semibold">Team</h1>
-        <p className="mt-1 text-sm text-stone-600">
+        <p className="mt-1 text-sm text-slate">
           Owners manage the team and billing. Clinicians create clinical content. Marketing staff manage the brand and posting.
         </p>
       </div>
@@ -48,7 +48,7 @@ export default async function TeamPage({ params }: { params: Promise<{ practiceI
             <li key={m.user_id} className="flex items-center justify-between px-4 py-3 text-sm">
               <span>
                 {emails.get(m.user_id) ?? "member"}
-                {m.user_id === userId && <span className="ml-2 text-stone-500">(you)</span>}
+                {m.user_id === userId && <span className="ml-2 text-slate/80">(you)</span>}
               </span>
               <div className="flex items-center gap-3">
                 <form action={changeRole.bind(null, practiceId)} className="flex items-center gap-2">

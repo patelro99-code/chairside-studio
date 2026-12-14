@@ -43,27 +43,27 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
   return (
     <div className="space-y-8">
       <div>
-        <Link href="/admin" className="text-sm text-stone-500 hover:text-brand">
+        <Link href="/admin" className="text-sm text-slate/80 hover:text-gold-deep">
           ← Practices
         </Link>
         <h1 className="mt-2 text-2xl font-semibold">{practice.name}</h1>
-        <p className="mt-1 text-sm text-stone-600">
+        <p className="mt-1 text-sm text-slate">
           {practice.region.toUpperCase()} · {practice.nhs_status ?? "NHS status not set"} ·{" "}
           {practice.onboarding_completed_at ? "onboarding complete" : "onboarding in progress"} · brand kit{" "}
           {brand?.approved_at ? `approved (v${brand.version})` : brand?.source === "extracted" ? "extracted, awaiting approval" : "not set up"}
         </p>
-        <Link href={`/app/${practice.id}`} className="mt-2 inline-block text-sm text-brand underline">
+        <Link href={`/app/${practice.id}`} className="mt-2 inline-block text-sm text-gold-deep underline">
           Open practice workspace
         </Link>
       </div>
 
       {quota && <PipelineControls practiceId={id} quota={quota as Quota} waiting={{ consent: consentWaiting ?? 0, capped: (quota as Quota).remaining > 0 && !(quota as Quota).paused ? 0 : (readyWaiting ?? 0) }} />}
 
-      <section className="rounded-lg border border-stone-200 bg-white p-5">
+      <section className="rounded-xl border border-line bg-enamel p-5">
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div>
             <h2 className="font-semibold">Day-30 value summary</h2>
-            <p className="text-sm text-stone-600">
+            <p className="text-sm text-slate">
               Day {v.daysInPilot} · {b?.state?.replace(/_/g, " ")} · eligible {b?.eligible_at ? new Date(b.eligible_at).toLocaleDateString("en-GB") : "–"}
               {v.healthy ? " · healthy adoption" : " · low adoption"}
             </p>
@@ -86,12 +86,12 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
             ["Posts published", `${v.engagement.postsPublished}${value.simulatedPosts ? ` (+${value.simulatedPosts} simulated)` : ""}`],
           ].map(([k, val]) => (
             <div key={k as string}>
-              <dt className="text-xs uppercase tracking-wide text-stone-500">{k}</dt>
+              <dt className="text-xs uppercase tracking-wide text-slate/80">{k}</dt>
               <dd className="text-lg font-semibold tabular-nums">{val}</dd>
             </div>
           ))}
         </dl>
-        <p className="mt-3 text-xs text-stone-500">
+        <p className="mt-3 text-xs text-slate/80">
           Hours saved assumes typical hands-on minutes per approved asset:{" "}
           {Object.entries(value.assumptions).map(([f, m]) => `${f.replace("_", " ")} ${m}`).join(", ")}. Practices never see this panel or any pricing until you switch on the paywall.
         </p>
@@ -99,13 +99,13 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
 
       <section>
         <h2 className="font-semibold">Team</h2>
-        <table className="mt-2 w-full rounded-lg border border-stone-200 bg-white text-sm">
+        <table className="mt-2 w-full rounded-xl border border-line bg-enamel text-sm">
           <tbody>
             {(members ?? []).map((m) => (
-              <tr key={m.user_id} className="border-t border-stone-100">
+              <tr key={m.user_id} className="border-t border-line">
                 <td className="px-4 py-2">{emails.get(m.user_id) ?? m.user_id}</td>
                 <td className="px-4 py-2">{ROLE_LABEL[m.role as PracticeRole]}</td>
-                <td className="px-4 py-2 text-stone-500">since {new Date(m.created_at).toLocaleDateString("en-GB")}</td>
+                <td className="px-4 py-2 text-slate/80">since {new Date(m.created_at).toLocaleDateString("en-GB")}</td>
               </tr>
             ))}
           </tbody>
@@ -114,10 +114,10 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
 
       <section>
         <h2 className="font-semibold">Invitations</h2>
-        <table className="mt-2 w-full rounded-lg border border-stone-200 bg-white text-sm">
+        <table className="mt-2 w-full rounded-xl border border-line bg-enamel text-sm">
           <tbody>
             {(invitations ?? []).map((i) => (
-              <tr key={i.id} className="border-t border-stone-100">
+              <tr key={i.id} className="border-t border-line">
                 <td className="px-4 py-2">{i.email}</td>
                 <td className="px-4 py-2">{ROLE_LABEL[i.role as PracticeRole]}</td>
                 <td className="px-4 py-2">

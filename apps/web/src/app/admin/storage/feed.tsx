@@ -25,7 +25,7 @@ function Steps({ row }: { row: FeedRow }) {
         <span
           key={s}
           title={STEP_LABEL[s]}
-          className={`h-1.5 w-6 rounded-full ${row.status === "failed" ? (i === 0 ? "bg-rose-500" : "bg-stone-200") : i <= at ? (row.status === "done" ? "bg-emerald-500" : "bg-ink") : "bg-stone-200"}`}
+          className={`h-1.5 w-6 rounded-full ${row.status === "failed" ? (i === 0 ? "bg-bad" : "bg-line") : i <= at ? (row.status === "done" ? "bg-ok" : "bg-ink") : "bg-line"}`}
         />
       ))}
     </div>
@@ -50,10 +50,10 @@ export function IngestionFeed({ practices }: { practices: Array<{ id: string; na
   }, [load, live]);
 
   return (
-    <div className="mt-3 overflow-hidden rounded-3xl bg-white ring-1 ring-line">
+    <div className="mt-3 overflow-hidden rounded-3xl bg-enamel ring-1 ring-line">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-3">
         {FILTERS.map(([k, label]) => (
-          <button key={k} onClick={() => setStatus(k)} className={`rounded-full px-3 py-1 text-xs ${status === k ? "bg-ink text-white" : "text-stone-600 hover:bg-stone-100"}`}>
+          <button key={k} onClick={() => setStatus(k)} className={`rounded-full px-3 py-1 text-xs ${status === k ? "bg-ink text-surface" : "text-slate hover:bg-parchment"}`}>
             {label}
           </button>
         ))}
@@ -65,50 +65,50 @@ export function IngestionFeed({ practices }: { practices: Array<{ id: string; na
             </option>
           ))}
         </select>
-        <label className="flex items-center gap-1.5 text-xs text-stone-500">
+        <label className="flex items-center gap-1.5 text-xs text-slate/80">
           <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="accent-ink" />
           Live
         </label>
       </div>
       {rows === null ? (
-        <p className="px-5 py-6 text-sm text-stone-400">Loading…</p>
+        <p className="px-5 py-6 text-sm text-slate/70">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="px-5 py-6 text-sm text-stone-500">Nothing here yet. Files appear the moment a mapped folder changes.</p>
+        <p className="px-5 py-6 text-sm text-slate/80">Nothing here yet. Files appear the moment a mapped folder changes.</p>
       ) : (
         <ul className="max-h-[28rem] divide-y divide-line overflow-y-auto">
           {rows.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-x-5 gap-y-1 px-5 py-3 text-sm">
-              <span className="w-16 shrink-0 text-xs tabular-nums text-stone-400">{new Date(r.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+              <span className="w-16 shrink-0 text-xs tabular-nums text-slate/70">{new Date(r.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate">
                   <span className="font-medium">{r.mediaType === "video" ? "Video" : "Photo"}</span>
-                  <span className="text-stone-400"> · #{r.ref}</span>
-                  <span className="text-stone-500">
+                  <span className="text-slate/70"> · #{r.ref}</span>
+                  <span className="text-slate/80">
                     {" "}
-                    → {r.practice}
+                    to {r.practice}
                     {r.folder ? ` · ${r.folder}` : ""}
                   </span>
                 </p>
-                <p className="truncate text-xs text-stone-400">
+                <p className="truncate text-xs text-slate/70">
                   via {r.trigger.replace("_", " ")} · {r.capture === "unknown" ? "camera unknown" : r.capture === "dslr" ? "DSLR" : "mobile"} · {formatBytes(r.sizeBytes)}
                   {r.hint ? ` · ${r.hint}` : ""}
                   {r.attempts ? ` · retry ${r.attempts}` : ""}
                 </p>
                 {(r.caseType || r.caseStatus) && (
-                  <p className="truncate text-xs text-stone-500">
+                  <p className="truncate text-xs text-slate/80">
                     {r.caseType && r.caseType !== "unclassified" ? r.caseType.replace("_", " ") : "unclassified (treated as clinical)"}
                     {r.stage && r.stage !== "other" ? ` · ${r.stage}` : ""}
                     {r.classifiedBy ? ` · by ${r.classifiedBy}${r.confidence !== null ? ` ${Math.round(r.confidence * 100)}%` : ""}` : ""}
                     {ENHANCE[r.enhancement] && r.status === "done" ? ` · ${ENHANCE[r.enhancement]}` : ""}
-                    {r.caseStatus ? <span className={r.caseStatus === "needs_consent" ? "text-amber-700" : ""}> · {CASE[r.caseStatus] ?? r.caseStatus}</span> : null}
+                    {r.caseStatus ? <span className={r.caseStatus === "needs_consent" ? "text-warn" : ""}> · {CASE[r.caseStatus] ?? r.caseStatus}</span> : null}
                   </p>
                 )}
-                {r.error && <p className="text-xs text-rose-700">{r.error}</p>}
-                {r.deferred && <p className="text-xs text-amber-700">{DEFERRED[r.deferred] ?? r.deferred}</p>}
-                {msg[r.id] && <p className="text-xs text-stone-500">{msg[r.id]}</p>}
+                {r.error && <p className="text-xs text-bad">{r.error}</p>}
+                {r.deferred && <p className="text-xs text-warn">{DEFERRED[r.deferred] ?? r.deferred}</p>}
+                {msg[r.id] && <p className="text-xs text-slate/80">{msg[r.id]}</p>}
               </div>
               <Steps row={r} />
-              <span className={`w-20 text-right text-xs ${r.status === "failed" ? "text-rose-700" : r.status === "done" ? "text-emerald-700" : "text-stone-500"}`}>
+              <span className={`w-20 text-right text-xs ${r.status === "failed" ? "text-bad" : r.status === "done" ? "text-ok" : "text-slate/80"}`}>
                 {r.status === "failed" ? "Failed" : STEP_LABEL[r.status]}
               </span>
               {r.status === "failed" && (
@@ -121,7 +121,7 @@ export function IngestionFeed({ practices }: { practices: Array<{ id: string; na
                       await load();
                     })
                   }
-                  className="rounded-full px-3 py-1 text-xs ring-1 ring-line hover:ring-stone-300"
+                  className="rounded-full px-3 py-1 text-xs ring-1 ring-line hover:ring-line"
                 >
                   Retry
                 </button>

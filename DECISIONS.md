@@ -191,3 +191,12 @@ Short log of choices made while building. Newest last.
 - **Video studio → full clip editor:** multiple clips joined and reordered, per-clip trims, looks on video, captions, name card, quote, opening title, branded end card, disclosure band always on top. Captions are transcribed **in the browser** (Whisper via transformers.js, WebGPU/WASM; model downloads once), so patient audio never leaves the device; captions are editable and go through the language checks.
 - **Design → Reel:** ElevenLabs voiceover from the design's own words (editable, language-checked), scenes timed to the voiceover, and the practice's own licensed music ducked under it.
 - **Plans and cost control:** AI features are Studio Pro (and pilot) with monthly allowances metered in `ai_usage` (100 edits, 60 generated images, 12 clips, 40 voiceovers). Each provider is off until its key/switch is set: `AI_IMAGES_ENABLED=1`, `RUNWAYML_API_SECRET`, `ELEVENLABS_API_KEY`. Status shows in Master Console → Automations & keys.
+
+## 2026-12-14 — Editorial redesign to the drpatel.dentist standard
+
+- Audited www.drpatel.dentist (computed styles): ivory #FAF7F1 / parchment #F4EFE6, navy #1B2533, slate #5B6470, gold #B89B6A / #7A6338, Cormorant Garamond Light display + Inter body, pill buttons, 20px hairline cards, 112px section rhythm, ~1040px measure.
+- Applied as Tailwind tokens (`ink`, `slate`, `surface`, `parchment`, `enamel`, `line`, `accent`, `gold-deep`, `ok/warn/bad` + soft) with self-hosted OFL fonts. White-on-gold removed everywhere (contrast); gold fills take navy text.
+- Public page rebuilt around three pillars, a credentials strip, six governance commitments (risk reversal), a three-step pilot sequence and an invitation form. Claims kept verifiable ("stored in London" = Supabase eu-west-2 + Vercel lhr1; "pseudonymised clinical images"). No pricing.
+- /login: private-portal split screen. Studio: greeting, feed-first, editorial kit cards, calendar "Schedule", collapsed "Create something new". Master Console: sidebar nav, serif KPIs, unified status pills, quota bars, legacy table/heading styles fixed (selectors previously never matched `main.legacy`).
+- Styling, copy and fonts only: no schema, RLS, consent, lock, compliance or gate changes. 540 tests, 7/7 race checks, strict typecheck and build green.
+- CRON_SECRET set in Vercel (sensitive) so the daily sweep runs; Inngest still needs the owner's account for minute-level jobs.

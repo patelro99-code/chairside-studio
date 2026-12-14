@@ -42,7 +42,7 @@ export default async function SchedulePage({ params, searchParams }: { params: P
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-semibold">Schedule</h1>
-        <p className="mt-1 text-sm text-stone-600">Approved posts, carousels and stories go out at the time you choose (UK time).</p>
+        <p className="mt-1 text-sm text-slate">Approved posts, carousels and stories go out at the time you choose (UK time).</p>
       </div>
 
       <ScheduleCalendar cal={calendar} basePath={`/app/${practiceId}/schedule`} />
@@ -58,7 +58,7 @@ export default async function SchedulePage({ params, searchParams }: { params: P
                   <button className="rounded-md bg-brand px-3 py-1.5 text-white">Connect accounts</button>
                 </form>
                 <form action={refreshAccounts.bind(null, practiceId)}>
-                  <button className="text-stone-600 underline">Refresh</button>
+                  <button className="text-slate underline">Refresh</button>
                 </form>
               </>
             )}
@@ -77,20 +77,20 @@ export default async function SchedulePage({ params, searchParams }: { params: P
           </Link>
         </div>
         {(posts ?? []).length === 0 ? (
-          <p className="mt-3 text-sm text-stone-500">Nothing scheduled yet.</p>
+          <p className="mt-3 text-sm text-slate/80">Nothing scheduled yet.</p>
         ) : (
           <ul className="mt-3 divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white">
             {posts!.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{(p.content_items as unknown as { topic: string } | null)?.topic ?? "Post"}</p>
-                  <p className="truncate text-xs text-stone-500">{p.caption}</p>
+                  <p className="truncate text-xs text-slate/80">{p.caption}</p>
                 </div>
-                <span className="text-xs text-stone-600">{(p.platforms as Platform[]).map((x) => PLATFORMS[x]?.label).join(", ")}</span>
+                <span className="text-xs text-slate">{(p.platforms as Platform[]).map((x) => PLATFORMS[x]?.label).join(", ")}</span>
                 <span className="text-xs">{fmt(p.scheduled_for)}</span>
                 <span
                   className={`rounded px-2 py-0.5 text-xs ${
-                    p.status === "published" ? "bg-green-100 text-green-900" : p.status === "failed" ? "bg-red-100 text-red-900" : p.status === "cancelled" ? "bg-stone-100 text-stone-500" : "bg-blue-100 text-blue-900"
+                    p.status === "published" ? "bg-green-100 text-green-900" : p.status === "failed" ? "bg-red-100 text-red-900" : p.status === "cancelled" ? "bg-stone-100 text-slate/80" : "bg-blue-100 text-blue-900"
                   }`}
                   title={p.error ?? undefined}
                 >

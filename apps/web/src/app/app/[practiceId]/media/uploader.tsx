@@ -99,7 +99,7 @@ export function Uploader({ practiceId, vaultEnabled, patients }: { practiceId: s
           />
         </label>
       </div>
-      <p className="mt-3 text-xs text-stone-500">Up to 25 at a time. File names and all embedded metadata are discarded.</p>
+      <p className="mt-3 text-xs text-slate/80">Up to 25 at a time. File names and all embedded metadata are discarded.</p>
       {msg && <p className={`mt-2 text-sm ${msg.ok ? "text-green-700" : "text-red-700"}`}>{msg.text}</p>}
     </div>
   );

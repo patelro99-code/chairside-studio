@@ -21,7 +21,7 @@ export const fontFamily = () => (typeof document === "undefined" ? "sans-serif" 
 /** Arc's display face for titles and quotes (falls back to the body face). */
 export const displayFamily = () => {
   if (typeof document === "undefined") return "sans-serif";
-  const v = getComputedStyle(document.documentElement).getPropertyValue("--font-bricolage").trim();
+  const v = getComputedStyle(document.documentElement).getPropertyValue("--font-cormorant").trim();
   return v ? `${v}, ${fontFamily()}` : fontFamily();
 };
 

@@ -28,13 +28,13 @@ export default async function PhotosPage({ params }: { params: Promise<{ practic
   ];
   return (
     <main className="mx-auto max-w-6xl px-5 pb-24 pt-8 sm:px-8">
-      <h1 className="font-display text-4xl font-semibold sm:text-5xl">Photos</h1>
-      <p className="mt-3 max-w-2xl text-lg text-stone-600">Edit any photo Arc uses in your designs. Your originals are always kept, so you can go back at any time.</p>
+      <h1 className="font-display text-[2.6rem] font-light leading-[1.05] sm:text-[3.2rem]">Photos</h1>
+      <p className="mt-3 max-w-2xl text-lg text-slate">Edit any photo Arc uses in your designs. Your originals are always kept, so you can go back at any time.</p>
       <PhotoDrop practiceId={practiceId} canUpload={role !== "marketing"} />
       {!rows.length && (
-        <p className="mt-10 max-w-md text-stone-600">
+        <p className="mt-10 max-w-md text-slate">
           No photos yet. Drag some in above, or connect a photo folder in{" "}
-          <Link href={`/studio/${practiceId}?settings=1`} className="font-medium text-accent underline underline-offset-4">
+          <Link href={`/studio/${practiceId}?settings=1`} className="font-medium text-gold-deep underline underline-offset-4">
             Settings
           </Link>
           .
@@ -44,18 +44,18 @@ export default async function PhotosPage({ params }: { params: Promise<{ practic
         (g) =>
           g.rows.length > 0 && (
             <section key={g.title} className="mt-12">
-              <h2 className="font-display text-2xl font-semibold">{g.title}</h2>
-              <p className="mt-1 text-sm text-stone-600">{g.hint}</p>
+              <h2 className="font-display text-[1.9rem] font-normal">{g.title}</h2>
+              <p className="mt-1 text-sm text-slate">{g.hint}</p>
               <ul className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
                 {g.rows.map((r) => (
                   <li key={r.id as string}>
                     <Link href={`/studio/${practiceId}/photos/${r.id}`} className="group block">
-                      <span className="block overflow-hidden rounded-2xl bg-white ring-1 ring-line group-hover:ring-stone-400">
+                      <span className="block overflow-hidden rounded-2xl bg-enamel ring-1 ring-line group-hover:ring-ink/30">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={`/app/${practiceId}/media/file/${r.id}/thumb`} alt="" loading="lazy" className="aspect-square w-full object-cover" />
                       </span>
                       <span className="mt-2 block truncate text-sm">{(r.title as string | null) ?? "Photo"}</span>
-                      {r.illustrative && <span className="text-xs text-stone-500">Arc library</span>}
+                      {r.illustrative && <span className="text-xs text-slate/80">Arc library</span>}
                     </Link>
                   </li>
                 ))}

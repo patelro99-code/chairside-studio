@@ -67,53 +67,53 @@ export default async function StoragePage({ searchParams }: { searchParams: Prom
     <div className="space-y-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Storage</h1>
-          <p className="mt-1 text-sm text-stone-500">Cloud accounts and the folders that feed each practice. New photos in a mapped folder flow in automatically.</p>
+          <h1>Storage</h1>
+          <p className="mt-1 text-sm text-slate/80">Cloud accounts and the folders that feed each practice. New photos in a mapped folder flow in automatically.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {PROVIDERS.map((p) => (
-            <a key={p.key} href={`/api/connectors/${p.key}/start?purpose=founder`} className="rounded-full bg-white px-4 py-2 text-sm ring-1 ring-line hover:ring-stone-300">
+            <a key={p.key} href={`/api/connectors/${p.key}/start?purpose=founder`} className="rounded-full bg-enamel px-4 py-2 text-sm ring-1 ring-line hover:ring-line">
               + {p.label}
-              {!source(p.key).live && <span className="ml-1 text-xs text-stone-400">(sandbox)</span>}
+              {!source(p.key).live && <span className="ml-1 text-xs text-slate/70">(sandbox)</span>}
             </a>
           ))}
         </div>
       </div>
 
-      {connected && <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{providerLabel(connected as CloudProvider)} connected. Map one of its folders below.</p>}
-      {error && <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-900">{providerLabel(error as CloudProvider)} didn&apos;t connect. Please try again.</p>}
+      {connected && <p className="rounded-2xl bg-ok-soft px-4 py-3 text-sm text-ok">{providerLabel(connected as CloudProvider)} connected. Map one of its folders below.</p>}
+      {error && <p className="rounded-2xl bg-bad-soft px-4 py-3 text-sm text-bad">{providerLabel(error as CloudProvider)} didn&apos;t connect. Please try again.</p>}
 
       <section>
-        <h2 className="text-sm font-medium text-stone-500">Folder mappings</h2>
+        <h2 className="label">Folder mappings</h2>
         {mappings.length ? (
-          <div className="mt-3 overflow-hidden rounded-3xl bg-white ring-1 ring-line">
+          <div className="mt-3 overflow-hidden rounded-3xl bg-enamel ring-1 ring-line">
             {mappings.map((m) => (
               <MappingRow key={m.id} m={m} />
             ))}
           </div>
         ) : (
-          <p className="mt-3 rounded-3xl bg-white px-5 py-6 text-sm text-stone-500 ring-1 ring-line">No folders mapped yet. Connect an account, then map a folder to a practice.</p>
+          <p className="mt-3 rounded-3xl bg-enamel px-5 py-6 text-sm text-slate/80 ring-1 ring-line">No folders mapped yet. Connect an account, then map a folder to a practice.</p>
         )}
       </section>
 
       <section>
-        <h2 className="text-sm font-medium text-stone-500">Live ingestion</h2>
-        <p className="mt-1 text-xs text-stone-400">Every file, from arrival to finished. File names are never stored; each file shows a short reference.</p>
+        <h2 className="label">Live ingestion</h2>
+        <p className="mt-1 text-xs text-slate/70">Every file, from arrival to finished. File names are never stored; each file shows a short reference.</p>
         <IngestionFeed practices={(practices ?? []).map((p) => ({ id: p.id, name: p.name }))} />
       </section>
 
       <section>
-        <h2 className="text-sm font-medium text-stone-500">Map a folder</h2>
+        <h2 className="label">Map a folder</h2>
         <MapFolder connections={connections} practices={(practices ?? []).map((p) => ({ id: p.id, name: p.name }))} />
       </section>
 
       <section>
-        <h2 className="text-sm font-medium text-stone-500">Connected accounts</h2>
-        <p className="mt-1 text-xs text-stone-400">
+        <h2 className="label">Connected accounts</h2>
+        <p className="mt-1 text-xs text-slate/70">
           Practice accounts appear here once someone at the practice connects their cloud storage in Settings. Patient photos then stay in the practice&apos;s own account.
         </p>
-        <div className="mt-3 overflow-hidden rounded-3xl bg-white ring-1 ring-line">
-          {connections.length ? connections.map((c) => <ConnectionRow key={c.id} c={c} />) : <p className="px-5 py-6 text-sm text-stone-500">No accounts connected yet.</p>}
+        <div className="mt-3 overflow-hidden rounded-3xl bg-enamel ring-1 ring-line">
+          {connections.length ? connections.map((c) => <ConnectionRow key={c.id} c={c} />) : <p className="px-5 py-6 text-sm text-slate/80">No accounts connected yet.</p>}
         </div>
       </section>
     </div>

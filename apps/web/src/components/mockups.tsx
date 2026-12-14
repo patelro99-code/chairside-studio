@@ -2,8 +2,8 @@
 
 export function PhoneFrame({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={`relative rounded-[2.2rem] bg-stone-900 p-2.5 shadow-2xl shadow-stone-900/30 ring-1 ring-stone-700 ${className}`}>
-      <div className="absolute left-1/2 top-3.5 z-10 h-4 w-20 -translate-x-1/2 rounded-full bg-stone-900" />
+    <div className={`relative rounded-[2.2rem] bg-ink p-2.5 shadow-[0_40px_80px_-40px_rgba(27,37,51,0.55)] ring-1 ring-ink ${className}`}>
+      <div className="absolute left-1/2 top-3.5 z-10 h-4 w-20 -translate-x-1/2 rounded-full bg-ink" />
       <div className="overflow-hidden rounded-[1.7rem] bg-white">{children}</div>
     </div>
   );
@@ -28,10 +28,10 @@ export function InstagramChrome({ name, children, caption }: { name: string; chi
 export function TvFrame({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
     <div className={`${className}`}>
-      <div className="rounded-xl bg-stone-900 p-2 shadow-2xl shadow-stone-900/30">
+      <div className="rounded-xl bg-ink p-2 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.6)]">
         <div className="aspect-video overflow-hidden rounded-md bg-white">{children}</div>
       </div>
-      <div className="mx-auto h-3 w-16 bg-stone-800" />
+      <div className="mx-auto h-3 w-16 bg-ink/80" />
       <div className="mx-auto h-1.5 w-32 rounded-full bg-stone-700" />
     </div>
   );
@@ -57,7 +57,7 @@ export function EmailFrame({ children, subject, from, className = "" }: { childr
       </div>
       <div className="border-b border-stone-100 px-4 py-2 text-[11px]">
         <p className="font-semibold text-stone-900">{subject}</p>
-        <p className="text-stone-500">{from}</p>
+        <p className="text-slate/80">{from}</p>
       </div>
       {children}
     </div>

@@ -19,7 +19,7 @@ export default async function StudioPicker() {
       <div className="mx-auto max-w-lg">
         <h1 className="text-3xl font-bold tracking-tight">Choose a practice</h1>
         {practices.length === 0 ? (
-          <p className="mt-4 text-stone-600">You&apos;re not part of a practice yet. Ask your practice owner to invite you.</p>
+          <p className="mt-4 text-slate">You&apos;re not part of a practice yet. Ask your practice owner to invite you.</p>
         ) : (
           <ul className="mt-6 space-y-3">
             {practices.map((p) => (

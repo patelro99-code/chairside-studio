@@ -36,7 +36,7 @@ export function CreateForm({
             <label key={v} className={`cursor-pointer rounded-lg border p-3 text-sm ${format === v ? "border-brand bg-white ring-1 ring-brand" : "border-stone-200 bg-white"}`}>
               <input type="radio" name="format" value={v} checked={format === v} onChange={() => setFormat(v)} className="sr-only" />
               <span className="font-medium">{l}</span>
-              <span className="block text-xs text-stone-500">{d}</span>
+              <span className="block text-xs text-slate/80">{d}</span>
             </label>
           ))}
         </div>
@@ -79,7 +79,7 @@ export function CreateForm({
               <label key={c.id} className="flex items-center gap-2 rounded-md border border-stone-200 bg-white px-3 py-1.5 text-sm">
                 <input type="checkbox" name="clinicians" value={c.id} defaultChecked={clinicians.length === 1} />
                 {c.display_name}
-                {c.registration_number ? <span className="text-xs text-stone-500">GDC {c.registration_number}</span> : <span className="text-xs text-red-700">no GDC no.</span>}
+                {c.registration_number ? <span className="text-xs text-slate/80">GDC {c.registration_number}</span> : <span className="text-xs text-red-700">no GDC no.</span>}
               </label>
             ))}
           </div>
@@ -90,7 +90,7 @@ export function CreateForm({
         <fieldset>
           <legend className="text-sm font-medium">Photos (anonymised only)</legend>
           {media.length === 0 ? (
-            <p className="mt-1 text-xs text-stone-500">No confirmed photos yet. Text-only designs work too.</p>
+            <p className="mt-1 text-xs text-slate/80">No confirmed photos yet. Text-only designs work too.</p>
           ) : (
             <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-6">
               {media.map((m) => (

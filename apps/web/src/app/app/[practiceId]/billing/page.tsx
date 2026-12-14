@@ -50,11 +50,11 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
       {flags.billing_state === "conversion_required" ? (
         <>
           <h1 className="text-2xl font-semibold">Continue with Arc</h1>
-          <p className="text-stone-700">
+          <p className="text-ink/80">
             Your pilot for {practice.name} has finished. To keep creating content, scheduling posts and tracking your QR codes, subscribe for{" "}
             <strong>{PRICE_LABEL}</strong> (plus VAT where applicable). Cancel any time.
           </p>
-          <ul className="list-disc space-y-1 pl-5 text-sm text-stone-700">
+          <ul className="list-disc space-y-1 pl-5 text-sm text-ink/80">
             <li>Unlimited drafts from the seminar knowledge base</li>
             <li>Posts, carousels, stories, Reels, waiting-room TV, leaflets and newsletters</li>
             <li>Compliance checks, short links, QR codes and analytics</li>
@@ -71,18 +71,18 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
                 </form>
               )}
               <form action={decline.bind(null, practiceId)}>
-                <button className="text-sm text-stone-500 underline">No thanks, close our account</button>
+                <button className="text-sm text-slate/80 underline">No thanks, close our account</button>
               </form>
             </div>
           ) : (
-            <p className="text-sm text-stone-600">Your practice owner can subscribe.</p>
+            <p className="text-sm text-slate">Your practice owner can subscribe.</p>
           )}
-          {status === "cancelled" && <p className="text-sm text-stone-600">Checkout was cancelled. Nothing has been charged.</p>}
+          {status === "cancelled" && <p className="text-sm text-slate">Checkout was cancelled. Nothing has been charged.</p>}
         </>
       ) : (
         <>
           <h1 className="text-2xl font-semibold">Billing</h1>
-          <p className="text-stone-700">
+          <p className="text-ink/80">
             {flags.billing_state === "paid_active" ? `Subscribed · ${PRICE_LABEL}.` : "Your last payment didn't go through. Please update your card to avoid interruption."}
           </p>
           {status === "success" && <p className="rounded-md bg-green-50 p-3 text-sm text-green-900">Thank you, your subscription is active.</p>}

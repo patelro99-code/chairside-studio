@@ -36,7 +36,7 @@ export function DetailsForm({
           </select>
         </label>
       </div>
-      <p className="text-xs text-stone-500">GDC guidance requires your NHS / private status on all practice publicity; we add it automatically.</p>
+      <p className="text-xs text-slate/80">GDC guidance requires your NHS / private status on all practice publicity; we add it automatically.</p>
       <button disabled={pending} className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-60">
         {pending ? "Saving…" : "Save details"}
       </button>
@@ -62,7 +62,7 @@ export function ImportForm({
       <div className="grid gap-4 sm:grid-cols-2">
         {(["instagram", "facebook", "tiktok", "linkedin"] as const).map((k) => (
           <label key={k} className="block text-sm">
-            <span className="capitalize text-stone-600">{k}</span>
+            <span className="capitalize text-slate">{k}</span>
             <input
               name={k}
               defaultValue={defaults.handles[k] ?? ""}
@@ -72,7 +72,7 @@ export function ImportForm({
           </label>
         ))}
       </div>
-      <p className="text-xs text-stone-500">
+      <p className="text-xs text-slate/80">
         No website? Leave it blank: you&apos;ll get a starter palette, and you can upload your logo on the Brand kit page.
       </p>
       <button disabled={pending} className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-60">

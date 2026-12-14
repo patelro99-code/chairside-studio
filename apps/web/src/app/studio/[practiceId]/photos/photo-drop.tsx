@@ -33,7 +33,7 @@ export function PhotoDrop({ practiceId, canUpload }: { practiceId: string; canUp
     router.refresh();
   }
 
-  if (!canUpload) return <p className="mt-8 text-sm text-stone-500">A clinician or the practice owner can add photos.</p>;
+  if (!canUpload) return <p className="mt-8 text-sm text-slate/80">A clinician or the practice owner can add photos.</p>;
 
   return (
     <div
@@ -47,12 +47,12 @@ export function PhotoDrop({ practiceId, canUpload }: { practiceId: string; canUp
         setOver(false);
         void onFiles([...(e.dataTransfer.files ?? [])]);
       }}
-      className={`mt-8 rounded-3xl border-2 border-dashed p-6 transition ${over ? "border-accent bg-white" : "border-line bg-white/60"}`}
+      className={`mt-8 rounded-2xl border-2 border-dashed p-6 transition ${over ? "border-accent bg-enamel" : "border-line bg-enamel/60"}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="font-display text-xl font-semibold">{busy ? "Cleaning and adding photos…" : "Drag photos here"}</p>
-          <p className="text-sm text-stone-600">Location and camera details are removed automatically.</p>
+          <p className="font-display text-[1.5rem] font-normal">{busy ? "Cleaning and adding photos…" : "Drag photos here"}</p>
+          <p className="text-sm text-slate">Location and camera details are removed automatically.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {(
@@ -62,18 +62,18 @@ export function PhotoDrop({ practiceId, canUpload }: { practiceId: string; canUp
               ["intraoral", "Clinical close-up"],
             ] as const
           ).map(([k, l]) => (
-            <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k} className={`rounded-full px-3 py-1.5 ring-1 ${kind === k ? "bg-ink text-white ring-ink" : "bg-white ring-line"}`}>
+            <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k} className={`rounded-full px-3 py-1.5 ring-1 ${kind === k ? "bg-ink text-surface ring-ink" : "bg-enamel ring-line"}`}>
               {l}
             </button>
           ))}
-          <label className={`cursor-pointer rounded-full bg-accent px-4 py-2 font-medium text-white ${busy ? "opacity-50" : ""}`}>
+          <label className={`cursor-pointer rounded-full bg-accent px-4 py-2 font-medium text-ink ${busy ? "opacity-50" : ""}`}>
             Choose photos
             <input type="file" multiple accept="image/*,.heic,.heif" className="sr-only" disabled={busy} onChange={(e) => void onFiles([...(e.target.files ?? [])])} />
           </label>
         </div>
       </div>
-      {kind !== "other" && <p className="mt-3 text-xs text-stone-500">Patient photos can be cropped, rotated and flipped, but not filtered or edited with AI.</p>}
-      {msg && <p className={`mt-3 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-900" : "bg-rose-50 text-rose-800"}`}>{msg.text}</p>}
+      {kind !== "other" && <p className="mt-3 text-xs text-slate/80">Patient photos can be cropped, rotated and flipped, but not filtered or edited with AI.</p>}
+      {msg && <p className={`mt-3 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad"}`}>{msg.text}</p>}
     </div>
   );
 }

@@ -40,7 +40,7 @@ export function ImportPicker({
       return n;
     });
 
-  if (!items.length) return <p className="text-sm text-stone-500">No images found in this location.</p>;
+  if (!items.length) return <p className="text-sm text-slate/80">No images found in this location.</p>;
 
   return (
     <div className="space-y-4">
@@ -68,14 +68,14 @@ export function ImportPicker({
             <label className="flex cursor-pointer items-center gap-3 px-4 py-2 text-sm">
               <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggle(i.id)} />
               <span className="flex-1 truncate">{i.name}</span>
-              <span className="text-xs text-stone-500">
+              <span className="text-xs text-slate/80">
                 {i.size ? `${(i.size / 1024 / 1024).toFixed(1)} MB` : ""} {i.modifiedAt ? new Date(i.modifiedAt).toLocaleDateString("en-GB") : ""}
               </span>
             </label>
           </li>
         ))}
       </ul>
-      <p className="text-xs text-stone-500">File names are shown here only; they aren&apos;t saved. Up to 25 per import.</p>
+      <p className="text-xs text-slate/80">File names are shown here only; they aren&apos;t saved. Up to 25 per import.</p>
     </div>
   );
 }

@@ -71,16 +71,16 @@ export function ContentEditor({
       <input type="hidden" name="body" value={JSON.stringify(b)} />
       <h2 className="font-semibold">Edit text</h2>
       <label className="block text-sm">
-        <span className="text-stone-600">Title</span>
+        <span className="text-slate">Title</span>
         <input value={b.title} onChange={(e) => set("title", e.target.value)} className={input} />
       </label>
       <label className="block text-sm">
-        <span className="text-stone-600">Hook</span>
+        <span className="text-slate">Hook</span>
         <input value={b.hook} onChange={(e) => set("hook", e.target.value)} className={input} />
       </label>
       {b.frames.length > 0 && (
         <div className="space-y-3">
-          <p className="text-sm text-stone-600">{format === "reel" || format === "tv_video" ? "Scenes" : "Slides"}</p>
+          <p className="text-sm text-slate">{format === "reel" || format === "tv_video" ? "Scenes" : "Slides"}</p>
           {b.frames.map((f, i) => (
             <div key={i} className="grid gap-2 rounded-md bg-stone-50 p-2 sm:grid-cols-[1fr_2fr_70px]">
               <input value={f.heading} onChange={(e) => set("frames", b.frames.map((x, j) => (j === i ? { ...x, heading: e.target.value } : x)))} className={input} />
@@ -92,7 +92,7 @@ export function ContentEditor({
       )}
       {b.sections.length > 0 && isDocumentFormat(format) && (
         <div className="space-y-3">
-          <p className="text-sm text-stone-600">Sections</p>
+          <p className="text-sm text-slate">Sections</p>
           {b.sections.map((sct, i) => (
             <div key={i} className="space-y-1 rounded-md bg-stone-50 p-2">
               <input value={sct.heading} onChange={(e) => set("sections", b.sections.map((x, j) => (j === i ? { ...x, heading: e.target.value } : x)))} className={input} />
@@ -104,21 +104,21 @@ export function ContentEditor({
       {!isDocumentFormat(format) && format !== "tv_video" && (
         <>
           <label className="block text-sm">
-            <span className="text-stone-600">Caption</span>
+            <span className="text-slate">Caption</span>
             <textarea rows={6} value={b.caption} onChange={(e) => set("caption", e.target.value)} className={input} />
           </label>
           <label className="block text-sm">
-            <span className="text-stone-600">Hashtags</span>
+            <span className="text-slate">Hashtags</span>
             <input value={b.hashtags.join(" ")} onChange={(e) => set("hashtags", e.target.value.split(/\s+/).filter(Boolean))} className={input} />
           </label>
           <label className="block text-sm">
-            <span className="text-stone-600">Alt text (accessibility)</span>
+            <span className="text-slate">Alt text (accessibility)</span>
             <input value={b.altText} onChange={(e) => set("altText", e.target.value)} className={input} />
           </label>
         </>
       )}
       <label className="block text-sm">
-        <span className="text-stone-600">Call to action</span>
+        <span className="text-slate">Call to action</span>
         <input value={b.callToAction} onChange={(e) => set("callToAction", e.target.value)} className={input} />
       </label>
 
@@ -128,13 +128,13 @@ export function ContentEditor({
           <input type="checkbox" name="override_theme" value="on" checked={override} onChange={(e) => setOverride(e.target.checked)} />
           <span className="font-medium">Override theme for this asset</span>
         </label>
-        <p className="mt-1 text-xs text-stone-500">
+        <p className="mt-1 text-xs text-slate/80">
           {brand.enforce_brand_theme_by_default ? "Your Brand Kit is applied by default." : "Brand theme enforcement is off in your Brand Kit."} Compliance text always stays readable.
         </p>
         {override && (
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {(["color_primary", "color_accent", "color_surface", "color_text"] as const).map((k) => (
-              <label key={k} className="text-xs text-stone-600">
+              <label key={k} className="text-xs text-slate">
                 {k.replace("color_", "")}
                 <input type="color" name={k} defaultValue={(themeOverride?.[k] as string) ?? brand[k]} className="mt-1 block h-8 w-full" />
               </label>

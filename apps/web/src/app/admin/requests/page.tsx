@@ -14,22 +14,22 @@ export default async function EditRequestsPage({ searchParams }: { searchParams:
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Edit requests</h1>
-          <p className="mt-1 text-sm text-stone-600">Notes practices send from their review feed. Your reply shows on their campaign card.</p>
+          <h1>Edit requests</h1>
+          <p className="mt-1 text-sm text-slate">Notes practices send from their review feed. Your reply shows on their campaign card.</p>
         </div>
         <div className="flex gap-2 text-sm">
-          <Link href="/admin/requests" className={`rounded-full px-3 py-1 ${resolved ? "text-stone-600" : "bg-stone-900 text-white"}`}>
+          <Link href="/admin/requests" className={`rounded-full px-3 py-1 ${resolved ? "text-slate" : "bg-ink text-surface"}`}>
             Open
           </Link>
-          <Link href="/admin/requests?view=resolved" className={`rounded-full px-3 py-1 ${resolved ? "bg-stone-900 text-white" : "text-stone-600"}`}>
+          <Link href="/admin/requests?view=resolved" className={`rounded-full px-3 py-1 ${resolved ? "bg-ink text-surface" : "text-slate"}`}>
             Resolved
           </Link>
         </div>
       </div>
       {takedowns.length > 0 && (
-        <section className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+        <section className="rounded-xl border border-bad/25 bg-bad-soft p-4 text-sm text-bad">
           <h2 className="font-semibold">Take these down: patient consent was withdrawn or expired</h2>
-          <p className="mt-1 text-red-800">Arc cancelled everything still queued. These were already live and need removing by hand, then telling the practice.</p>
+          <p className="mt-1 text-bad">Arc cancelled everything still queued. These were already live and need removing by hand, then telling the practice.</p>
           <ul className="mt-3 space-y-1">
             {takedowns.map((t) => (
               <li key={t.postId}>
@@ -46,7 +46,7 @@ export default async function EditRequestsPage({ searchParams }: { searchParams:
         </section>
       )}
       {rows.length === 0 ? (
-        <p className="rounded-lg border border-stone-200 bg-white p-6 text-sm text-stone-600">{resolved ? "Nothing resolved yet." : "No open requests. 🎉"}</p>
+        <p className="rounded-xl border border-line bg-enamel p-6 text-sm text-slate">{resolved ? "Nothing resolved yet." : "No open requests."}</p>
       ) : (
         <ul className="space-y-3">
           {rows.map((r) => (

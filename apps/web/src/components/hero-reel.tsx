@@ -16,7 +16,7 @@ export function HeroReel({ frames, practiceName, disclosure }: { frames: string[
     let live = true;
     const W = 540;
     const H = 960;
-    const brand: Brand = { practiceName, primary: "#1E3A5F", accent: "#F2A7A0", disclosure: [disclosure], cta: "Book a consultation", contact: "harboursmile.example", logo: null };
+    const brand: Brand = { practiceName, primary: "#1B2533", accent: "#B89B6A", disclosure: [disclosure], cta: "Book a consultation", contact: "harboursmile.example", logo: null };
     Promise.all(frames.map(loadImage))
       .then((imgs) => {
         if (!live || !ref.current) return;

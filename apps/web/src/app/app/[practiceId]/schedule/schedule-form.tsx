@@ -26,7 +26,7 @@ export function ScheduleForm({ practiceId, itemId, caption, platforms }: { pract
         ))}
       </div>
       <textarea name="caption" rows={5} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border border-stone-300 px-2 py-1.5 text-xs" />
-      <p className="text-[11px] text-stone-500">{text.length} characters</p>
+      <p className="text-[11px] text-slate/80">{text.length} characters</p>
       <input type="datetime-local" name="when" defaultValue={local} className="rounded-md border border-stone-300 px-2 py-1.5 text-xs" />
       <button disabled={pending} className="block rounded-md bg-brand px-3 py-1.5 text-xs text-white disabled:opacity-60">
         {pending ? "Scheduling…" : "Schedule post"}

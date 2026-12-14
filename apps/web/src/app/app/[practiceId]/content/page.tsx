@@ -26,7 +26,7 @@ export default async function ContentList({ params }: { params: Promise<{ practi
         </Link>
       </div>
       {(data ?? []).length === 0 ? (
-        <p className="text-sm text-stone-500">Nothing yet. Create your first post, leaflet or video from your seminar material.</p>
+        <p className="text-sm text-slate/80">Nothing yet. Create your first post, leaflet or video from your seminar material.</p>
       ) : (
         <table className="w-full rounded-lg border border-stone-200 bg-white text-sm">
           <tbody>
@@ -37,7 +37,7 @@ export default async function ContentList({ params }: { params: Promise<{ practi
                     {c.topic}
                   </Link>
                 </td>
-                <td className="px-4 py-3 text-stone-600">{FORMATS[c.format as ContentFormat]?.label}</td>
+                <td className="px-4 py-3 text-slate">{FORMATS[c.format as ContentFormat]?.label}</td>
                 <td className="px-4 py-3">
                   {c.status === "approved" ? (
                     <span className="rounded bg-green-100 px-2 py-0.5 text-xs text-green-900">Approved</span>
@@ -47,7 +47,7 @@ export default async function ContentList({ params }: { params: Promise<{ practi
                     <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Needs changes</span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-stone-500">{new Date(c.created_at).toLocaleDateString("en-GB")}</td>
+                <td className="px-4 py-3 text-slate/80">{new Date(c.created_at).toLocaleDateString("en-GB")}</td>
               </tr>
             ))}
           </tbody>

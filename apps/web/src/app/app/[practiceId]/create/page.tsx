@@ -29,7 +29,7 @@ export default async function CreatePage({ params }: { params: Promise<{ practic
     <div className="max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Create content</h1>
-        <p className="mt-1 text-sm text-stone-600">
+        <p className="mt-1 text-sm text-slate">
           Drafts are written only from the seminar knowledge base, in your Brand Kit, and checked against {practice.region === "uk" ? "GDC and ASA" : "regional"} rules.
           {llmConfigured() ? "" : " (Sandbox drafting: sentences are taken directly from the source material.)"}
         </p>
@@ -53,7 +53,7 @@ export default async function CreatePage({ params }: { params: Promise<{ practic
       {regionOn ? (
         <CreateForm practiceId={practiceId} media={media ?? []} clinicians={clinicians ?? []} defaultPaper={practice.paper_size === "LETTER" ? "LETTER" : "A4"} />
       ) : (
-        <p className="text-sm text-stone-600">Content generation for your region isn&apos;t switched on yet.</p>
+        <p className="text-sm text-slate">Content generation for your region isn&apos;t switched on yet.</p>
       )}
     </div>
   );

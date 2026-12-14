@@ -24,7 +24,7 @@ export default async function VaultPage({ params }: { params: Promise<{ practice
     <div className="max-w-3xl space-y-8">
       <div>
         <h1 className="text-2xl font-semibold">Clinical Vault</h1>
-        <p className="mt-1 text-sm text-stone-600">
+        <p className="mt-1 text-sm text-slate">
           Optional. Use it only when you need to keep identifiable photos linked to a patient (for example, full-face smile makeovers
           with written consent). Everything else should go through the standard anonymise-first flow.
         </p>
@@ -32,7 +32,7 @@ export default async function VaultPage({ params }: { params: Promise<{ practice
 
       <section className="rounded-lg border border-stone-200 bg-white p-5 text-sm">
         <h2 className="font-semibold">How it protects patients</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-stone-700">
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-ink/80">
           <li>Each patient gets their own encryption key; each practice has its own key that wraps them.</li>
           <li>Files are stored only as AES-256 ciphertext and are decrypted on demand for owners and clinicians.</li>
           <li>We store a keyed hash of your record number, never names or dates of birth.</li>
@@ -47,7 +47,7 @@ export default async function VaultPage({ params }: { params: Promise<{ practice
       </section>
 
       {!vault?.enabled ? (
-        isOwner ? <EnableForm practiceId={practiceId} /> : <p className="text-sm text-stone-600">Your practice owner can switch the vault on.</p>
+        isOwner ? <EnableForm practiceId={practiceId} /> : <p className="text-sm text-slate">Your practice owner can switch the vault on.</p>
       ) : (
         <>
           <p className="text-sm text-green-800">
@@ -57,13 +57,13 @@ export default async function VaultPage({ params }: { params: Promise<{ practice
           <section>
             <h2 className="font-semibold">Patients</h2>
             <ul className="mt-3 divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white">
-              {(patients ?? []).length === 0 && <li className="px-4 py-3 text-sm text-stone-500">No vault patients yet.</li>}
+              {(patients ?? []).length === 0 && <li className="px-4 py-3 text-sm text-slate/80">No vault patients yet.</li>}
               {(patients ?? []).map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
                   <span>
                     {p.shredded_at ? <span className="text-stone-400">Shredded {new Date(p.shredded_at).toLocaleDateString("en-GB")}</span> : p.label}
                     {!p.shredded_at && (
-                      <span className="ml-2 text-xs text-stone-500">
+                      <span className="ml-2 text-xs text-slate/80">
                         {perPatient.get(p.id) ?? 0} photo(s) · consent {p.consent_recorded_at ? "recorded" : "not recorded"}
                       </span>
                     )}

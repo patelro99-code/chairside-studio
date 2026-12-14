@@ -104,11 +104,11 @@ export function EditorSheet({ practiceId, item, editors, onClose }: { practiceId
       onClick={onClick}
       disabled={state !== "live" || pending}
       title={state === "locked" ? "Part of Studio Pro" : state === "sandbox" ? "Available once connected" : undefined}
-      className="flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-white text-sm font-medium ring-1 ring-line hover:ring-stone-300 disabled:cursor-not-allowed disabled:opacity-60"
+      className="flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-enamel text-sm font-medium ring-1 ring-line hover:ring-ink/30 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {label}
-      {state === "locked" && <span className="rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 px-2 py-0.5 text-[10px] font-semibold text-white">Pro</span>}
-      {state === "sandbox" && <span className="text-[10px] uppercase text-stone-400">soon</span>}
+      {state === "locked" && <span className="rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 px-2 py-0.5 text-[10px] font-semibold text-surface">Pro</span>}
+      {state === "sandbox" && <span className="text-[10px] uppercase text-slate/70">soon</span>}
     </button>
   );
 
@@ -116,45 +116,45 @@ export function EditorSheet({ practiceId, item, editors, onClose }: { practiceId
     <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label="Edit design">
       <button aria-label="Close editor" onClick={onClose} className="absolute inset-0 bg-ink/30 backdrop-blur-sm" />
       <div className="relative m-auto grid max-h-[92vh] w-[min(1100px,94vw)] overflow-hidden rounded-[28px] bg-surface shadow-2xl lg:grid-cols-[1.1fr_1fr]">
-        <div className="flex items-center justify-center bg-stone-100 p-6 lg:p-10">
+        <div className="flex items-center justify-center bg-parchment p-6 lg:p-10">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={preview} alt="Design preview" className={`max-h-[78vh] w-auto rounded-2xl shadow-xl ${item.aspect}`} />
         </div>
         <div className="flex max-h-[92vh] flex-col overflow-y-auto">
           <div className="flex items-center justify-between px-6 pt-5">
             <h2 className="text-lg font-semibold">Edit design</h2>
-            <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full text-stone-500 hover:bg-stone-200" aria-label="Close">
+            <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full text-slate/80 hover:bg-stone-200" aria-label="Close">
               ✕
             </button>
           </div>
 
           <div className="flex-1 space-y-5 px-6 py-5">
             {external ? (
-              <p className="rounded-2xl bg-white p-4 text-sm text-stone-600 ring-1 ring-line">
+              <p className="rounded-2xl bg-enamel p-4 text-sm text-slate ring-1 ring-line">
                 This design was finished in {item.editedVia === "canva" ? "Canva" : "Adobe Express"}. Edit it there, or go back to the Arc version.
               </p>
             ) : (
               <>
-                <label className="block text-xs font-medium text-stone-500">
+                <label className="block text-xs font-medium text-slate/80">
                   Title
                   <input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 h-10 w-full px-3 text-sm text-ink" />
                 </label>
                 {frames.slice(0, 8).map((f, i) => (
                   <div key={i} className="space-y-1.5">
-                    <p className="text-xs font-medium text-stone-500">{frames.length > 1 ? `Slide ${i + 1}` : "Text"}</p>
+                    <p className="text-xs font-medium text-slate/80">{frames.length > 1 ? `Slide ${i + 1}` : "Text"}</p>
                     <input value={f.heading} onChange={(e) => setFrames(frames.map((x, j) => (j === i ? { ...x, heading: e.target.value } : x)))} className="h-10 w-full px-3 text-sm font-medium" />
                     <textarea rows={2} value={f.body} onChange={(e) => setFrames(frames.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)))} className="w-full px-3 py-2 text-sm" />
                   </div>
                 ))}
-                <label className="block text-xs font-medium text-stone-500">
+                <label className="block text-xs font-medium text-slate/80">
                   Call to action
                   <input value={cta} onChange={(e) => setCta(e.target.value)} className="mt-1 h-10 w-full px-3 text-sm text-ink" />
                 </label>
                 <div>
-                  <p className="text-xs font-medium text-stone-500">Style</p>
+                  <p className="text-xs font-medium text-slate/80">Style</p>
                   <div className="mt-2 grid grid-cols-4 gap-2">
                     {STYLES.map((s) => (
-                      <button key={s.key} onClick={() => setStyle(s.key)} className={`rounded-2xl p-1.5 text-xs ring-1 transition ${style === s.key ? "ring-2 ring-ink" : "ring-line hover:ring-stone-300"}`}>
+                      <button key={s.key} onClick={() => setStyle(s.key)} className={`rounded-2xl p-1.5 text-xs ring-1 transition ${style === s.key ? "ring-2 ring-ink" : "ring-line hover:ring-ink/30"}`}>
                         <span className={`block h-10 rounded-xl ${s.swatch}`} />
                         <span className="mt-1 block">{s.label}</span>
                       </button>
@@ -166,7 +166,7 @@ export function EditorSheet({ practiceId, item, editors, onClose }: { practiceId
                     <input type="color" value={accent ?? "#0B1220"} onChange={(e) => setAccent(e.target.value)} className="h-8 w-8 cursor-pointer rounded-full border-0 bg-transparent" aria-label="Accent colour" />
                     {accent ? "Custom colour" : "Brand colours"}
                     {accent && (
-                      <button onClick={() => setAccent(null)} className="text-xs text-stone-500 underline">
+                      <button onClick={() => setAccent(null)} className="text-xs text-slate/80 underline">
                         reset
                       </button>
                     )}
@@ -177,12 +177,12 @@ export function EditorSheet({ practiceId, item, editors, onClose }: { practiceId
                     </label>
                   )}
                 </div>
-                <p className="text-xs text-stone-400">The compliance line is added automatically and always stays readable.</p>
+                <p className="text-xs text-slate/70">The compliance line is added automatically and always stays readable.</p>
               </>
             )}
 
             <div className="border-t border-line pt-5">
-              <p className="text-xs font-medium text-stone-500">Open in a full editor</p>
+              <p className="text-xs font-medium text-slate/80">Open in a full editor</p>
               <div className="mt-2 flex gap-2">
                 <ExtButton label="Canva" state={editors.canva} onClick={canva} />
                 <ExtButton label="Adobe Express" state={editors.adobe} onClick={adobe} />
@@ -204,7 +204,7 @@ export function EditorSheet({ practiceId, item, editors, onClose }: { practiceId
                 </button>
               )}
               {external && (
-                <button disabled={pending} onClick={() => start(async () => { const r = await revertDesign(practiceId, item.id); setMsg({ ok: r.ok, text: r.message }); router.refresh(); onClose(); })} className="mt-3 block text-sm text-stone-500 hover:underline">
+                <button disabled={pending} onClick={() => start(async () => { const r = await revertDesign(practiceId, item.id); setMsg({ ok: r.ok, text: r.message }); router.refresh(); onClose(); })} className="mt-3 block text-sm text-slate/80 hover:underline">
                   Revert to the Arc design
                 </button>
               )}
@@ -212,9 +212,9 @@ export function EditorSheet({ practiceId, item, editors, onClose }: { practiceId
           </div>
 
           <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-line bg-surface px-6 py-4">
-            <p className={`text-xs ${msg ? (msg.ok ? "text-emerald-700" : "text-rose-700") : "text-transparent"}`}>{msg?.text ?? "."}</p>
+            <p className={`text-xs ${msg ? (msg.ok ? "text-ok" : "text-bad") : "text-transparent"}`}>{msg?.text ?? "."}</p>
             {!external && (
-              <button onClick={save} disabled={pending} className="h-10 rounded-full bg-ink px-6 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-50">
+              <button onClick={save} disabled={pending} className="h-10 rounded-full bg-ink px-6 text-sm font-medium text-surface hover:bg-ink/90 disabled:opacity-50">
                 {pending ? "Saving…" : "Save"}
               </button>
             )}

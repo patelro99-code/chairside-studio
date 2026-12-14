@@ -35,7 +35,7 @@ export default async function BrandPage({
       <link rel="stylesheet" href={googleFontsHref([brand.heading_font, brand.body_font])} />
       <div>
         <h1 className="text-2xl font-semibold">Brand kit</h1>
-        <p className="mt-1 text-sm text-stone-600">
+        <p className="mt-1 text-sm text-slate">
           Every post, video, leaflet and QR code uses these settings unless someone overrides the theme for a single asset.
           Version {brand.version} ·{" "}
           {brand.approved_at ? `approved ${new Date(brand.approved_at).toLocaleDateString("en-GB")}` : "not yet approved"}

@@ -8,9 +8,9 @@ export const dynamic = "force-dynamic";
 function Stat({ label, value, note }: { label: string; value: string | number; note?: string }) {
   return (
     <div className="rounded-lg border border-stone-200 bg-white p-4">
-      <p className="text-xs uppercase tracking-wide text-stone-500">{label}</p>
+      <p className="text-xs uppercase tracking-wide text-slate/80">{label}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-      {note && <p className="mt-1 text-xs text-stone-500">{note}</p>}
+      {note && <p className="mt-1 text-xs text-slate/80">{note}</p>}
     </div>
   );
 }
@@ -77,11 +77,11 @@ export default async function AnalyticsPage({ params, searchParams }: { params: 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Analytics</h1>
-          <p className="mt-1 text-sm text-stone-600">QR scans and link clicks are counted without cookies or IP addresses; bots are excluded.</p>
+          <p className="mt-1 text-sm text-slate">QR scans and link clicks are counted without cookies or IP addresses; bots are excluded.</p>
         </div>
         <nav className="flex gap-3 text-sm">
           {[7, 30, 90].map((d) => (
-            <Link key={d} href={`/app/${practiceId}/analytics?days=${d}`} className={d === days ? "font-semibold text-brand" : "text-stone-600"}>
+            <Link key={d} href={`/app/${practiceId}/analytics?days=${d}`} className={d === days ? "font-semibold text-brand" : "text-slate"}>
               {d} days
             </Link>
           ))}
@@ -112,7 +112,7 @@ export default async function AnalyticsPage({ params, searchParams }: { params: 
           <text x={0} y={H + 15} className="fill-stone-500 text-[10px]">{series[0]?.[0]}</text>
           <text x={W} y={H + 15} textAnchor="end" className="fill-stone-500 text-[10px]">{series.at(-1)?.[0]}</text>
         </svg>
-        <p className="mt-2 flex gap-4 text-xs text-stone-600">
+        <p className="mt-2 flex gap-4 text-xs text-slate">
           <span className="flex items-center gap-1"><span className="inline-block h-2 w-3 bg-brand" /> QR scans</span>
           <span className="flex items-center gap-1"><span className="inline-block h-2 w-3 bg-stone-400" /> Link clicks</span>
         </p>
@@ -122,10 +122,10 @@ export default async function AnalyticsPage({ params, searchParams }: { params: 
         <section className="rounded-lg border border-stone-200 bg-white p-4 text-sm">
           <h2 className="font-semibold">Top links</h2>
           {topLinks.length === 0 ? (
-            <p className="mt-2 text-stone-500">No short links yet. Add one to any content item.</p>
+            <p className="mt-2 text-slate/80">No short links yet. Add one to any content item.</p>
           ) : (
             <table className="mt-2 w-full">
-              <thead className="text-left text-xs text-stone-500">
+              <thead className="text-left text-xs text-slate/80">
                 <tr><th className="py-1">Link</th><th className="text-right">Scans</th><th className="text-right">Clicks</th></tr>
               </thead>
               <tbody>
@@ -147,12 +147,12 @@ export default async function AnalyticsPage({ params, searchParams }: { params: 
               <li key={d} className="flex justify-between"><span className="capitalize">{d}</span><span className="tabular-nums">{n}</span></li>
             ))}
           </ul>
-          <p className="mt-3 text-xs font-medium text-stone-500">Referrers</p>
+          <p className="mt-3 text-xs font-medium text-slate/80">Referrers</p>
           <ul className="mt-1 space-y-1">
             {[...refs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([h, n]) => (
               <li key={h} className="flex justify-between"><span>{h}</span><span className="tabular-nums">{n}</span></li>
             ))}
-            {refs.size === 0 && <li className="text-stone-500">Mostly direct (QR scans and apps don&apos;t send referrers).</li>}
+            {refs.size === 0 && <li className="text-slate/80">Mostly direct (QR scans and apps don&apos;t send referrers).</li>}
           </ul>
         </section>
       </div>
@@ -161,7 +161,7 @@ export default async function AnalyticsPage({ params, searchParams }: { params: 
         <h2 className="font-semibold">Social engagement</h2>
         {ayrshareConfigured() ? (
           latest.size === 0 ? (
-            <p className="mt-2 text-stone-500">Engagement appears here a few hours after posts go live.</p>
+            <p className="mt-2 text-slate/80">Engagement appears here a few hours after posts go live.</p>
           ) : (
             <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
               <Stat label="Impressions" value={sum("impressions")} />
@@ -171,7 +171,7 @@ export default async function AnalyticsPage({ params, searchParams }: { params: 
             </div>
           )
         ) : (
-          <p className="mt-2 text-stone-500">Engagement numbers appear once social publishing is connected. We don&apos;t estimate them.</p>
+          <p className="mt-2 text-slate/80">Engagement numbers appear once social publishing is connected. We don&apos;t estimate them.</p>
         )}
       </section>
     </div>

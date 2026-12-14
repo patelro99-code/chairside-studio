@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { integrationStatuses } from "@/lib/integrations";
 import { automationStatuses, loadHeartbeats } from "@/lib/ops";
@@ -14,13 +15,13 @@ export default async function IntegrationsPage() {
     <div className="space-y-10">
       <Automations rows={automations} />
       <div>
-      <h1 className="text-2xl font-semibold">Integrations</h1>
-      <p className="mt-1 text-sm text-stone-600">
+      <h1>Integrations</h1>
+      <p className="mt-1 text-sm text-slate">
         Each service runs live once its environment variables are set in Vercel; until then a sandbox keeps every
         workflow usable. Values are never shown here.
       </p>
-      <table className="mt-6 w-full overflow-hidden rounded-lg border border-stone-200 bg-white text-sm">
-        <thead className="bg-stone-100 text-left text-stone-600">
+      <table className="mt-6 w-full overflow-hidden rounded-xl border border-line bg-enamel text-sm">
+        <thead className="bg-parchment text-left text-slate">
           <tr>
             <th className="px-4 py-2 font-medium">Service</th>
             <th className="px-4 py-2 font-medium">Status</th>
@@ -30,19 +31,19 @@ export default async function IntegrationsPage() {
         </thead>
         <tbody>
           {statuses.map((s) => (
-            <tr key={s.key} className="border-t border-stone-100 align-top">
+            <tr key={s.key} className="border-t border-line align-top">
               <td className="px-4 py-3 font-medium">{s.label}</td>
               <td className="px-4 py-3">
                 {s.live ? (
-                  <span className="rounded bg-green-100 px-2 py-0.5 text-xs text-green-800">live</span>
+                  <Badge tone="good">Live</Badge>
                 ) : s.required ? (
-                  <span className="rounded bg-red-100 px-2 py-0.5 text-xs text-red-800">missing</span>
+                  <Badge tone="bad">Missing</Badge>
                 ) : (
-                  <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">sandbox</span>
+                  <Badge tone="warn">Waiting on keys</Badge>
                 )}
               </td>
               <td className="px-4 py-3 font-mono text-xs">{s.envVars.join(", ")}</td>
-              <td className="px-4 py-3 text-stone-600">{s.sandboxBehaviour}</td>
+              <td className="px-4 py-3 text-slate">{s.sandboxBehaviour}</td>
             </tr>
           ))}
         </tbody>

@@ -221,37 +221,41 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
   const loose = rows.filter((r) => !r.command_id || !(commands ?? []).some((c) => c.id === r.command_id));
   const firstName = ((profile?.full_name as string | null | undefined) ?? "").split(/\s+/).find((w: string) => w && !/^dr\.?$/i.test(w)) ?? null;
 
-  return (
-    <main className="mx-auto max-w-7xl px-6 pb-24">
-      <section className="pt-10 sm:pt-14">
-        <CommandBar practiceId={practiceId} chips={CHIPS} canAttach={isClinical} firstName={firstName} />
-        <div className="mt-8 grid gap-3 sm:grid-cols-2">
-          <VideoDropTile practiceId={practiceId} />
-          <Link href={`/studio/${practiceId}/video?item=latest`} className="group flex items-center gap-4 rounded-3xl bg-white p-5 ring-1 ring-line hover:ring-stone-400">
-            <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-surface">
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="6" y="2.5" width="12" height="19" rx="3" /><path d="M10.5 9.5v5l4-2.5z" fill="currentColor" stroke="none" /></svg>
-            </span>
-            <span>
-              <span className="block font-display text-lg font-semibold">Turn a design into a Reel</span>
-              <span className="block text-sm text-stone-600">Motion, transitions and your closing card, in one click.</span>
-            </span>
-          </Link>
-        </div>
-      </section>
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Europe/London" }).format(new Date()));
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
-      <header className="mt-16 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-10">
+  return (
+    <main className="mx-auto max-w-[1120px] px-6 pb-28">
+      <header className="flex flex-wrap items-end justify-between gap-6 pt-12 sm:pt-16">
         <div>
-          <h2 className="font-display text-3xl font-semibold text-ink">Ready for review</h2>
-          <p className="mt-1 text-sm text-stone-600">
-            {toReview ? `${toReview} campaign${toReview === 1 ? "" : "s"} waiting for you.` : "You're all caught up. New patient cases appear here automatically."}
+          <p className="label">{practice.name}</p>
+          <h1 className="mt-4 font-display text-[2.6rem] font-light leading-[1.05] sm:text-[3.2rem]">
+            {greeting}
+            {firstName ? `, ${firstName}` : ""}.
+          </h1>
+          <p className="mt-3 text-[15px] text-slate">
+            {toReview ? `${toReview} campaign${toReview === 1 ? " is" : "s are"} ready for your review.` : "You're all caught up. New patient cases appear here on their own."}
           </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/studio/${practiceId}/video`} className="rounded-full px-4 py-2 text-sm font-medium ring-1 ring-ink/15 hover:ring-ink/35">
+            Video studio
+          </Link>
+          <Link href={`/studio/${practiceId}/photos`} className="rounded-full px-4 py-2 text-sm font-medium ring-1 ring-ink/15 hover:ring-ink/35">
+            Photos
+          </Link>
+          <a href="#create" className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-surface hover:bg-ink/90">
+            Create something new
+          </a>
         </div>
       </header>
 
       {(clinicianCount ?? 0) === 0 || !practice.nhs_status ? (
-        <div className="mx-auto mt-8 max-w-3xl rounded-2xl bg-white px-5 py-3 text-sm text-stone-700 ring-1 ring-line">
-          <strong>One-time setup:</strong> {(clinicianCount ?? 0) === 0 ? "add your clinicians' GDC numbers" : "add your NHS/private status"} so every design carries the right disclosure.{" "}
-          <Link className="font-semibold text-accent underline" href={(clinicianCount ?? 0) === 0 ? `/app/${practiceId}/clinicians` : `/app/${practiceId}/onboarding`}>
+        <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-y border-line py-4 text-sm">
+          <p className="text-ink/80">
+            <span className="font-semibold text-ink">One-time setup.</span> {(clinicianCount ?? 0) === 0 ? "Add your clinicians' GDC numbers" : "Add your NHS/private status"} so every design carries the right disclosure.
+          </p>
+          <Link className="font-semibold text-gold-deep underline-offset-4 hover:underline" href={(clinicianCount ?? 0) === 0 ? `/app/${practiceId}/clinicians` : `/app/${practiceId}/onboarding`}>
             Do it now
           </Link>
         </div>
@@ -260,30 +264,65 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
       <ConsentQueue practiceId={practiceId} cases={consentCases} canConfirm={isClinical} />
       {isClinical && (toCheck ?? []).length > 0 && <PhotoCheck practiceId={practiceId} assetIds={(toCheck ?? []).map((a) => a.id)} />}
 
-      <div className="mt-8 space-y-8">
-        {kitViews.map((k) => (
-          <KitCard key={k.id} practiceId={practiceId} kit={k} canApproveClinical={isClinical} canCreate={canCreate} editors={editors} />
-        ))}
-      </div>
+      <section className="mt-14">
+        <div className="flex items-baseline justify-between border-b border-line pb-4">
+          <h2 className="font-display text-[1.9rem] font-normal">Ready for review</h2>
+          <span className="text-[13px] text-slate">{kitViews.length ? `${kitViews.length} campaign${kitViews.length === 1 ? "" : "s"}` : ""}</span>
+        </div>
+        {kitViews.length === 0 && <p className="py-10 text-[15px] text-slate">Nothing waiting. When a new patient case arrives, its campaign appears here ready for you to sign off.</p>}
+        <div className="mt-8 space-y-10">
+          {kitViews.map((k) => (
+            <KitCard key={k.id} practiceId={practiceId} kit={k} canApproveClinical={isClinical} canCreate={canCreate} editors={editors} />
+          ))}
+        </div>
+      </section>
 
-      <div className="mt-12">
+      <section className="mt-20">
         <ScheduleCalendar cal={calendar} basePath={`/studio/${practiceId}`} />
-      </div>
+      </section>
 
-      <div className="mt-14 space-y-14">
+      <details id="create" className="group mt-20 rounded-2xl border border-line bg-enamel open:bg-surface">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-5 [&::-webkit-details-marker]:hidden">
+          <span>
+            <span className="block font-display text-[1.6rem] font-normal leading-tight">Create something new</span>
+            <span className="mt-1 block text-[13px] text-slate">Describe a campaign in a sentence, or make a video from a clip.</span>
+          </span>
+          <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full ring-1 ring-ink/15 transition group-open:rotate-45">
+            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M8 3v10M3 8h10" /></svg>
+          </span>
+        </summary>
+        <div className="border-t border-line px-6 pb-8 pt-6">
+          <CommandBar practiceId={practiceId} chips={CHIPS} canAttach={isClinical} firstName={null} />
+          <div className="mt-8 grid gap-3 sm:grid-cols-2">
+            <VideoDropTile practiceId={practiceId} />
+            <Link href={`/studio/${practiceId}/video?item=latest`} className="flex items-center gap-4 rounded-2xl border border-line bg-enamel p-5 hover:border-ink/30">
+              <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-full ring-1 ring-accent/60 text-gold-deep">
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M10.5 9.5v5l4-2.5z" fill="currentColor" stroke="none" /></svg>
+              </span>
+              <span>
+                <span className="block font-display text-[1.25rem] leading-tight">Turn a design into a Reel</span>
+                <span className="block text-[13px] text-slate">Motion, transitions, voiceover and your closing card.</span>
+              </span>
+            </Link>
+          </div>
+        </div>
+      </details>
+
+      <div className="mt-20 space-y-14">
+        {groups.length + loose.length > 0 && (
+          <h2 className="border-b border-line pb-4 font-display text-[1.9rem] font-normal">Recent designs</h2>
+        )}
         {groups.map(({ c, items: its }) => (
           <section key={c.id}>
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="max-w-3xl text-lg font-semibold text-stone-900">
-                {c.origin === "autopilot_weekly" ? "Autopilot · " : ""}
-                <span className="text-stone-500">“</span>
-                {c.prompt}
-                <span className="text-stone-500">”</span>
-              </h2>
-              <span className="text-xs text-stone-500">{new Date(c.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}</span>
+              <h3 className="max-w-3xl font-display text-[1.35rem] font-normal leading-snug">
+                {c.origin === "autopilot_weekly" ? "Autopilot: " : ""}
+                &ldquo;{c.prompt}&rdquo;
+              </h3>
+              <span className="text-xs text-slate/80">{new Date(c.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}</span>
             </div>
             {c.status === "failed" ? (
-              <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-800">This one didn&apos;t finish: {c.error}</p>
+              <p className="rounded-xl bg-bad-soft px-4 py-3 text-sm text-bad">This one didn&apos;t finish: {c.error}</p>
             ) : (
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {its.map((r) => (
@@ -295,7 +334,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
         ))}
         {loose.length > 0 && (
           <section>
-            <h2 className="mb-4 text-lg font-semibold text-stone-900">More designs</h2>
+            <h3 className="mb-4 font-display text-[1.35rem] font-normal">More designs</h3>
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {loose.slice(0, 12).map((r) => (
                 <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={isClinical} editors={editors} autoOpenEditor={edit === r.id} />
@@ -304,7 +343,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
           </section>
         )}
         {rows.length === 0 && kitViews.length === 0 && (commands ?? []).length === 0 && (
-          <p className="text-center text-stone-500">Your designs will appear here. Try one of the ideas above to see it in seconds.</p>
+          <p className="text-slate">Your designs will appear here. Open &ldquo;Create something new&rdquo; above and try one of the ideas.</p>
         )}
       </div>
     </main>

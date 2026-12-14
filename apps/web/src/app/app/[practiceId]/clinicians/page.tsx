@@ -45,21 +45,21 @@ export default async function CliniciansPage({ params }: { params: Promise<{ pra
     <div className="max-w-2xl space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Clinician register</h1>
-        <p className="mt-1 text-sm text-stone-600">
+        <p className="mt-1 text-sm text-slate">
           Names and GDC numbers shown on your publicity. Only list a specialty if the clinician is on that GDC specialist list.
         </p>
       </div>
       <ul className="divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white">
-        {(data ?? []).length === 0 && <li className="px-4 py-3 text-sm text-stone-500">No clinicians yet.</li>}
+        {(data ?? []).length === 0 && <li className="px-4 py-3 text-sm text-slate/80">No clinicians yet.</li>}
         {(data ?? []).map((c) => (
           <li key={c.id} className="flex items-center justify-between px-4 py-3 text-sm">
             <span className={c.active ? "" : "text-stone-400 line-through"}>
               {c.display_name} · {c.registration_number ? `GDC ${c.registration_number}` : <span className="text-red-700">no GDC number</span>}
-              {c.specialist_list && <span className="ml-2 text-xs text-stone-500">Specialist list: {c.specialist_list}</span>}
+              {c.specialist_list && <span className="ml-2 text-xs text-slate/80">Specialist list: {c.specialist_list}</span>}
             </span>
             {isOwner && (
               <form action={toggleClinician.bind(null, practiceId, c.id, !c.active)}>
-                <button className="text-xs text-stone-600 underline">{c.active ? "Deactivate" : "Reactivate"}</button>
+                <button className="text-xs text-slate underline">{c.active ? "Deactivate" : "Reactivate"}</button>
               </form>
             )}
           </li>

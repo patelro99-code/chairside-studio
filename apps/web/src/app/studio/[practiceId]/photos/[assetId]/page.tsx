@@ -16,8 +16,8 @@ export default async function EditPhotoPage({ params }: { params: Promise<{ prac
   if (!asset.restylable) {
     return (
       <main className="mx-auto max-w-3xl px-5 pb-24 pt-10 sm:px-8">
-        <h1 className="font-display text-4xl font-semibold">Clinical photo</h1>
-        <p className="mt-4 text-lg text-stone-600">
+        <h1 className="font-display text-[2.6rem] font-light">Clinical photo</h1>
+        <p className="mt-4 text-lg text-slate">
           Clinical and before/after photos can be cropped, rotated, flipped and masked, but never filtered, retouched or edited with AI. A retouched result would be misleading under GDC and ASA rules.
         </p>
         <Link href={`/app/${practiceId}/media/${assetId}`} className="mt-8 inline-flex rounded-full bg-ink px-6 py-3 font-medium text-white">

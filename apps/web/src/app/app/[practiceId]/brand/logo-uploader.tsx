@@ -39,7 +39,7 @@ export function LogoUploader({
 
   return (
     <div className="rounded-lg border border-stone-200 bg-white p-3">
-      <p className="text-xs font-medium text-stone-600">{LABELS[slot]}</p>
+      <p className="text-xs font-medium text-slate">{LABELS[slot]}</p>
       <div
         className={`mt-2 flex h-20 items-center justify-center rounded ${slot === "light" ? "bg-stone-800" : "bg-stone-50"}`}
       >

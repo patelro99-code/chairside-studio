@@ -25,10 +25,10 @@ interface DocRow {
 }
 
 const STATUS_STYLE: Record<DocRow["status"], string> = {
-  uploaded: "bg-stone-100 text-stone-700",
-  processing: "bg-blue-100 text-blue-800",
-  ready: "bg-green-100 text-green-800",
-  failed: "bg-red-100 text-red-800",
+  uploaded: "bg-parchment text-ink/80",
+  processing: "bg-parchment text-gold-deep",
+  ready: "bg-ok-soft text-ok",
+  failed: "bg-bad-soft text-bad",
 };
 
 export default async function KnowledgePage() {
@@ -47,27 +47,27 @@ export default async function KnowledgePage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold">Knowledge base</h1>
-        <p className="mt-1 text-sm text-stone-600">
+        <h1>Knowledge base</h1>
+        <p className="mt-1 text-sm text-slate">
           Your private evidence library. Every caption, script and leaflet is generated from these passages.
         </p>
       </div>
 
       <UploadForm />
 
-      {error && <p className="text-sm text-red-700">Could not load documents: {error.message}</p>}
+      {error && <p className="text-sm text-bad">Could not load documents: {error.message}</p>}
 
       <section>
         <div className="flex items-baseline justify-between">
           <h2 className="font-semibold">Documents ({docs.length})</h2>
           {processing && (
-            <a href="/admin/knowledge" className="text-sm text-brand underline">
+            <a href="/admin/knowledge" className="text-sm text-gold-deep underline">
               Refresh status
             </a>
           )}
         </div>
-        <table className="mt-3 w-full overflow-hidden rounded-lg border border-stone-200 bg-white text-sm">
-          <thead className="bg-stone-100 text-left text-stone-600">
+        <table className="mt-3 w-full overflow-hidden rounded-xl border border-line bg-enamel text-sm">
+          <thead className="bg-parchment text-left text-slate">
             <tr>
               <th className="px-4 py-2 font-medium">Document</th>
               <th className="px-4 py-2 font-medium">Topic</th>
@@ -79,25 +79,25 @@ export default async function KnowledgePage() {
           <tbody>
             {docs.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-stone-500">
+                <td colSpan={5} className="px-4 py-6 text-center text-slate/80">
                   Nothing uploaded yet.
                 </td>
               </tr>
             )}
             {docs.map((d) => (
-              <tr key={d.id} className="border-t border-stone-100 align-top">
+              <tr key={d.id} className="border-t border-line align-top">
                 <td className="px-4 py-3">
                   <div className="font-medium">{d.title}</div>
-                  <div className="text-xs text-stone-500">
+                  <div className="text-xs text-slate/80">
                     {d.original_filename} · {(d.byte_size / 1024 / 1024).toFixed(1)} MB
                     {d.page_count ? ` · ${d.page_count} ${d.source_type === "pptx" ? "slides" : "pages"}` : ""}
                     {d.embedding_model ? ` · ${d.embedding_model}` : ""}
                   </div>
-                  {d.error && <div className="mt-1 text-xs text-red-700">{d.error}</div>}
+                  {d.error && <div className="mt-1 text-xs text-bad">{d.error}</div>}
                 </td>
                 <td className="px-4 py-3">{d.topic ?? "—"}</td>
                 <td className="px-4 py-3">
-                  <span className={`rounded px-2 py-0.5 text-xs ${STATUS_STYLE[d.status]}`}>{d.status}</span>
+                  <span className={`rounded-full px-2.5 py-[3px] text-[11px] font-semibold ${STATUS_STYLE[d.status]}`}>{d.status}</span>
                 </td>
                 <td className="px-4 py-3">
                   {d.embedded_count}/{d.chunk_count}
@@ -106,13 +106,13 @@ export default async function KnowledgePage() {
                   <div className="flex gap-2">
                     <form action={reprocessDocument}>
                       <input type="hidden" name="id" value={d.id} />
-                      <button className="rounded border border-stone-300 px-2 py-1 text-xs hover:bg-stone-100">
+                      <button className="rounded border border-line px-2 py-1 text-xs hover:bg-parchment">
                         Re-process
                       </button>
                     </form>
                     <form action={deleteDocument}>
                       <input type="hidden" name="id" value={d.id} />
-                      <button className="rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50">
+                      <button className="rounded border border-bad/25 px-2 py-1 text-xs text-bad hover:bg-bad-soft">
                         Delete
                       </button>
                     </form>

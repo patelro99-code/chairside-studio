@@ -1,23 +1,33 @@
 @import "tailwindcss";
 
 /*
- * Arc design system. Porcelain and graphite with one confident cobalt for actions; gum-pink appears only
- * in the smile-arc mark and hero stroke. Bricolage Grotesque for display, DM Sans for reading.
+ * Arc design system, aligned with drpatel.dentist: quiet-luxury clinical authority.
+ * Ivory and parchment grounds, deep navy ink, antique gold used sparingly, hairlines not shadows.
+ * Cormorant Garamond for display, Inter for reading. Status colours are muted and always paired with words.
  */
 @theme {
-  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: var(--font-bricolage), var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
-  --color-ink: #17201e;
-  --color-brand: #17201e; /* legacy token: primary actions are ink */
-  --color-brand-soft: #e6ebe9;
-  --color-accent: #3346f0;
-  --color-gum: #f2a7a0;
-  --color-enamel: #fbfcfb;
-  --color-surface: #eef1ef;
-  --color-line: #d5dcd9;
-  --radius-xl: 0.9rem;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-cormorant), ui-serif, Georgia, "Times New Roman", serif;
+  --color-ink: #1b2533; /* navy */
+  --color-slate: #5b6470; /* body copy */
+  --color-brand: #1b2533;
+  --color-brand-soft: #efe8db;
+  --color-accent: #b89b6a; /* antique gold: fills, rules, focus */
+  --color-gold-deep: #7a6338; /* gold for small text and links (AA on ivory) */
+  --color-gum: #b89b6a; /* legacy alias */
+  --color-enamel: #fcfaf6; /* card */
+  --color-surface: #faf7f1; /* ivory page */
+  --color-parchment: #f4efe6; /* alternate band */
+  --color-line: #e6e1d7; /* hairline */
+  --color-ok: #3f6b55;
+  --color-ok-soft: #e6eee8;
+  --color-warn: #8a6a2a;
+  --color-warn-soft: #f4ecdb;
+  --color-bad: #9b3b35;
+  --color-bad-soft: #f5e4e1;
+  --radius-xl: 0.75rem;
   --radius-2xl: 1.25rem;
-  --radius-3xl: 1.75rem;
+  --radius-3xl: 1.5rem;
 }
 
 html {
@@ -37,8 +47,28 @@ h3 {
 }
 
 .font-display {
-  font-variation-settings: "wdth" 88;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.01em;
+  font-feature-settings: "lnum" 1;
+}
+
+@layer components {
+/* Small editorial label (used sparingly, as on drpatel.dentist). */
+.label {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--color-gold-deep);
+}
+
+/* Short gold rule under section headings. */
+.rule {
+  display: block;
+  width: 3rem;
+  height: 1px;
+  background: var(--color-accent);
+}
 }
 
 :focus-visible {
@@ -60,12 +90,12 @@ h3 {
   input:where(:not([type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"])),
   select,
   textarea {
-    @apply rounded-xl border-line bg-white transition outline-none;
+    @apply rounded-xl border border-line bg-enamel text-ink transition outline-none placeholder:text-slate/55;
   }
   input:where(:not([type="checkbox"], [type="radio"], [type="color"], [type="file"])):focus,
   select:focus,
   textarea:focus {
-    @apply border-stone-400 ring-4 ring-stone-900/5;
+    @apply border-accent ring-4 ring-accent/15;
   }
   button,
   [role="button"] {
@@ -74,24 +104,45 @@ h3 {
   button:disabled {
     @apply cursor-not-allowed;
   }
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"] {
+    accent-color: var(--color-ink);
+  }
   ::selection {
-    @apply bg-indigo-200/60;
+    @apply bg-amber-200/60;
   }
 }
 
 /* Older settings pages: soften legacy card and table styles into the new look. */
 @layer components {
-  .legacy main :where(.rounded-lg.border) {
-    @apply rounded-2xl border-line shadow-[0_1px_2px_rgba(15,23,42,0.04)];
+  .legacy :where(.rounded-lg.border) {
+    @apply rounded-2xl border-line bg-enamel;
   }
-  .legacy main :where(table) {
-    @apply overflow-hidden rounded-2xl border-line;
+  .legacy :where(table) {
+    @apply overflow-hidden rounded-xl border-line text-[13px];
   }
-  .legacy main :where(button.bg-brand, a.bg-brand) {
-    @apply rounded-full px-5 shadow-sm hover:bg-stone-800;
+  @media (max-width: 767px) {
+    .legacy :where(table) {
+      display: block;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
   }
-  .legacy main :where(h1) {
-    @apply text-3xl font-semibold tracking-tight;
+  .legacy :where(th) {
+    @apply text-[10px] font-semibold uppercase tracking-[0.16em] text-slate;
+  }
+  .legacy :where(td) {
+    @apply tabular-nums;
+  }
+  .legacy :where(button.bg-brand, a.bg-brand) {
+    @apply rounded-full px-5 font-semibold text-surface hover:bg-ink/90;
+  }
+  .legacy :where(h1) {
+    @apply font-display text-[2.6rem] font-light leading-[1.05] tracking-normal;
+  }
+  .legacy :where(h2) {
+    @apply font-display text-[1.6rem] font-normal tracking-normal;
   }
 }
 

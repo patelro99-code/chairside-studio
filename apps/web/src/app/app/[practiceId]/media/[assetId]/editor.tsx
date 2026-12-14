@@ -144,7 +144,7 @@ export function Editor({
             {draft && <div className="pointer-events-none absolute border-2 border-dashed border-amber-300" style={{ left: `${draft.x * 100}%`, top: `${draft.y * 100}%`, width: `${draft.w * 100}%`, height: `${draft.h * 100}%` }} />}
           </div>
         </div>
-        <p className="mt-2 text-xs text-stone-500">
+        <p className="mt-2 text-xs text-slate/80">
           Drag to {tool === "crop" ? "set the crop" : "cover an area"}. Covers are burned into the pixels before cropping, so they can&apos;t be undone in the
           saved copy. The original stays private to clinicians.
         </p>
@@ -153,14 +153,14 @@ export function Editor({
       <aside className="space-y-4">
         <div className="rounded-lg border border-stone-200 bg-white p-4 text-sm">
           <h3 className="font-semibold">Anonymisation checklist</h3>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-stone-700">
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-ink/80">
             <li>No full face or eyes (crop to lips/teeth, or cover)</li>
             <li>No tattoos, birthmarks, piercings or distinctive jewellery</li>
             <li>No names, charts, wristbands or screens in shot</li>
             <li>Radiographs: patient details burned into the image are covered</li>
           </ul>
           {faceProvider === "rekognition" && faceBoxes.length > 0 && <p className="mt-2 text-red-700">Red dashed boxes: faces detected in the last saved edit.</p>}
-          {faceProvider !== "rekognition" && <p className="mt-2 text-xs text-stone-500">Automated face detection switches on when AWS keys are added.</p>}
+          {faceProvider !== "rekognition" && <p className="mt-2 text-xs text-slate/80">Automated face detection switches on when AWS keys are added.</p>}
         </div>
         <div className="space-y-2">
           <button
@@ -180,7 +180,7 @@ export function Editor({
             Clear crop and covers
           </button>
           {redactions.length > 0 && (
-            <button onClick={() => setRedactions((r) => r.slice(0, -1))} className="w-full text-xs text-stone-600 underline">
+            <button onClick={() => setRedactions((r) => r.slice(0, -1))} className="w-full text-xs text-slate underline">
               Undo last cover
             </button>
           )}
@@ -188,7 +188,7 @@ export function Editor({
         </div>
         {editedSrc && (
           <div>
-            <p className="mb-1 text-xs font-medium uppercase tracking-wide text-stone-500">Saved edited copy</p>
+            <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate/80">Saved edited copy</p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={editedSrc} alt="Edited" className="w-full rounded-md border border-stone-200" />
           </div>
@@ -217,7 +217,7 @@ export function ConfirmButton({ action, disabled, faces }: { action: () => Promi
       >
         Confirm anonymised
       </button>
-      {disabled && <p className="text-xs text-stone-600">Save an edited copy first.</p>}
+      {disabled && <p className="text-xs text-slate">Save an edited copy first.</p>}
       {msg && <p className={msg.ok ? "text-green-700" : "text-red-700"}>{msg.message}</p>}
     </div>
   );

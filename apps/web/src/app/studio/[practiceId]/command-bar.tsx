@@ -69,10 +69,10 @@ export function CommandBar({ practiceId, chips, canAttach, firstName }: { practi
 
   return (
     <section className="max-w-3xl">
-      <h1 className="font-display text-4xl font-semibold leading-[1.02] text-ink sm:text-6xl">
-        What shall we make{firstName ? `, ${firstName}` : ""}?
-      </h1>
-      <p className="mt-3 text-lg text-stone-600">Describe it in a sentence. Arc writes, designs and checks it, and adds its own photography if you don't add yours.</p>
+      {firstName !== null && (
+        <h2 className="font-display text-4xl font-light leading-[1.05] text-ink sm:text-5xl">What shall we make, {firstName}?</h2>
+      )}
+      <p className={`${firstName !== null ? "mt-3" : ""} text-[15px] text-slate`}>Describe it in a sentence. Arc writes, designs and checks it, and adds its own photography if you don&apos;t add yours.</p>
 
       <div
         onDragOver={(e) => {
@@ -87,7 +87,7 @@ export function CommandBar({ practiceId, chips, canAttach, firstName }: { practi
           setDragging(false);
           attach(e.dataTransfer.files);
         }}
-        className={`mt-7 rounded-[28px] bg-white p-[2px] shadow-[0_20px_50px_-24px_rgba(23,32,30,0.35)] ring-1 transition ${dragging ? "ring-2 ring-accent" : "ring-line"}`}
+        className={`mt-5 rounded-2xl bg-enamel p-[2px] ring-1 transition ${dragging ? "ring-2 ring-accent" : "ring-line"}`}
       >
         <div className="rounded-[26px] bg-white p-3">
           <textarea
@@ -114,7 +114,7 @@ export function CommandBar({ practiceId, chips, canAttach, firstName }: { practi
                     type="button"
                     onClick={() => fileRef.current?.click()}
                     disabled={uploading || pending}
-                    className="flex items-center gap-1.5 rounded-full border border-stone-200 px-3 py-1.5 text-sm text-stone-600 hover:border-stone-400 hover:text-ink"
+                    className="flex items-center gap-1.5 rounded-full border border-stone-200 px-3 py-1.5 text-sm text-slate hover:border-stone-400 hover:text-ink"
                   >
                     {uploading ? "Cleaning photos…" : "Add photos"}
                   </button>
@@ -131,17 +131,17 @@ export function CommandBar({ practiceId, chips, canAttach, firstName }: { practi
             <button
               onClick={() => submit(text)}
               disabled={pending || text.trim().length < 3}
-              className="rounded-full bg-accent px-6 py-2.5 font-semibold text-white transition hover:brightness-110 disabled:opacity-40"
+              className="rounded-full bg-accent px-6 py-2.5 font-semibold text-ink transition hover:brightness-110 disabled:opacity-40"
             >
               {pending ? "Creating…" : "Create"}
             </button>
           </div>
         </div>
       </div>
-      {canAttach && <p className="mt-2 text-xs text-stone-500">Drop photos anywhere on the bar. Location and camera details are removed automatically.</p>}
+      {canAttach && <p className="mt-2 text-xs text-slate/80">Drop photos anywhere on the bar. Location and camera details are removed automatically.</p>}
 
       {pending && (
-        <div role="status" className="mt-6 flex items-center gap-3 text-sm font-medium text-accent">
+        <div role="status" className="mt-6 flex items-center gap-3 text-sm font-medium text-gold-deep">
           <span className="h-2.5 w-2.5 animate-ping rounded-full bg-accent" />
           {THINKING[step]}
         </div>
@@ -159,7 +159,7 @@ export function CommandBar({ practiceId, chips, canAttach, firstName }: { practi
             disabled={pending}
             onClick={() => submit(c.prompt, "chip")}
             title={c.prompt}
-            className="rounded-full bg-white px-3.5 py-1.5 text-[13px] text-stone-600 ring-1 ring-line transition hover:text-ink hover:ring-stone-300 disabled:opacity-50"
+            className="rounded-full bg-surface px-3.5 py-1.5 text-[13px] text-slate ring-1 ring-ink/10 transition hover:text-ink hover:ring-ink/30 disabled:opacity-50"
           >
             {c.label}
           </button>

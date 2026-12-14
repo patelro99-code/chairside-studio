@@ -85,7 +85,7 @@ export function VideoExport({ frameUrls, seconds, format, filename }: { frameUrl
       <button onClick={render} disabled={Boolean(status)} className="rounded-md bg-stone-900 px-4 py-2 text-white disabled:opacity-60">
         {format === "tv_video" ? "Render 16:9 TV video" : "Render 9:16 Reel"}
       </button>
-      <span className="text-stone-600">{status ?? `${seconds.reduce((a, b) => a + b, 0)} seconds, ${frameUrls.length} scenes`}</span>
+      <span className="text-slate">{status ?? `${seconds.reduce((a, b) => a + b, 0)} seconds, ${frameUrls.length} scenes`}</span>
       {url && (
         <a href={url} download={`${filename}.${ext}`} className="text-brand underline">
           Download {ext.toUpperCase()}
