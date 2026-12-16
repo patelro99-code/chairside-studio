@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { autoConnectFolder, runWeeklyNow, setAutopilot, simulatePhotoDrop, syncNow } from "@/app/studio/[practiceId]/actions";
 
 export interface DrawerState {
@@ -72,7 +73,11 @@ export function SettingsDrawer({ s }: { s: DrawerState }) {
       <button onClick={() => setOpen(true)} className="h-9 rounded-full bg-enamel px-4 text-sm font-medium ring-1 ring-line hover:ring-ink/30">
         Settings
       </button>
-      {open && (
+      {open &&
+        typeof document !== "undefined" &&
+        // Portalled to <body>: the sticky header's backdrop blur would otherwise
+        // trap this fixed panel inside the header's height.
+        createPortal(
         <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Settings">
           <button aria-label="Close settings" onClick={() => setOpen(false)} className="absolute inset-0 bg-ink/20 backdrop-blur-[2px]" />
           <aside className="relative h-full w-full max-w-sm overflow-y-auto bg-enamel px-6 pb-10 pt-5 shadow-2xl">
@@ -174,8 +179,9 @@ export function SettingsDrawer({ s }: { s: DrawerState }) {
 
             {msg && <p className={`mt-2 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-ok-soft text-ok" : "bg-rose-50 text-rose-900"}`}>{msg.message}</p>}
           </aside>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </>
   );
 }
