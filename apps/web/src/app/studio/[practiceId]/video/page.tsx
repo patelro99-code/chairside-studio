@@ -46,7 +46,7 @@ export default async function VideoPage({ params, searchParams }: { params: Prom
     <main className="mx-auto max-w-6xl px-5 pb-24 pt-8 sm:px-8">
       <h1 className="font-display text-[2.6rem] font-light leading-[1.05] sm:text-[3.2rem]">Video studio</h1>
       <p className="mt-3 max-w-2xl text-lg text-slate">Join and trim clips, set the look, add captions, words and your closing card, or turn any design into a Reel with a voiceover. Patient footage is edited on this computer and never uploaded.</p>
-      <VideoStudio practiceId={practiceId} brand={brand} cases={cases} designs={designs} focus={focus ?? null} canExportTestimonials={canExportTestimonials} voice={{ on: providers().elevenlabs, ...allowance.voiceover }} />
+      <VideoStudio practiceId={practiceId} brand={brand} cases={cases} designs={designs} focus={focus ?? null} canExportTestimonials={canExportTestimonials} voice={{ on: providers().elevenlabs, ...allowance.voiceover }} aiVideo={{ on: providers().runway, ...allowance.video_gen }} />
     </main>
   );
 }

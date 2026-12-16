@@ -135,7 +135,7 @@ export async function practiceFacts(practiceId: string): Promise<PracticeFacts> 
   return data as PracticeFacts;
 }
 
-/** Same engine as every design, plus the four balance beats. */
+/** Same engine as every design (advisory), plus a suggestion if a balance beat is missing. */
 export function checkLanding(content: LandingContent, p: PracticeFacts): ComplianceResult {
   const r = checkCompliance(landingText(content), {
     region: p.region,
@@ -148,18 +148,17 @@ export function checkLanding(content: LandingContent, p: PracticeFacts): Complia
     consentRecorded: false,
     mentionsPrice: /£\s?\d|\bfrom \d/i.test(landingText(content)),
     treatmentContent: true,
+    enforcement: "advisory",
   });
   const missing = missingBeats(content);
   if (missing.length) {
     r.findings.push({
       rule: "arc.landing_beats",
-      severity: "block",
+      severity: "warn",
       category: "balance",
-      message: `Treatment pages must cover: ${missing.join(", ")}.`,
-      fix: "Restore the section, or reset to Arc's draft.",
+      message: `Suggestion: patients often look for ${missing.join(", ")}.`,
+      fix: "Add a line on it if it suits your page.",
     });
-    r.passed = false;
-    r.status = "needs_revision";
   }
   return r;
 }

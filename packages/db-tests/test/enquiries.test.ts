@@ -51,15 +51,14 @@ beforeAll(async () => {
 });
 
 describe("treatment pages", () => {
-  it("need a clinician or owner, a passed check, NHS status and a phone number to publish", async () => {
+  it("need a passed check and a team member to publish; no regional prerequisites", async () => {
     const id = (await one<{ id: string }>(`insert into public.landing_pages (practice_id, slug, treatment, content, compliance_passed) values ($1, 'ab23cdef', 'veneers', $2, false) returning id`, [s.practiceA, content])).id;
     await expect(db.query(`update public.landing_pages set status = 'approved', approved_by = $2 where id = $1`, [id, s.ids.clinicianA])).rejects.toThrow(/landing_approved_needs_pass/);
     await db.query(`update public.landing_pages set compliance_passed = true where id = $1`, [id]);
-    await expect(db.query(`update public.landing_pages set status = 'approved', approved_by = $2 where id = $1`, [id, s.ids.marketingA])).rejects.toThrow(/clinician or the owner/);
-    await db.query(`update public.practices set public_phone = null where id = $1`, [s.practiceA]);
-    await expect(db.query(`update public.landing_pages set status = 'approved', approved_by = $2 where id = $1`, [id, s.ids.clinicianA])).rejects.toThrow(/phone number/);
-    await db.query(`update public.practices set public_phone = '01234 567890' where id = $1`, [s.practiceA]);
-    await db.query(`update public.landing_pages set status = 'approved', approved_by = $2 where id = $1`, [id, s.ids.clinicianA]);
+    await expect(db.query(`update public.landing_pages set status = 'approved', approved_by = $2 where id = $1`, [id, s.ids.ownerB])).rejects.toThrow(/member of this practice/);
+    await db.query(`update public.practices set public_phone = null, nhs_status = null where id = $1`, [s.practiceA]);
+    await db.query(`update public.landing_pages set status = 'approved', approved_by = $2 where id = $1`, [id, s.ids.marketingA]);
+    await db.query(`update public.practices set public_phone = '01234 567890', nhs_status = 'mixed' where id = $1`, [s.practiceA]);
     // Approved pages can't be edited in place.
     await expect(db.query(`update public.landing_pages set content = $2 where id = $1`, [id, JSON.stringify({ headline: "Changed", intro: "y" })])).rejects.toThrow(/return it to draft/);
     await db.query(`update public.landing_pages set status = 'draft', content = $2 where id = $1`, [id, JSON.stringify({ headline: "Changed", intro: "y" })]);

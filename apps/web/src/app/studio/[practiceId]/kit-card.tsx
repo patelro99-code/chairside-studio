@@ -207,7 +207,7 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
         <div className="grid gap-8 px-8 py-8 lg:grid-cols-[minmax(0,22rem)_1fr]">
           <div className="space-y-4">
             {active.items.map((it) => (
-              <AssetCard key={it.id} practiceId={practiceId} item={it} canApprove={kit.isClinical ? canApproveClinical : canCreate} editors={editors} />
+              <AssetCard key={it.id} practiceId={practiceId} item={it} canApprove={canCreate} editors={editors} />
             ))}
           </div>
           <div className="space-y-4 text-sm">

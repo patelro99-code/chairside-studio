@@ -38,7 +38,6 @@ export async function AppShell({ practiceId, children, legacy = false }: { pract
             </nav>
           </div>
           <div className="flex items-center gap-2">
-            {flags.pro && <span className="hidden rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-gold-deep ring-1 ring-accent/50 sm:inline">Studio Pro</span>}
             <SettingsDrawer s={drawer} />
             <details className="relative">
               <summary aria-label="Account" className="grid h-9 w-9 cursor-pointer list-none place-items-center rounded-full bg-enamel text-sm font-semibold ring-1 ring-line hover:ring-ink/30 [&::-webkit-details-marker]:hidden">

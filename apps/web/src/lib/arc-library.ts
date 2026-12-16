@@ -24,7 +24,7 @@ export async function entitlementsFor(practiceId: string): Promise<ImageEntitlem
     db.schema("billing").from("practice_billing").select("plan, state").eq("practice_id", practiceId).maybeSingle(),
     aiUsedThisMonth(practiceId),
   ]);
-  const plan = bill?.plan === "studio_pro" ? "studio_pro" : "studio";
+  const plan = "studio_pro" as const; // free app: every practice gets every feature (monthly cost caps still apply)
   const paying = ["conversion_required", "paid_active", "past_due"].includes((bill?.state as string | undefined) ?? "");
   return { ...imageEntitlements(plan, !paying), aiUsed: used };
 }

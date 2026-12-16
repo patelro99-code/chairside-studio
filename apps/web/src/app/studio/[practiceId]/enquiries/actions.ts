@@ -10,7 +10,6 @@ import { createClient } from "@/lib/supabase/server";
 
 export type Result = { ok: boolean; message: string };
 const TEAM = ["owner", "clinician", "marketing"] as const;
-const CLINICAL = ["owner", "clinician"] as const;
 const uuid = z.uuid();
 const STAGES: EnquiryStage[] = ["contacted", "consult_booked", "consult_attended", "treatment_accepted", "treatment_started", "no_show", "not_proceeding", "erased"];
 
@@ -45,7 +44,7 @@ export async function saveTreatmentPage(practiceId: string, pageId: string, cont
 }
 
 export async function setTreatmentPageStatus(practiceId: string, pageId: string, status: "approved" | "draft" | "archived"): Promise<Result> {
-  const { userId } = await requirePracticeRole(practiceId, status === "approved" ? [...CLINICAL] : [...TEAM]);
+  const { userId } = await requirePracticeRole(practiceId, [...TEAM]);
   if (!uuid.safeParse(pageId).success) return { ok: false, message: "Page not found." };
   try {
     await setLandingStatus(practiceId, pageId, userId, status);

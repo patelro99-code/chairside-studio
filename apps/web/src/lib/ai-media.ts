@@ -32,7 +32,7 @@ export async function allowanceFor(practiceId: string): Promise<Record<AiKind, {
     db.schema("billing").from("practice_billing").select("plan, state").eq("practice_id", practiceId).maybeSingle(),
     db.from("ai_usage").select("kind, units").eq("practice_id", practiceId).gte("created_at", monthStartUtc()),
   ]);
-  const plan = bill?.plan === "studio_pro" ? "studio_pro" : "studio";
+  const plan = "studio_pro" as const; // free app: every practice gets every feature (monthly cost caps still apply)
   const paying = ["conversion_required", "paid_active", "past_due"].includes((bill?.state as string | undefined) ?? "");
   const limits = aiAllowance(plan, !paying);
   const used: Record<string, number> = {};
@@ -73,6 +73,22 @@ export async function runwayStart(imageDataUri: string, promptText: string, port
     method: "POST",
     headers: runwayHeaders(),
     body: JSON.stringify({ model: RUNWAY_MODEL(), promptImage: [{ uri: imageDataUri, position: "first" }], promptText: promptText.slice(0, 1000), ratio: portrait ? "720:1280" : "1280:720", duration: seconds }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+  if (!res.ok || !body.id) throw new Error(body.error ?? `Runway ${res.status}`);
+  return body.id;
+}
+
+/** Runway text → video, for scenes made from a post's caption. Gen-4.5 takes 1280:720 or 720:1280, 2–10 s. */
+const RUNWAY_TEXT_MODEL = () => process.env.RUNWAY_TEXT_MODEL?.trim() || "gen4.5";
+
+export async function runwayTextStart(promptText: string, portrait: boolean, seconds = 5): Promise<string> {
+  if (!providers().runway) throw new AiUnavailable("AI video isn't switched on yet. Add a Runway key in Automations & keys.");
+  const res = await fetch(`${RUNWAY}/text_to_video`, {
+    method: "POST",
+    headers: runwayHeaders(),
+    body: JSON.stringify({ model: RUNWAY_TEXT_MODEL(), promptText: promptText.slice(0, 1000), ratio: portrait ? "720:1280" : "1280:720", duration: Math.max(2, Math.min(10, Math.round(seconds))) }),
     signal: AbortSignal.timeout(30_000),
   });
   const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string };

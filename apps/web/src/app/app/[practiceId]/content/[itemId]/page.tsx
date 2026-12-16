@@ -24,7 +24,7 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
     item.short_link_id ? supabase.from("short_links").select("slug, destination").eq("id", item.short_link_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("practice_brand_profiles").select("color_primary, color_accent, color_surface, color_text, enforce_brand_theme_by_default").eq("practice_id", practiceId).single(),
   ]);
-  const canApprove = role === "owner" || role === "clinician" || role === "super_admin";
+  const canApprove = true;
   const dl = (k: string, inline = false) => `/app/${practiceId}/content/${itemId}/download/${k}${inline ? "?inline=1" : ""}`;
   const frames = framesFor(format, item.body);
   const visual = !isDocumentFormat(format);

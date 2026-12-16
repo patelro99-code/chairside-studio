@@ -224,17 +224,17 @@ describe("campaign kits", () => {
     await expect(db.query(`insert into public.campaign_kits (practice_id, case_id, title) values ($1, $2, 'x')`, [s.practiceB, clinicalCase])).rejects.toThrow(/another practice/);
   });
 
-  it("clinical kits need a clinician of the practice; autopilot can never approve them", async () => {
+  it("any team member (or autopilot) can approve a clinical kit; outsiders can't", async () => {
     const id = (await one<{ id: string }>(`insert into public.campaign_kits (practice_id, case_id, title, status) values ($1, $2, 'Aligners', 'ready_for_review') returning id`, [s.practiceA, clinicalCase])).id;
-    await expect(db.query(`update public.campaign_kits set status = 'approved', approved_via = 'autopilot' where id = $1`, [id])).rejects.toThrow(/clinician/);
-    await expect(db.query(`update public.campaign_kits set status = 'approved', approved_via = 'clinician', approved_by = $2 where id = $1`, [id, s.ids.marketingA])).rejects.toThrow(/clinician/);
+    await expect(db.query(`update public.campaign_kits set status = 'approved', approved_via = 'clinician', approved_by = $2 where id = $1`, [id, s.ids.ownerB])).rejects.toThrow(/member of this practice/);
     await expect(db.query(`update public.campaign_kits set status = 'scheduled' where id = $1`, [id])).rejects.toThrow(/cannot move/);
-    await db.query(`update public.campaign_kits set status = 'approved', approved_via = 'clinician', approved_by = $2 where id = $1`, [id, s.ids.clinicianA]);
+    await db.query(`update public.campaign_kits set status = 'approved', approved_via = 'clinician', approved_by = $2 where id = $1`, [id, s.ids.marketingA]);
     await db.query(`update public.campaign_kits set status = 'scheduled' where id = $1`, [id]);
     // Sending back for review clears the approval.
     await db.query(`update public.campaign_kits set status = 'approved' where id = $1`, [id]);
     await db.query(`update public.campaign_kits set status = 'ready_for_review' where id = $1`, [id]);
     expect(await one(`select approved_by, approved_via from public.campaign_kits where id = $1`, [id])).toEqual({ approved_by: null, approved_via: null });
+    await db.query(`update public.campaign_kits set status = 'approved', approved_via = 'autopilot' where id = $1`, [id]);
   });
 
   it("non-clinical kits may be approved by autopilot", async () => {

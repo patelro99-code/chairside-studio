@@ -1,6 +1,6 @@
 import "server-only";
 import { aiEditAllowed, aiEditPrompt, clampLook, type Look } from "@chairside/content";
-import { AiUnavailable, assertAllowance, elevenVoiceover, nanoBananaEdit, recordUsage, runwayStart, runwayStatus } from "@/lib/ai-media";
+import { AiUnavailable, assertAllowance, elevenVoiceover, nanoBananaEdit, recordUsage, runwayStart, runwayStatus, runwayTextStart } from "@/lib/ai-media";
 import { readAsset } from "@/lib/media/process";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -146,6 +146,21 @@ export async function refreshGenerated(practiceId: string, id: string): Promise<
     return { status: "ready", url: signed?.signedUrl };
   }
   return { status: g.status as string, error: (g.error as string | null) ?? undefined };
+}
+
+/** Starts one AI clip per scene prompt (made from the post's own caption). Each clip counts as one video. */
+export async function captionClips(practiceId: string, userId: string, prompts: string[], portrait: boolean, seconds = 5): Promise<string[]> {
+  const db = createAdminClient();
+  const ids: string[] = [];
+  for (const prompt of prompts.slice(0, 3)) {
+    await assertAllowance(practiceId, "video_gen");
+    const task = await runwayTextStart(prompt, portrait, seconds);
+    const { data, error } = await db.from("generated_media").insert({ practice_id: practiceId, kind: "video", provider: "runway", provider_task_id: task, prompt: prompt.slice(0, 2000), seconds, created_by: userId }).select("id").single();
+    if (error) throw new Error(error.message);
+    await recordUsage(practiceId, "video_gen", "runway", userId, data.id as string);
+    ids.push(data.id as string);
+  }
+  return ids;
 }
 
 export async function makeVoiceover(practiceId: string, userId: string, script: string): Promise<{ id: string; url: string }> {

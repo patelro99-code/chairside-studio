@@ -58,6 +58,7 @@ export function SettingsDrawer({ s }: { s: DrawerState }) {
   const base = `/app/${s.practiceId}`;
   const links: Array<[string, string, boolean]> = [
     ["Brand Kit", `${base}/brand`, true],
+    ["Labels and region", `/studio/${s.practiceId}/labels`, true],
     ["Photo library", `${base}/media`, true],
     ["Schedule", `${base}/schedule`, true],
     ["Analytics", `${base}/analytics`, true],
@@ -65,7 +66,7 @@ export function SettingsDrawer({ s }: { s: DrawerState }) {
     ["Clinicians", `${base}/clinicians`, true],
     ["Clinical Vault", `${base}/vault`, s.isClinical],
     ["Team", `${base}/team`, s.isOwner],
-    ["Billing", `${base}/billing`, s.showBilling],
+    ["Billing", `${base}/billing`, false],
   ];
 
   return (

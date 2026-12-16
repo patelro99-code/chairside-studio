@@ -45,7 +45,7 @@ export async function tweakAsset(practiceId: string, itemId: string, prompt: str
 }
 
 export async function approveAsset(practiceId: string, itemId: string): Promise<ApproveResult> {
-  const { userId } = await requirePracticeRole(practiceId, [...CLINICAL]);
+  const { userId } = await requirePracticeRole(practiceId, [...CREATORS]);
   if (!uuid.safeParse(itemId).success) return { ok: false, message: "Design not found." };
   const r = await approveAndSchedule(practiceId, itemId, userId);
   revalidatePath(`/studio/${practiceId}`);
@@ -175,7 +175,7 @@ export async function revertDesign(practiceId: string, itemId: string): Promise<
 }
 
 export async function confirmDisclosures(practiceId: string, itemId: string): Promise<StudioResult> {
-  await requirePracticeRole(practiceId, [...CLINICAL]);
+  await requirePracticeRole(practiceId, [...CREATORS]);
   await createAdminClient().from("content_items").update({ edited_disclosure_confirmed: true }).eq("id", itemId).eq("practice_id", practiceId);
   return { ok: true, message: "Confirmed." };
 }
@@ -242,7 +242,7 @@ export async function approveKitAction(practiceId: string, kitId: string): Promi
   const { data: kit } = await createAdminClient().from("campaign_kits").select("is_clinical").eq("id", kitId).eq("practice_id", practiceId).maybeSingle();
   if (!kit) return { ok: false, message: "Campaign not found.", approved: 0, skipped: [] };
   // Clinical campaigns: clinicians/owners only. Non-clinical: the creative team too.
-  const { userId } = await requirePracticeRole(practiceId, kit.is_clinical ? [...CLINICAL] : [...CREATORS]);
+  const { userId } = await requirePracticeRole(practiceId, [...CREATORS]);
   const { approveKit } = await import("@/lib/kit-review");
   const r = await approveKit(practiceId, kitId, userId);
   revalidatePath(`/studio/${practiceId}`);

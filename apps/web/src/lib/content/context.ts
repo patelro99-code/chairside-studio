@@ -3,6 +3,8 @@ import {
   type Aesthetic,
   type Category,
   checkCompliance,
+  cleanLabels,
+  composeLabels,
   draftText,
   resolveTheme,
   type BrandTokens,
@@ -130,11 +132,12 @@ export async function runCompliance(
     treatmentContent: treatment,
     beforeAfterUnaltered: unaltered,
     mentionsPrice: /£\s?\d|\bprice|\bcost/i.test(text),
+    enforcement: "advisory",
   });
 }
 
 export async function buildRenderContext(item: ContentItemRow, shortUrl: string | null): Promise<RenderContext> {
-  const { practice, brand } = await loadPracticeBits(item.practice_id);
+  const { practice, brand, clinicians } = await loadPracticeBits(item.practice_id);
   const theme = resolveTheme(brand as BrandTokens, item.theme_override, item.override_theme);
   const db = createAdminClient();
   let logo: RenderContext["logo"] = null;
@@ -151,7 +154,19 @@ export async function buildRenderContext(item: ContentItemRow, shortUrl: string 
   const b = brand as { watermark_enabled?: boolean; watermark_text?: string | null; watermark_position?: "bottom_border" | "top_border" };
   const watermark = b.watermark_enabled ? { text: b.watermark_text?.trim() || practice.name, position: b.watermark_position ?? "bottom_border" } : null;
   const illustrative = (await illustrativeIds(item.media_asset_ids)).size > 0;
-  return { practiceName: practice.name, theme, disclosure: item.compliance.disclosures?.join(" · ") || practice.name, logo, images, shortUrl, watermark, illustrative };
+  const facts = item.compliance.facts ?? { patientImage: false, beforeAfter: false, price: false, illustrative };
+  const disclosure = composeLabels(cleanLabels((brand as { label_settings?: unknown }).label_settings), {
+    practiceName: practice.name,
+    region: practice.region ?? "global",
+    nhsStatus: practice.nhs_status,
+    registrations: clinicians.filter((c) => item.clinician_ids.includes(c.id)).map((c) => ({ name: c.display_name, registration: c.registration_number })),
+    patientImage: facts.patientImage,
+    beforeAfter: facts.beforeAfter,
+    price: facts.price,
+    illustrative: facts.illustrative || illustrative,
+    aiMade: item.engine !== "extractive" || illustrative,
+  }).join(" · ");
+  return { practiceName: practice.name, theme, disclosure, logo, images, shortUrl, watermark, illustrative };
 }
 
 export const dataUrl = (f: { bytes: Buffer; contentType: string }) => `data:${f.contentType};base64,${f.bytes.toString("base64")}`;

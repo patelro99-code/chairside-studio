@@ -10,7 +10,7 @@ export interface Brand {
   practiceName: string;
   primary: string;
   accent: string;
-  /** Lines that must stay on screen (GDC/ASA disclosure). */
+  /** The practice's chosen labels (may be empty). */
   disclosure: string[];
   cta: string;
   contact: string | null;
@@ -63,19 +63,21 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.roundRect(x, y, w, h, r);
 }
 
-/** The compliance band: always drawn last, always readable, never optional. Returns its height. */
+/** The label band: drawn last and readable whenever the practice shows labels. Returns its height. */
 function disclosureLayout(ctx: CanvasRenderingContext2D, w: number, h: number, brand: Brand) {
   const fs = Math.round(Math.min(w, h) * 0.022);
   ctx.font = `500 ${fs}px ${fontFamily()}`;
   const lines = brand.disclosure.flatMap((d) => wrapText(d, w * 0.9, (s) => ctx.measureText(s).width, 2)).slice(0, 3);
   const pad = fs * 0.9;
-  return { fs, lines, pad, bh: lines.length * fs * 1.35 + pad * 2 };
+  // No lines (the practice switched every label off): no band at all.
+  return { fs, lines, pad, bh: lines.length ? lines.length * fs * 1.35 + pad * 2 : 0 };
 }
 
 export const disclosureHeight = (ctx: CanvasRenderingContext2D, w: number, h: number, brand: Brand) => disclosureLayout(ctx, w, h, brand).bh;
 
 export function drawDisclosure(ctx: CanvasRenderingContext2D, w: number, h: number, brand: Brand): number {
   const { fs, lines, pad, bh } = disclosureLayout(ctx, w, h, brand);
+  if (!lines.length) return 0;
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.font = `500 ${fs}px ${fontFamily()}`;

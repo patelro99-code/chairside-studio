@@ -96,8 +96,8 @@ describe("UK compliance", () => {
     expect(checkCompliance("Read our patients' 5 star review", { ...ctx, region: "au" }).passed).toBe(false);
     expect(checkCompliance("Clareamento por R$ 500", { ...ctx, region: "br" }).passed).toBe(false);
     expect(checkCompliance("Hello", { ...ctx, region: "us", usesPatientImage: true }).findings[0].rule).toBe("us.hipaa_authorization");
-    expect(enabledRegions(undefined)).toEqual(["uk"]);
-    expect(enabledRegions("uk, au,xx")).toEqual(["uk", "au"]);
+    expect(enabledRegions(undefined)).toEqual(["global", "uk", "eu", "br", "us", "au"]);
+    expect(enabledRegions("uk, au,xx")).toEqual(["global", "uk", "au"]);
   });
 });
 

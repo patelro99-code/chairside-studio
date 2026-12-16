@@ -9,7 +9,8 @@
  * registrant's approval before publishing.
  */
 
-export type Region = "uk" | "eu" | "br" | "us" | "au";
+/** "global" has no regional rule pack: only the patient protections apply. */
+export type Region = "global" | "uk" | "eu" | "br" | "us" | "au";
 export type Severity = "block" | "warn";
 
 export interface ComplianceContext {
@@ -30,6 +31,11 @@ export interface ComplianceContext {
   treatmentContent?: boolean;
   /** Before/after photos are the clinical-lock originals (framing only). false = altered. */
   beforeAfterUnaltered?: boolean;
+  /**
+   * strict: regional rules block approval (the original behaviour, kept for tests and opt-in use).
+   * advisory: regional rules become suggestions; only the patient protections block. The app runs advisory.
+   */
+  enforcement?: "strict" | "advisory";
 }
 
 export type FindingCategory = "claim" | "balance" | "disclosure" | "registration" | "nhs" | "consent" | "pressure" | "medicine";
@@ -54,8 +60,10 @@ export interface ComplianceResult {
   /** One-line explanation for the card / console. */
   summary?: string;
   findings: Finding[];
-  /** Text that must appear on the asset (footer / caption suffix). */
+  /** Suggested lines for the asset (footer / caption suffix). Which ones show is the practice's choice. */
   disclosures: string[];
+  /** What the asset contains, so labels can be recomposed from the practice's settings at render time. */
+  facts?: { patientImage: boolean; beforeAfter: boolean; price: boolean; illustrative: boolean };
 }
 
 interface PatternRule {
@@ -111,14 +119,23 @@ const US_PATTERNS: PatternRule[] = [
   { id: "us.specialist", severity: "block", pattern: /\bspecialist\b/i, message: "NY: 'specialist' only for ADA-recognised specialties with qualifying training." },
 ];
 
-const PATTERNS: Record<Region, PatternRule[]> = { uk: UK_PATTERNS, au: AU_PATTERNS, eu: PT_PATTERNS, br: BR_PATTERNS, us: US_PATTERNS };
+const PATTERNS: Record<Region, PatternRule[]> = { global: [], uk: UK_PATTERNS, au: AU_PATTERNS, eu: PT_PATTERNS, br: BR_PATTERNS, us: US_PATTERNS };
 
-/** Regions whose modules are switched on for generation (env REGION_MODULES, default uk). */
+export const ALL_REGIONS: Region[] = ["global", "uk", "eu", "br", "us", "au"];
+
+/** Every region is available. REGION_MODULES may still narrow the list if it's set. */
 export function enabledRegions(raw: string | undefined): Region[] {
-  const all: Region[] = ["uk", "eu", "br", "us", "au"];
-  const list = (raw ?? "uk").split(",").map((s) => s.trim().toLowerCase()).filter((s): s is Region => (all as string[]).includes(s));
-  return list.length ? [...new Set(list)] : ["uk"];
+  if (!raw?.trim()) return ALL_REGIONS;
+  const list = raw.split(",").map((s) => s.trim().toLowerCase()).filter((s): s is Region => (ALL_REGIONS as string[]).includes(s));
+  return list.length ? [...new Set<Region>(["global", ...list])] : ALL_REGIONS;
 }
+
+/**
+ * The only rules that still stop approval in advisory mode. They protect patients rather than
+ * enforce one country's advertising code: consent to use a real patient's images, and real
+ * before/after results never being retouched.
+ */
+export const PATIENT_PROTECTIONS = new Set(["uk.before_after_consent", "uk.before_after_altered", "all.identifiable_consent", "us.hipaa_authorization", "all.before_after_consent", "all.before_after_altered"]);
 
 function excerpt(text: string, m: RegExpExecArray): string {
   const start = Math.max(0, m.index - 30);
@@ -181,13 +198,30 @@ export function checkCompliance(text: string, c: ComplianceContext): ComplianceR
     findings.push({ rule: "all.identifiable_consent", severity: "block", category: "consent", message: "This image identifies the patient and no marketing consent is recorded in the Vault.", fix: "Record consent in the Vault or use an anonymised photo." });
   }
 
+  // Patient protections apply in every region, including "global" (which has no rule pack).
+  if (c.region !== "uk") {
+    if (c.isBeforeAfter && c.usesPatientImage && !c.consentRecorded && !findings.some((f) => f.category === "consent")) {
+      findings.push({ rule: "all.before_after_consent", severity: "block", category: "consent", message: "Before/after photos of a real patient need their recorded consent.", fix: "Record the patient's consent for this case." });
+    }
+    if (c.isBeforeAfter && c.beforeAfterUnaltered === false) {
+      findings.push({ rule: "all.before_after_altered", severity: "block", category: "claim", message: "Real before/after results can't be retouched or enhanced.", fix: "Use the original photos (crop and rotate only)." });
+    }
+  }
+
+  const advisory = c.enforcement === "advisory";
+  if (advisory) for (const f of findings) if (f.severity === "block" && !PATIENT_PROTECTIONS.has(f.rule)) f.severity = "warn";
   const passed = !findings.some((f) => f.severity === "block");
-  const clinicalSignoff = c.usesPatientImage || c.isBeforeAfter || Boolean(c.treatmentContent);
+  const clinicalSignoff = !advisory && (c.usesPatientImage || c.isBeforeAfter || Boolean(c.treatmentContent));
   const status: ComplianceStatus = !passed ? "needs_revision" : clinicalSignoff ? "needs_clinician_signoff" : "pass";
-  return { region: c.region, passed, status, summary: complianceSummary(status, findings), findings, disclosures: disclosures.filter(Boolean) };
+  const facts = { patientImage: c.usesPatientImage, beforeAfter: c.isBeforeAfter, price: c.mentionsPrice, illustrative: Boolean(c.illustrativeImages) };
+  return { region: c.region, passed, status, summary: complianceSummary(status, findings, advisory), findings, disclosures: disclosures.filter(Boolean), facts };
 }
 
-export function complianceSummary(status: ComplianceStatus, findings: Finding[]): string {
+export function complianceSummary(status: ComplianceStatus, findings: Finding[], advisory = false): string {
+  if (advisory && status === "pass") {
+    const n = findings.filter((f) => f.severity === "warn").length;
+    return n ? `Ready. ${n} suggestion${n === 1 ? "" : "s"} you can take or leave.` : "Ready.";
+  }
   const blocks = findings.filter((f) => f.severity === "block");
   const warns = findings.filter((f) => f.severity === "warn");
   if (status === "needs_revision") return `Needs revision: ${blocks.length} issue${blocks.length === 1 ? "" : "s"} (${[...new Set(blocks.map((b) => b.category ?? "claim"))].join(", ")}).`;

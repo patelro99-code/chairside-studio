@@ -13,7 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export type ContentState = { ok: boolean; message: string | null };
 const CREATORS = ["owner", "clinician", "marketing"] as const;
-const APPROVERS = ["owner", "clinician"] as const;
+const APPROVERS = ["owner", "clinician", "marketing"] as const;
 
 const createSchema = z.object({
   format: z.enum(["social_post", "carousel", "story", "reel", "tv_video", "leaflet", "newsletter", "gbp_post", "follow_up_email"]),

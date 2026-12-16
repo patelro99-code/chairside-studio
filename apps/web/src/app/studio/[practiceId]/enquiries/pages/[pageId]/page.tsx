@@ -72,7 +72,7 @@ export default async function TreatmentPageEditor({ params }: { params: Promise<
         status={page.status as "draft" | "approved"}
         initial={page.content as LandingContent}
         findings={((page.compliance as { findings?: Array<{ severity: string; message: string; fix?: string }> })?.findings ?? []).filter((f) => f.severity === "block")}
-        canApprove={role === "owner" || role === "clinician"}
+        canApprove={role !== "super_admin"}
       />
     </main>
   );

@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { clampLook } from "@chairside/content";
+import { brollPrompts, clampLook } from "@chairside/content";
 import { AiUnavailable } from "@/lib/ai-media";
-import { aiEditPhoto, animatePhoto, makeVoiceover, refreshGenerated, resetEdits, saveLook } from "@/lib/photo-edits";
+import { aiEditPhoto, animatePhoto, captionClips, makeVoiceover, refreshGenerated, resetEdits, saveLook } from "@/lib/photo-edits";
 import { requirePracticeRole } from "@/lib/practice";
 import { checkTestimonialWords } from "@/lib/testimonials";
 
@@ -67,6 +67,19 @@ export async function voiceoverAction(practiceId: string, script: string): Promi
   try {
     const v = await makeVoiceover(practiceId, userId, text.slice(0, 2500));
     return { ok: true, message: "Voiceover ready.", url: v.url };
+  } catch (e) {
+    return { ok: false, message: msg(e) };
+  }
+}
+
+/** Turns a post's caption into 1–3 AI scenes (Runway text-to-video). Returns the clip ids to poll. */
+export async function captionClipsAction(practiceId: string, caption: string, scenes: number, portrait: boolean, practiceName?: string): Promise<R & { ids?: string[] }> {
+  const { userId } = await requirePracticeRole(practiceId, [...ROLES]);
+  const prompts = brollPrompts(String(caption).slice(0, 2500), Math.max(1, Math.min(3, Number(scenes) || 1)), practiceName ? String(practiceName) : undefined);
+  if (!prompts.length) return { ok: false, message: "Write a caption or voiceover script first. The scenes are made from its words." };
+  try {
+    const ids = await captionClips(practiceId, userId, prompts, Boolean(portrait));
+    return { ok: true, message: `Making ${ids.length} scene${ids.length === 1 ? "" : "s"}. It usually takes a minute or two.`, ids };
   } catch (e) {
     return { ok: false, message: msg(e) };
   }

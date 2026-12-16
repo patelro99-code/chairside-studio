@@ -1,5 +1,5 @@
 import "server-only";
-import { checkCompliance, type Region } from "@chairside/content";
+import { checkCompliance, cleanLabels, composeLabels, type Region } from "@chairside/content";
 import { loadPracticeBits } from "@/lib/content/context";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -29,18 +29,17 @@ export interface TestimonialCase {
 const HEX = /^#[0-9a-f]{6}$/i;
 
 export async function loadVideoBrand(practiceId: string): Promise<VideoBrand> {
-  const { practice, brand, clinicians } = await loadPracticeBits(practiceId);
-  const result = checkCompliance("Patient testimonial. Individual results vary; ask us about risks and alternatives.", {
-    region: (practice.region ?? "uk") as Region,
+  const { practice, brand } = await loadPracticeBits(practiceId);
+  const labels = composeLabels(cleanLabels((brand as { label_settings?: unknown } | null)?.label_settings), {
     practiceName: practice.name,
+    region: practice.region ?? "global",
     nhsStatus: practice.nhs_status,
-    clinicians: clinicians.filter((c) => c.active).map((c) => ({ name: c.display_name, registration: c.registration_number, specialistList: c.specialist_list })),
-    usesPatientImage: true,
-    isBeforeAfter: false,
-    identifiableImage: false,
-    consentRecorded: true,
-    treatmentContent: true,
-    mentionsPrice: false,
+    registrations: [],
+    patientImage: true,
+    beforeAfter: false,
+    price: false,
+    illustrative: false,
+    aiMade: false,
   });
   let logoDataUrl: string | null = null;
   if (brand?.logo_primary_path) {
@@ -53,7 +52,7 @@ export async function loadVideoBrand(practiceId: string): Promise<VideoBrand> {
     primary: HEX.test(brand?.color_primary ?? "") ? brand.color_primary : "#0F4C5C",
     accent: HEX.test(brand?.color_accent ?? "") ? brand.color_accent : "#E0A458",
     logoDataUrl,
-    disclosure: result.disclosures.length ? result.disclosures : [`${practice.name} · Individual results vary.`],
+    disclosure: labels,
     contact: website ? website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") : null,
   };
 }
@@ -92,7 +91,7 @@ export async function loadTestimonialCases(practiceId: string): Promise<Testimon
   );
 }
 
-/** On-screen words for a testimonial: the same GDC/ASA language checks as every design. */
+/** On-screen words for a testimonial. Advisory: regional wording rules never block an export. */
 export function checkTestimonialWords(text: string, region: Region = "uk"): string[] {
   const r = checkCompliance(text, {
     region,
@@ -105,6 +104,7 @@ export function checkTestimonialWords(text: string, region: Region = "uk"): stri
     consentRecorded: true,
     treatmentContent: false,
     mentionsPrice: false,
+    enforcement: "advisory",
   });
   return r.findings.filter((f) => f.severity === "block" && !["uk.gdc_number", "uk.nhs_status", "uk.risk_balance"].includes(f.rule)).map((f) => f.message);
 }

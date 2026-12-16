@@ -35,7 +35,8 @@ export interface WorkspaceFlags {
 export async function workspaceFlags(practiceId: string): Promise<WorkspaceFlags> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("workspace_flags", { p_practice_id: practiceId });
-  return { show_billing: false, access: "full", billing_state: null, pro: false, ...((data as Partial<WorkspaceFlags>) ?? {}) };
+  // Arc is free to use: every practice gets full access and every feature, whatever its billing record says.
+  return { ...((data as Partial<WorkspaceFlags>) ?? {}), show_billing: false, access: "full", billing_state: (data as Partial<WorkspaceFlags> | null)?.billing_state ?? null, pro: true };
 }
 
 /** Studio Pro is offered at conversion only when its Stripe price exists. */

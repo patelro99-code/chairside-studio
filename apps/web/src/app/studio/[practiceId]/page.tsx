@@ -85,7 +85,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
   const isOwner = role === "owner" || role === "super_admin";
   const isClinical = isOwner || role === "clinician";
 
-  const [{ data: kits }, { data: items }, { data: commands }, { data: posts }, { data: openEdits }, { data: toCheck }, { count: clinicianCount }, { data: profile }, flags] = await Promise.all([
+  const [{ data: kits }, { data: items }, { data: commands }, { data: posts }, { data: openEdits }, { data: toCheck }, { data: profile }, flags] = await Promise.all([
     supabase.from("campaign_kits").select("id, title, status, is_clinical, created_at, theme_override, case_id, consent_blocked_at, consent_block_reason").eq("practice_id", practiceId).neq("status", "archived").order("created_at", { ascending: false }).limit(12),
     supabase
       .from("content_items")
@@ -101,7 +101,6 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
     isClinical
       ? supabase.from("media_assets").select("id").eq("practice_id", practiceId).eq("status", "ready").eq("bucket", "clinical-media").eq("anonymisation_status", "needs_review").order("created_at", { ascending: false }).limit(8)
       : Promise.resolve({ data: [] as { id: string }[] }),
-    supabase.from("practice_clinicians").select("id", { count: "exact", head: true }).eq("practice_id", practiceId).eq("active", true),
     supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
     workspaceFlags(practiceId),
   ]);
@@ -173,7 +172,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
       openEditRequests: 0,
       items: its.map((r) => ({ id: r.id, format: r.format, status: r.status, compliancePassed: r.compliance_passed, complianceStatus: r.compliance?.status ?? null, blockers: 0, scheduledFor: scheduled.get(r.id) ?? null })),
     };
-    const m = kitCardModel(review, { canApproveClinical: isClinical });
+    const m = kitCardModel(review, { canApproveClinical: canCreate });
     const frames = its.flatMap((r) => r.body.frames ?? []);
     const find = (re: RegExp) => frames.find((f) => re.test(`${f.heading} ${f.body}`)) ?? null;
     return {
@@ -274,16 +273,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
             (growth.observed.enquiries ? "Check-in up to date" : "Open Enquiries")}</span>
       </Link>
 
-      {(clinicianCount ?? 0) === 0 || !practice.nhs_status ? (
-        <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-y border-line py-4 text-sm">
-          <p className="text-ink/80">
-            <span className="font-semibold text-ink">One-time setup.</span> {(clinicianCount ?? 0) === 0 ? "Add your clinicians' GDC numbers" : "Add your NHS/private status"} so every design carries the right disclosure.
-          </p>
-          <Link className="font-semibold text-gold-deep underline-offset-4 hover:underline" href={(clinicianCount ?? 0) === 0 ? `/app/${practiceId}/clinicians` : `/app/${practiceId}/onboarding`}>
-            Do it now
-          </Link>
-        </div>
-      ) : null}
+
 
       <ConsentQueue practiceId={practiceId} cases={consentCases} canConfirm={isClinical} />
       {isClinical && (toCheck ?? []).length > 0 && <PhotoCheck practiceId={practiceId} assetIds={(toCheck ?? []).map((a) => a.id)} />}
@@ -350,7 +340,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
             ) : (
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {its.map((r) => (
-                  <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={isClinical} editors={editors} autoOpenEditor={edit === r.id} />
+                  <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={canCreate} editors={editors} autoOpenEditor={edit === r.id} />
                 ))}
               </div>
             )}
@@ -361,7 +351,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
             <h3 className="mb-4 font-display text-[1.35rem] font-normal">More designs</h3>
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {loose.slice(0, 12).map((r) => (
-                <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={isClinical} editors={editors} autoOpenEditor={edit === r.id} />
+                <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={canCreate} editors={editors} autoOpenEditor={edit === r.id} />
               ))}
             </div>
           </section>

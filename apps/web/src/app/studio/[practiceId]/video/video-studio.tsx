@@ -6,7 +6,8 @@ import { type Brand, drawEditFrame, drawShotsFrame, loadImage, recordCanvas, typ
 import { takePendingVideo } from "@/lib/video/pending";
 import { autoShots, type Caption, channelForLayout, chunkCaptions, INTRO_SECONDS, LAYOUT_SIZE, type Layout, mapCaptions, sequencePhase, sequenceSeconds, totalSeconds } from "@/lib/video/timeline";
 import type { TestimonialCase, VideoBrand } from "@/lib/testimonials";
-import { voiceoverAction } from "../photos/actions";
+import { timedCaptions } from "@chairside/content/broll";
+import { captionClipsAction, generatedStatusAction, voiceoverAction } from "../photos/actions";
 import { approveVideoExport, checkWordsAction } from "./actions";
 
 export interface DesignChoice {
@@ -49,7 +50,7 @@ interface VoiceQuota {
   used: number;
 }
 
-export function VideoStudio(props: { practiceId: string; brand: VideoBrand; cases: TestimonialCase[]; designs: DesignChoice[]; focus: string | null; canExportTestimonials: boolean; voice: VoiceQuota }) {
+export function VideoStudio(props: { practiceId: string; brand: VideoBrand; cases: TestimonialCase[]; designs: DesignChoice[]; focus: string | null; canExportTestimonials: boolean; voice: VoiceQuota; aiVideo: VoiceQuota }) {
   const [mode, setMode] = useState<Mode>(props.focus ? "design" : "clips");
   const brand = useBrand(props.brand);
   return (
@@ -71,7 +72,7 @@ export function VideoStudio(props: { practiceId: string; brand: VideoBrand; case
       ) : mode === "clips" ? (
         <ClipEditor practiceId={props.practiceId} brand={brand} cases={props.cases} canExportTestimonials={props.canExportTestimonials} />
       ) : (
-        <DesignMaker practiceId={props.practiceId} designs={props.designs} focus={props.focus} brand={brand} voice={props.voice} />
+        <DesignMaker practiceId={props.practiceId} designs={props.designs} focus={props.focus} brand={brand} voice={props.voice} aiVideo={props.aiVideo} />
       )}
     </div>
   );
@@ -620,7 +621,7 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
 
 /* ---------------- Design → Reel, with voiceover and music ---------------- */
 
-function DesignMaker({ practiceId, designs, focus, brand, voice }: { practiceId: string; designs: DesignChoice[]; focus: string | null; brand: Brand; voice: VoiceQuota }) {
+function DesignMaker({ practiceId, designs, focus, brand, voice, aiVideo }: { practiceId: string; designs: DesignChoice[]; focus: string | null; brand: Brand; voice: VoiceQuota; aiVideo: VoiceQuota }) {
   const [pick, setPick] = useState<string | null>(focus && designs.some((d) => d.id === focus) ? focus : (designs[0]?.id ?? null));
   const d = designs.find((x) => x.id === pick) ?? null;
   const [script, setScript] = useState(d?.script ?? "");
@@ -753,7 +754,7 @@ function DesignMaker({ practiceId, designs, focus, brand, voice }: { practiceId:
             <div className="text-sm">
               <p className="font-medium">Voiceover</p>
               {voice.limit === 0 ? (
-                <p className="mt-1 text-slate/80">Natural AI voiceovers are part of Studio Pro.</p>
+                <p className="mt-1 text-slate/80">Voiceovers have used this month's allowance. They're back on the 1st.</p>
               ) : !voice.on ? (
                 <p className="mt-1 text-slate/80">Voiceovers aren&apos;t switched on yet. The owner can add an ElevenLabs key in Automations &amp; keys.</p>
               ) : (
@@ -780,6 +781,8 @@ function DesignMaker({ practiceId, designs, focus, brand, voice }: { practiceId:
               <p className="mt-1 text-xs text-slate/80">It plays quietly under the voiceover and fades out at the end.</p>
             </div>
 
+            <CaptionVideo key={d.id} practiceId={practiceId} design={d} script={script} voUrl={voUrl} music={music} brand={brand} quota={aiVideo} />
+
             {!d.approved && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">This design isn&apos;t approved yet, so the file is marked DRAFT. Approve it in the Studio before posting.</p>}
             <button onClick={make} disabled={Boolean(busy)} className="w-full rounded-full bg-accent px-6 py-3.5 text-base font-semibold text-ink hover:brightness-110 disabled:opacity-40">
               {busy ?? "Make video"}
@@ -789,6 +792,208 @@ function DesignMaker({ practiceId, designs, focus, brand, voice }: { practiceId:
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+
+/* ---------------- Caption → AI video (Runway scenes + ElevenLabs voice + burned captions) ---------------- */
+
+function CaptionVideo({ practiceId, design, script, voUrl, music, brand, quota }: { practiceId: string; design: DesignChoice; script: string; voUrl: string | null; music: File | null; brand: Brand; quota: VoiceQuota }) {
+  const [scenes, setScenes] = useState(2);
+  const [ids, setIds] = useState<string[]>([]);
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [failed, setFailed] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [result, setResult] = useState<{ href: string; name: string; ext: string; landscape: boolean } | null>(null);
+  const words = (script || design.script).trim();
+  const ready = ids.length > 0 && ids.every((i) => urls[i]);
+  const waiting = ids.length > 0 && !ready && !failed;
+
+  useEffect(() => {
+    if (!waiting) return;
+    let live = true;
+    const started = Date.now();
+    const poll = async () => {
+      for (const id of ids) {
+        if (urls[id]) continue;
+        const r = await generatedStatusAction(practiceId, id).catch(() => null);
+        if (!live) return;
+        if (r?.status === "ready" && r.url) setUrls((u) => ({ ...u, [id]: r.url! }));
+        else if (r?.status === "failed") return setFailed(r.error ?? "A scene couldn't be made. Try again with fewer scenes.");
+      }
+      if (Date.now() - started > 8 * 60_000) setFailed("Runway is taking longer than usual. Check back in a few minutes.");
+    };
+    const h = setInterval(poll, 6000);
+    void poll();
+    return () => {
+      live = false;
+      clearInterval(h);
+    };
+  }, [waiting, ids, urls, practiceId]);
+
+  async function start() {
+    setFailed(null);
+    setResult(null);
+    setUrls({});
+    setBusy("Starting…");
+    const r = await captionClipsAction(practiceId, words, scenes, !design.landscape, brand.practiceName);
+    setBusy(null);
+    if (r.ok && r.ids) setIds(r.ids);
+    else setFailed(r.message);
+  }
+
+  async function make() {
+    setFailed(null);
+    setResult(null);
+    const blobs: string[] = [];
+    let actx: AudioContext | null = null;
+    try {
+      setBusy("Loading scenes…");
+      const videos = await Promise.all(
+        ids.map(async (id) => {
+          const v = document.createElement("video");
+          v.crossOrigin = "anonymous";
+          v.muted = true;
+          v.playsInline = true;
+          v.preload = "auto";
+          const b = URL.createObjectURL(await (await fetch(urls[id])).blob());
+          blobs.push(b);
+          v.src = b;
+          await new Promise((res, rej) => {
+            v.addEventListener("loadeddata", res, { once: true });
+            v.addEventListener("error", () => rej(new Error("A scene couldn't be loaded.")), { once: true });
+          });
+          return v;
+        }),
+      );
+      const load = async (src: string) => {
+        const a = new Audio();
+        a.crossOrigin = "anonymous";
+        a.src = src;
+        a.preload = "auto";
+        await new Promise((res, rej) => {
+          a.addEventListener("loadedmetadata", res, { once: true });
+          a.addEventListener("error", rej, { once: true });
+        });
+        return a;
+      };
+      const vo = voUrl ? await load(voUrl) : null;
+      let mus: HTMLAudioElement | null = null;
+      if (music) {
+        const u = URL.createObjectURL(music);
+        blobs.push(u);
+        mus = await load(u);
+      }
+      // Each scene runs at least its own length; with a long voiceover the scenes stretch (looping) to fit it.
+      const per = Math.max(...videos.map((v) => v.duration || 5), vo ? (vo.duration + 0.6) / videos.length : 0);
+      const spans = videos.map(() => ({ start: 0, end: Math.min(20, per) }));
+      const clipTotal = spans.reduce((s, c) => s + (c.end - c.start), 0);
+      const seconds = sequenceSeconds(spans);
+      const captions = timedCaptions(words, INTRO_SECONDS, vo ? Math.min(clipTotal, vo.duration) : clipTotal);
+      const { w, h } = design.landscape ? LAYOUT_SIZE.landscape : LAYOUT_SIZE.portrait;
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d")!;
+      let stream: MediaStream | null = null;
+      if (vo || mus) {
+        actx = new AudioContext();
+        const dest = actx.createMediaStreamDestination();
+        if (vo) actx.createMediaElementSource(vo).connect(dest);
+        if (mus) {
+          const g = actx.createGain();
+          g.gain.value = vo ? 0.15 : 0.6;
+          actx.createMediaElementSource(mus).connect(g).connect(dest);
+        }
+        stream = dest.stream;
+        await actx.resume();
+      }
+      let voOn = false;
+      let musOn = false;
+      const rec = await recordCanvas({
+        canvas,
+        seconds,
+        audio: stream,
+        tick: (t) => {
+          if (mus && !musOn) {
+            musOn = true;
+            void mus.play();
+          }
+          if (vo && !voOn && t >= INTRO_SECONDS) {
+            voOn = true;
+            void vo.play();
+          }
+          if (mus && t > seconds - 1.5) mus.volume = Math.max(0, (seconds - t) / 1.5);
+          const ph = sequencePhase(t, spans);
+          videos.forEach((v, i) => {
+            if (ph.kind === "clip" && ph.index === i) {
+              const want = ph.clipTime % Math.max(0.1, v.duration || 5);
+              if (Math.abs(v.currentTime - want) > 0.35) v.currentTime = want;
+              if (v.paused) void v.play().catch(() => {});
+            } else if (!v.paused) v.pause();
+          });
+          drawEditFrame(ctx, w, h, t, { videos, clips: spans, brand, text: { title: design.name, quote: "", firstName: "", treatment: "" }, look: NEUTRAL, fill: true, captions });
+        },
+        onProgress: (f) => setBusy(`Making your video… ${Math.round(f * 100)}%`),
+      });
+      videos.forEach((v) => v.pause());
+      vo?.pause();
+      mus?.pause();
+      setResult({ href: URL.createObjectURL(rec.blob), name: `${safe(design.name)}-ai${design.approved ? "" : "-DRAFT"}`, ext: rec.ext, landscape: design.landscape });
+    } catch (e) {
+      setFailed(e instanceof Error ? e.message : "The video couldn't be made. Try again.");
+    } finally {
+      void actx?.close();
+      blobs.forEach((u) => URL.revokeObjectURL(u));
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="border-t border-line pt-5 text-sm">
+      <p className="font-medium">AI video from the caption</p>
+      <p className="mt-1 text-slate">
+        Runway films new scenes from your caption&apos;s words, then Arc adds your voiceover, the words as captions, and your closing card. Scenes show the feeling of the message, never treatment results.
+      </p>
+      {!quota.on ? (
+        <p className="mt-2 text-slate/80">AI video isn&apos;t switched on yet. The owner can add a Runway key in Automations &amp; keys.</p>
+      ) : (
+        <>
+          <div className="mt-3 flex items-center gap-3">
+            <label className="flex items-center gap-2">
+              <span className="text-slate">Scenes</span>
+              <select value={scenes} onChange={(e) => setScenes(Number(e.target.value))} disabled={waiting} className="rounded-lg px-2 py-1">
+                {[1, 2, 3].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="text-xs text-slate/80">{Math.max(0, quota.limit - quota.used)} left this month</span>
+          </div>
+          {!voUrl && <p className="mt-2 text-xs text-slate/80">Make the voiceover above first if you want the video narrated. Without one, the captions run on their own.</p>}
+          <div className="mt-3 flex gap-2">
+            <button onClick={start} disabled={Boolean(busy) || waiting || words.length < 5} className="rounded-full bg-ink px-4 py-2 text-surface disabled:opacity-40">
+              {ids.length ? "Film new scenes" : "Film scenes"}
+            </button>
+            {ready && (
+              <button onClick={make} disabled={Boolean(busy)} className="rounded-full bg-accent px-4 py-2 font-semibold text-ink disabled:opacity-40">
+                {busy ?? "Make AI video"}
+              </button>
+            )}
+          </div>
+          {waiting && (
+            <p className="mt-2 text-slate" role="status">
+              Filming {Object.keys(urls).length} of {ids.length} scenes ready…
+            </p>
+          )}
+          {busy && !ready && <p className="mt-2 text-slate">{busy}</p>}
+          {failed && <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-rose-800">{failed}</p>}
+          {result && <Result href={result.href} name={result.name} ext={result.ext} landscape={result.landscape} />}
+        </>
+      )}
     </div>
   );
 }
