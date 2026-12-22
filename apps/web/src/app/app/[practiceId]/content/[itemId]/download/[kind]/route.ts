@@ -1,16 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ITEM_COLUMNS, type ContentItemRow } from "@/lib/content/context";
 import { framePng, frameSvgs, leafletPdf, newsletterHtml, qrFor } from "@/lib/content/output";
+import { draftHtml, draftPdf, draftPreview } from "@/lib/content/draft-mark";
 import { readEditedFrame } from "@/lib/editors";
 import { shortUrlFor } from "@/lib/links";
 import { requirePractice } from "@/lib/practice";
+import { exportBlock } from "@/lib/signoff";
 import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
 
 /**
  * Renders on demand: frame-N.svg / frame-N.png, leaflet.pdf, newsletter.html, qr.svg / qr.png.
- * Drafts are watermarked "DRAFT" in the filename so unapproved assets aren't mistaken for final ones.
+ * Files leave only when the database's export check passes. Until then the only thing served is a small
+ * on-screen preview with DRAFT across it.
  */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ practiceId: string; itemId: string; kind: string }> }) {
   const { practiceId, itemId, kind } = await params;
@@ -33,6 +36,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ prac
     const blocked = await consentCheck(item.case_id, inline ? null : item.format);
     if (blocked) return new NextResponse(blocked, { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "private, no-store" } });
   }
+  const block = await exportBlock(practiceId, itemId);
+  if (block && !inline && !kind.startsWith("qr.")) return new NextResponse(block, { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "private, no-store" } });
+  const draft = Boolean(block);
   const headers = (type: string, name: string) => ({
     "content-type": type,
     "cache-control": "private, no-store",
@@ -44,20 +50,24 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ prac
   if (frame && item.edited_export_paths?.length) {
     const edited = await readEditedFrame(item, Number(frame[1]));
     if (!edited) return new NextResponse(null, { status: 404 });
+    if (draft) return new NextResponse(new Uint8Array(await draftPreview(Buffer.from(edited.bytes))), { headers: headers("image/jpeg", `${base}.jpg`) });
     return new NextResponse(new Uint8Array(edited.bytes), { headers: headers(edited.contentType, `${base}-${Number(frame[1]) + 1}.${edited.contentType === "image/png" ? "png" : "jpg"}`) });
   }
   if (frame) {
     const svgs = await frameSvgs(item, shortUrl);
     const i = Number(frame[1]);
     if (!svgs[i]) return new NextResponse(null, { status: 404 });
+    if (draft) return new NextResponse(new Uint8Array(await draftPreview(await framePng(svgs[i]))), { headers: headers("image/jpeg", `${base}-${i + 1}.jpg`) });
     if (frame[2] === "svg") return new NextResponse(svgs[i], { headers: headers("image/svg+xml", `${base}-${i + 1}.svg`) });
     return new NextResponse(new Uint8Array(await framePng(svgs[i])), { headers: headers("image/png", `${base}-${i + 1}.png`) });
   }
   if (kind === "leaflet.pdf") {
-    return new NextResponse(new Uint8Array(await leafletPdf(item, shortUrl)), { headers: headers("application/pdf", `${base}-${item.paper_size ?? "A4"}.pdf`) });
+    const pdf = await leafletPdf(item, shortUrl);
+    return new NextResponse(new Uint8Array(draft ? await draftPdf(pdf) : pdf), { headers: headers("application/pdf", `${base}-${item.paper_size ?? "A4"}.pdf`) });
   }
   if (kind === "newsletter.html") {
-    return new NextResponse(await newsletterHtml(item, shortUrl, null), { headers: headers("text/html; charset=utf-8", `${base}.html`) });
+    const html = await newsletterHtml(item, shortUrl, null);
+    return new NextResponse(draft ? draftHtml(html) : html, { headers: headers("text/html; charset=utf-8", `${base}.html`) });
   }
   if ((kind === "qr.svg" || kind === "qr.png") && shortUrl) {
     const out = await qrFor(item, shortUrl, kind === "qr.svg" ? "svg" : "png");

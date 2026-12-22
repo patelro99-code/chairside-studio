@@ -91,7 +91,7 @@ describe("approve & schedule a whole kit", () => {
     expect(approveCalls).toEqual(["i-car", "i-gbp", "i-fly", "i-story"]);
     expect(r).toMatchObject({ ok: true, approved: 3, kitStatus: "approved" });
     expect(r.skipped).toEqual([{ id: "i-story", format: "story", reason: "Fix the flagged wording first." }]);
-    expect(r.message).toMatch(/Approved 3 designs.*1 needs revision/);
+    expect(r.message).toMatch(/Approved 3 designs.*1 still needs attention\. Fix the flagged wording/);
   });
 
   it("stops for the one-time photo check and passes the photos up", async () => {
@@ -110,6 +110,17 @@ describe("approve & schedule a whole kit", () => {
 });
 
 describe("download pack", () => {
+  it("leaves out any design the database refuses to let go, with the reason", async () => {
+    db.tables.campaign_kits[0].status = "approved";
+    for (const i of db.tables.content_items) i.status = "approved";
+    db.rpc = async (fn, a) => ({ data: fn === "content_export_check" && a.p_item_id === "i-car" ? "notice: The signature for this design was withdrawn" : null, error: null });
+    const r = await buildKitPack(P, K);
+    if (!r.ok) throw new Error(r.message);
+    const files = unzip(r.bytes);
+    expect(files["README.txt"]).toContain("The signature for this design was withdrawn");
+    expect(rendered).not.toContain("i-car");
+  });
+
   it("refuses a clinical pack before a clinician has approved it", async () => {
     const r = await buildKitPack(P, K);
     expect(r).toEqual({ ok: false, message: expect.stringMatching(/once a clinician has approved/) });

@@ -81,10 +81,10 @@ export async function openInCanva(practiceId: string, itemId: string, userId: st
   const token = await canvaToken(practiceId, userId);
   if (!token) return null;
   const item = await loadItem(practiceId, itemId);
-  // Patient photos only leave Arc where the consent covers that use.
-  const { consentCheck } = await import("@/lib/consent");
-  const blocked = await consentCheck(item.case_id, item.format);
-  if (blocked) throw new Error(blocked);
+  // Sending a design to another company's editor is an export, so it needs approval like any download.
+  const { exportBlock } = await import("@/lib/signoff");
+  const blocked = await exportBlock(practiceId, itemId);
+  if (blocked) throw new EditorError(blocked.startsWith("Approve") ? "Approve this design first. Canva is outside Arc." : blocked);
   const [svg] = await frameSvgs(item, null);
   const png = await framePng(svg);
   const upload = await fetch(`${CANVA_API}/asset-uploads`, { method: "POST", headers: canvaUploadHeaders(token, item.topic), body: new Uint8Array(png) });

@@ -25,21 +25,22 @@ describe("practice-controlled labels", () => {
   });
 });
 
-describe("advisory compliance", () => {
+describe("notices (what the app runs)", () => {
   const base = { practiceName: "Riverside Dental", nhsStatus: null, clinicians: [{ name: "Dr A Shah", registration: null }], usesPatientImage: false, isBeforeAfter: false, identifiableImage: false, consentRecorded: false, mentionsPrice: false, treatmentContent: true };
-  it("turns regional rules into suggestions", () => {
-    const r = checkCompliance("The best painless veneers, guaranteed results.", { ...base, region: "uk", enforcement: "advisory" });
+  it("turns regional rules into notices that can be signed, not blocks", () => {
+    const r = checkCompliance("The best painless veneers, guaranteed results.", { ...base, region: "uk", enforcement: "signoff" });
     expect(r.passed).toBe(true);
-    expect(r.status).toBe("pass");
+    expect(r.status).toBe("needs_clinician_signoff");
+    expect(r.rating).toBe("red");
     expect(r.findings.length).toBeGreaterThan(2);
     expect(r.findings.every((f) => f.severity === "warn")).toBe(true);
-    expect(r.summary).toMatch(/suggestions you can take or leave/);
+    expect(r.summary).toMatch(/Red notice/);
   });
   it("still blocks a real patient's before/after without consent, and retouched results, in every region", () => {
     for (const region of ["uk", "global", "us"] as const) {
-      const noConsent = checkCompliance("Before and after", { ...base, region, enforcement: "advisory", usesPatientImage: true, isBeforeAfter: true });
+      const noConsent = checkCompliance("Before and after", { ...base, region, enforcement: "signoff", usesPatientImage: true, isBeforeAfter: true });
       expect(noConsent.passed).toBe(false);
-      const retouched = checkCompliance("Before and after", { ...base, region, enforcement: "advisory", usesPatientImage: true, isBeforeAfter: true, consentRecorded: true, beforeAfterUnaltered: false });
+      const retouched = checkCompliance("Before and after", { ...base, region, enforcement: "signoff", usesPatientImage: true, isBeforeAfter: true, consentRecorded: true, beforeAfterUnaltered: false });
       expect(retouched.passed).toBe(false);
     }
   });

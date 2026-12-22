@@ -26,7 +26,7 @@ describe("Ready for Review card", () => {
   it("orders format tabs consistently and labels them for practices", () => {
     const m = kitCardModel(kit(), { canApproveClinical: true });
     expect(m.tabs.map((t) => t.label)).toEqual(["Carousel", "Reel", "Story", "Google Business Profile", "Newsletter spotlight", "Follow-up email", "Waiting-room TV", "Flyer"]);
-    expect(m.counts).toEqual({ passed: 0, needs_revision: 0, needs_signoff: 8 });
+    expect(m.counts).toEqual({ passed: 0, needs_revision: 0, notice: 0, needs_signoff: 8 });
     expect(m.primary).toEqual({ action: "approve", label: "Approve & schedule" });
     expect(m.statusLabel).toBe("Ready for review");
   });
@@ -48,7 +48,10 @@ describe("Ready for Review card", () => {
 
   it("only clinicians/owners can approve clinical kits", () => {
     expect(kitCardModel(kit(), { canApproveClinical: false }).primary).toEqual({ action: "wait", label: "Waiting for a clinician" });
-    expect(kitCardModel(kit({ isClinical: false }), { canApproveClinical: false }).primary.action).toBe("approve");
+    // Clinical claims in a non-clinical campaign still need the owner or a clinician.
+    expect(kitCardModel(kit({ isClinical: false }), { canApproveClinical: false }).primary.action).toBe("wait");
+    const plain = kit({ isClinical: false, items: [item("c", "carousel", { complianceStatus: "pass", rating: "green" })] });
+    expect(kitCardModel(plain, { canApproveClinical: false }).primary.action).toBe("approve");
   });
 
   it("moves to download once approved, and to fix when nothing passes", () => {
@@ -108,8 +111,11 @@ describe("download pack", () => {
     expect(p.readme).toContain("Story: Needs revision");
   });
 
-  it("allows non-clinical packs before approval but still drops failing designs", () => {
-    const p = planPack({ title: "Team", status: "ready_for_review", isClinical: false, payloads: {} }, [{ ...items[0], status: "draft", complianceStatus: "pass" }, items[4]]);
+  it("no pack leaves before approval, and the database's refusal is respected per design", () => {
+    const team = { title: "Team", status: "ready_for_review", isClinical: false, payloads: {} };
+    expect(planPack(team, [{ ...items[0], status: "draft", complianceStatus: "pass" }]).allowed).toBe(false);
+    const p = planPack(team, [{ ...items[0], status: "approved" }, { ...items[1], status: "approved", exportBlock: "notice: The signature for this design was withdrawn" }]);
+    expect(p.excluded.some((e) => e.reason === "The signature for this design was withdrawn")).toBe(true);
     expect(p.allowed).toBe(true);
     expect(p.files.every((f) => f.itemId === "c")).toBe(true);
   });

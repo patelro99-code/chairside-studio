@@ -79,7 +79,7 @@ export async function loadPracticeBits(practiceId: string) {
 }
 
 export async function runCompliance(
-  item: Pick<ContentItemRow, "practice_id" | "region" | "body" | "media_asset_ids" | "clinician_ids"> & Partial<Pick<ContentItemRow, "case_id" | "format">> & { before_after?: boolean },
+  item: Pick<ContentItemRow, "practice_id" | "region" | "body" | "media_asset_ids" | "clinician_ids"> & Partial<Pick<ContentItemRow, "case_id" | "format" | "edited_via" | "edited_export_paths">> & { before_after?: boolean },
 ): Promise<ComplianceResult> {
   const db = createAdminClient();
   // Case kits: consent and "treatment promotion" come from the case, before/after from the locked pair.
@@ -96,14 +96,17 @@ export async function runCompliance(
       if (beforeAfter === null) beforeAfter = c.is_clinical && item.media_asset_ids.filter((id) => pair.includes(id)).length >= 2;
     }
   }
-  const { practice, clinicians } = await loadPracticeBits(item.practice_id);
+  const { practice, brand, clinicians } = await loadPracticeBits(item.practice_id);
   const illus = await illustrativeIds(item.media_asset_ids);
-  const patientMedia = item.media_asset_ids.filter((id) => !illus.has(id));
+  let patientMedia = item.media_asset_ids.filter((id) => !illus.has(id));
   const named = clinicians.filter((c) => item.clinician_ids.includes(c.id));
   let identifiable = false;
   let consent = true;
   if (item.media_asset_ids.length) {
-    const { data: assets } = await db.from("media_assets").select("bucket, anonymisation_status, vault_patient_id").in("id", item.media_asset_ids);
+    const { data: assets } = await db.from("media_assets").select("id, bucket, tags, anonymisation_status, vault_patient_id").in("id", item.media_asset_ids);
+    // Team and practice photos show no patient (same rule as the database).
+    const team = new Set((assets ?? []).filter((a) => a.bucket === "clinical-media" && (a.tags as string[] | null)?.includes("team_lifestyle")).map((a) => a.id as string));
+    patientMedia = patientMedia.filter((id) => !team.has(id));
     for (const a of assets ?? []) {
       if (a.bucket === "clinical-vault") {
         identifiable = true;
@@ -118,9 +121,15 @@ export async function runCompliance(
     const { data: locks } = await db.from("media_assets").select("clinical_lock").in("id", item.media_asset_ids.slice(0, 2));
     unaltered = (locks ?? []).length > 0 && (locks ?? []).every((a) => a.clinical_lock);
   }
-  const text = draftText(item.body);
+  // A before/after finished in another editor may have been retouched: Arc can't tell, so it can't be used.
+  const editedOutside = Boolean(item.edited_via || item.edited_export_paths?.length);
+  if (beforeAfter && editedOutside) unaltered = false;
+  // Everything the public will read, including the practice's own label line and watermark.
+  const labels = cleanLabels((brand as { label_settings?: unknown } | null)?.label_settings);
+  const wm = brand as { watermark_enabled?: boolean; watermark_text?: string | null } | null;
+  const text = [draftText(item.body), labels.custom, wm?.watermark_enabled ? wm.watermark_text : null].filter(Boolean).join("\n");
   return checkCompliance(text, {
-    region: item.region,
+    region: ((practice.region as Region | null) ?? "global"),
     practiceName: practice.name,
     nhsStatus: practice.nhs_status,
     clinicians: named.map((c) => ({ name: c.display_name, registration: c.registration_number, specialistList: c.specialist_list })),
@@ -131,8 +140,9 @@ export async function runCompliance(
     consentRecorded: consent && caseConsent !== false,
     treatmentContent: treatment,
     beforeAfterUnaltered: unaltered,
-    mentionsPrice: /£\s?\d|\bprice|\bcost/i.test(text),
-    enforcement: "advisory",
+    mentionsPrice: /[£€$]\s?\d|\bprice|\bcost/i.test(text),
+    editedOutside,
+    enforcement: "signoff",
   });
 }
 

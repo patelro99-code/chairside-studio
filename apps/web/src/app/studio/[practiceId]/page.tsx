@@ -60,7 +60,7 @@ interface Row {
   topic: string;
   status: string;
   compliance_passed: boolean;
-  compliance: { findings?: Array<{ severity: string; message: string; fix?: string }>; status?: ComplianceStatus; disclosures?: string[] };
+  compliance: { findings?: Array<{ severity: string; message: string; fix?: string; source?: { label: string; url: string } }>; status?: ComplianceStatus; disclosures?: string[]; rating?: "green" | "amber" | "red"; signoff?: string[] };
   planned_for: string | null;
   aesthetic: keyof typeof AESTHETICS | null;
   command_id: string | null;
@@ -137,6 +137,8 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
       topic: r.topic,
       status: r.status,
       passed: r.compliance_passed,
+      rating: r.compliance?.rating ?? null,
+      needsClinician: (r.compliance?.signoff ?? ["unchecked"]).length > 0,
       blocker: r.compliance?.findings?.find((f) => f.severity === "block")?.message ?? null,
       plannedFor: r.planned_for,
       scheduledFor: scheduled.get(r.id) ?? null,
@@ -170,9 +172,9 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
       isClinical: k.is_clinical as boolean,
       createdAt: k.createdAt,
       openEditRequests: 0,
-      items: its.map((r) => ({ id: r.id, format: r.format, status: r.status, compliancePassed: r.compliance_passed, complianceStatus: r.compliance?.status ?? null, blockers: 0, scheduledFor: scheduled.get(r.id) ?? null })),
+      items: its.map((r) => ({ id: r.id, format: r.format, status: r.status, compliancePassed: r.compliance_passed, complianceStatus: r.compliance?.status ?? null, rating: r.compliance?.rating ?? null, blockers: 0, scheduledFor: scheduled.get(r.id) ?? null })),
     };
-    const m = kitCardModel(review, { canApproveClinical: canCreate });
+    const m = kitCardModel(review, { canApproveClinical: isClinical });
     const frames = its.flatMap((r) => r.body.frames ?? []);
     const find = (re: RegExp) => frames.find((f) => re.test(`${f.heading} ${f.body}`)) ?? null;
     return {
@@ -186,7 +188,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
       approvedCount: m.approvedCount,
       total: m.total,
       primary: m.primary,
-      canDownload: review.isClinical ? ["approved", "scheduled"].includes(k.status) || m.approvedCount > 0 : !["generating", "failed"].includes(k.status),
+      canDownload: m.approvedCount > 0,
       packHref: `/app/${practiceId}/kits/${review.id}/pack`,
       disclosures: [...new Set(its.flatMap((r) => r.compliance?.disclosures ?? []))],
       cover: review.isClinical ? (({ heading, body }) => ({ heading, body }))(find(/patient.s consent|one patient.s case/i) ?? { heading: "", body: "" }) : null,
@@ -202,7 +204,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
         badge: t.badge,
         items: its
           .filter((r) => t.itemIds.includes(r.id))
-          .map((r) => ({ ...card(r), findings: r.compliance?.findings ?? [], badge: badgeFor({ compliancePassed: r.compliance_passed, complianceStatus: r.compliance?.status ?? null }, review.isClinical) })),
+          .map((r) => ({ ...card(r), findings: r.compliance?.findings ?? [], badge: badgeFor({ compliancePassed: r.compliance_passed, complianceStatus: r.compliance?.status ?? null, rating: r.compliance?.rating ?? null }, review.isClinical) })),
       })),
     };
   }).map((v) => ({ ...v, cover: v.cover?.heading ? v.cover : null, risk: v.risk?.heading ? v.risk : null }));
@@ -225,6 +227,12 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
   const { data: weekRows } = await supabase.from("value_summaries").select("*").eq("practice_id", practiceId).order("week_start", { ascending: false }).limit(6);
   const growth = growthStrip((weekRows ?? []) as WeekRow[]);
   const { count: pagesToApprove } = await supabase.from("landing_pages").select("id", { count: "exact", head: true }).eq("practice_id", practiceId).eq("status", "draft");
+  const setupGaps: Array<{ text: string; href: string }> = [];
+  if (practice.region === "uk") {
+    if (!practice.nhs_status) setupGaps.push({ text: "say whether you're NHS, private or both", href: `/app/${practiceId}/onboarding` });
+    const { data: named } = await supabase.from("practice_clinicians").select("registration_number").eq("practice_id", practiceId).eq("active", true);
+    if ((named ?? []).some((c) => !/^\d{4,6}$/.test((c.registration_number as string | null) ?? ""))) setupGaps.push({ text: "add your clinicians' GDC numbers", href: `/app/${practiceId}/clinicians` });
+  }
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Europe/London" }).format(new Date()));
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
@@ -275,6 +283,14 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
 
 
 
+      {setupGaps.length > 0 && (
+        <Link href={setupGaps[0].href} className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn/30 bg-warn-soft px-6 py-4 text-sm text-ink">
+          <span>
+            <strong className="font-semibold">One-time setup:</strong> {setupGaps.map((g) => g.text).join(" and ")}. Until then every design carries an amber notice.
+          </span>
+          <span className="font-medium underline underline-offset-4">Add now</span>
+        </Link>
+      )}
       <ConsentQueue practiceId={practiceId} cases={consentCases} canConfirm={isClinical} />
       {isClinical && (toCheck ?? []).length > 0 && <PhotoCheck practiceId={practiceId} assetIds={(toCheck ?? []).map((a) => a.id)} />}
 
@@ -340,7 +356,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
             ) : (
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {its.map((r) => (
-                  <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={canCreate} editors={editors} autoOpenEditor={edit === r.id} />
+                  <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={canCreate} isClinical={isClinical} editors={editors} autoOpenEditor={edit === r.id} />
                 ))}
               </div>
             )}
@@ -351,7 +367,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
             <h3 className="mb-4 font-display text-[1.35rem] font-normal">More designs</h3>
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {loose.slice(0, 12).map((r) => (
-                <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={canCreate} editors={editors} autoOpenEditor={edit === r.id} />
+                <AssetCard key={r.id} practiceId={practiceId} item={card(r)} canApprove={canCreate} isClinical={isClinical} editors={editors} autoOpenEditor={edit === r.id} />
               ))}
             </div>
           </section>

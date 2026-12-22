@@ -3,11 +3,12 @@
 import { z } from "zod";
 import { requirePracticeRole } from "@/lib/practice";
 import { createClient } from "@/lib/supabase/server";
-import { checkTestimonialWords } from "@/lib/testimonials";
+import { checkClipWords } from "@/lib/testimonials";
+import type { Region } from "@chairside/content";
 
-export async function checkWordsAction(practiceId: string, words: string): Promise<string[]> {
-  await requirePracticeRole(practiceId, ["owner", "clinician", "marketing"]);
-  return checkTestimonialWords(String(words).slice(0, 2000));
+export async function checkWordsAction(practiceId: string, words: string, patient: boolean): Promise<string[]> {
+  const { practice } = await requirePracticeRole(practiceId, ["owner", "clinician", "marketing"]);
+  return checkClipWords(String(words).slice(0, 2000), practice.region as Region, Boolean(patient)).issues;
 }
 
 const Consent = z.object({
@@ -35,11 +36,12 @@ const Export = z.object({
  * attestation. Only then does the browser release the file.
  */
 export async function approveVideoExport(practiceId: string, raw: unknown): Promise<{ ok: boolean; message: string; caseId?: string }> {
-  await requirePracticeRole(practiceId, ["owner", "clinician", "marketing"]);
+  const { practice, role } = await requirePracticeRole(practiceId, ["owner", "clinician", "marketing"]);
   const d = Export.safeParse(raw);
   if (!d.success) return { ok: false, message: "Something about this video wasn't filled in. Check each step and try again." };
-  const issues = checkTestimonialWords(d.data.words);
+  const { issues, needsClinician } = checkClipWords(d.data.words, practice.region as Region, d.data.subject === "patient");
   if (issues.length) return { ok: false, message: issues[0] };
+  if (needsClinician && role !== "owner" && role !== "clinician") return { ok: false, message: "This video makes a clinical claim or an offer, so the owner or a clinician has to export it." };
   const supabase = await createClient();
   let caseId = d.data.caseId;
   if (d.data.subject === "patient" && !caseId) {

@@ -102,11 +102,11 @@ export function integrationStatuses(): IntegrationStatus[] {
     },
     {
       key: "stripe",
-      label: "Stripe (£100/month subscription)",
+      label: "Stripe subscription (test mode only)",
       live: has("STRIPE_SECRET_KEY", "STRIPE_PRICE_ID"),
       required: false,
       envVars: ["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET"],
-      sandboxBehaviour: "Practices see a clearly labelled simulated checkout; nothing is charged.",
+      sandboxBehaviour: "Nobody can subscribe. Arc's owner alone can simulate a payment to test the flow; nothing is charged. A live key is ignored.",
     },
     {
       key: "stripe_pro",

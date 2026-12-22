@@ -5,14 +5,12 @@ import { useState, useTransition } from "react";
 import type { LandingContent } from "@chairside/content";
 import { saveTreatmentPage, setTreatmentPageStatus } from "../../actions";
 
-type Finding = { severity: string; message: string; fix?: string };
 const input = "mt-1.5 w-full rounded-xl border border-line bg-white px-4 py-2.5 text-[15px] outline-none focus:border-ink/40 disabled:bg-parchment";
 const area = `${input} min-h-[6rem] leading-relaxed`;
 
-export function PageEditor(p: { practiceId: string; pageId: string; status: "draft" | "approved"; initial: LandingContent; findings: Finding[]; canApprove: boolean }) {
+export function PageEditor(p: { practiceId: string; pageId: string; status: "draft" | "approved"; initial: LandingContent; /** A notice still needs a decision. */ waiting: boolean; canApprove: boolean }) {
   const router = useRouter();
   const [c, setC] = useState<LandingContent>(p.initial);
-  const [findings, setFindings] = useState<Finding[]>(p.findings);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [pending, start] = useTransition();
@@ -26,7 +24,6 @@ export function PageEditor(p: { practiceId: string; pageId: string; status: "dra
     start(async () => {
       const r = await saveTreatmentPage(p.practiceId, p.pageId, c);
       setMsg({ ok: r.ok, text: r.message });
-      if (r.findings) setFindings(r.findings.filter((f) => f.severity === "block"));
       if (r.ok) setDirty(false);
       router.refresh();
     });
@@ -39,20 +36,7 @@ export function PageEditor(p: { practiceId: string; pageId: string; status: "dra
     });
 
   return (
-    <div className="mt-10">
-      {findings.length > 0 && !locked && (
-        <div className="mb-8 rounded-xl border border-bad/25 bg-bad-soft px-5 py-4 text-sm text-bad" role="status">
-          <p className="font-medium">Needs changes before approval</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5">
-            {findings.map((f) => (
-              <li key={f.message}>
-                {f.message}
-                {f.fix ? ` ${f.fix}` : ""}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+    <div id="edit" className="mt-10">
       <fieldset disabled={locked || pending} className="space-y-6">
         <label className="block text-sm font-medium">
           Headline
@@ -108,7 +92,7 @@ export function PageEditor(p: { practiceId: string; pageId: string; status: "dra
         {!locked && p.canApprove && (
           <button
             type="button"
-            disabled={pending || dirty || findings.length > 0}
+            disabled={pending || dirty || p.waiting}
             onClick={() => status("approved")}
             className="h-11 rounded-full bg-ink px-6 text-sm font-semibold text-surface hover:bg-ink/90 disabled:opacity-40"
             title={dirty ? "Save your changes first" : undefined}

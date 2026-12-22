@@ -19,7 +19,9 @@ import {
 import { ITEM_COLUMNS, runCompliance, type ContentItemRow } from "@/lib/content/context";
 import { draftBody, generateContent } from "@/lib/content/generate";
 import { createShortLink } from "@/lib/links";
+import { approvedCaption, approveItemAsMe, approveItemByAutopilot } from "@/lib/signoff";
 import { schedulePost } from "@/lib/social";
+import { hasAccess } from "@/lib/ai-spend";
 import { kitError, syncKitStatus } from "@/lib/kits";
 import { ensureIllustrative, illustrativeIds } from "@/lib/arc-library";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -198,6 +200,8 @@ export async function tweakItem(practiceId: string, itemId: string, prompt: stri
       practiceName: practice!.name,
       voice: (brand?.tone_of_voice ?? {}) as Record<string, unknown>,
       seed: `${itemId}:${Date.now()}`,
+      practiceId,
+      userId,
     });
     body = fresh.body;
     update.engine = fresh.engine;
@@ -222,9 +226,12 @@ export interface ApproveResult {
   confirmDisclosures?: boolean;
   /** A one-time setup gap (GDC numbers / NHS status) blocking every asset. */
   setupGap?: "clinicians" | "details";
+  /** A legal notice needs a decision: edit, switch wording, or the owner signs. */
+  notice?: boolean;
 }
 
-export async function approveAndSchedule(practiceId: string, itemId: string, userId: string): Promise<ApproveResult> {
+/** Approve as the signed-in person (or, with userId null, as autopilot), then schedule social formats. */
+export async function approveAndSchedule(practiceId: string, itemId: string, userId: string | null): Promise<ApproveResult> {
   const item = await loadItem(practiceId, itemId);
   if (!item) return { ok: false, message: "Design not found." };
   const db = createAdminClient();
@@ -244,18 +251,26 @@ export async function approveAndSchedule(practiceId: string, itemId: string, use
   const compliance = await runCompliance(item);
   if (!compliance.passed) {
     await db.from("content_items").update({ compliance, compliance_passed: false }).eq("id", itemId);
-    const rules = compliance.findings.filter((f) => f.severity === "block").map((f) => f.rule);
-    if (rules.every((r) => r === "uk.gdc_number" || r === "uk.nhs_status")) {
-      return { ok: false, message: rules.includes("uk.nhs_status") ? "Add your NHS/private status once, then approve." : "Add your clinicians' GDC numbers once, then approve.", setupGap: rules.includes("uk.nhs_status") ? "details" : "clinicians" };
-    }
     return { ok: false, message: compliance.findings.find((f) => f.severity === "block")?.message ?? "A compliance check needs attention." };
   }
-  await db.from("content_items").update({ compliance, compliance_passed: true, status: "approved", approved_by: userId, approved_at: new Date().toISOString() }).eq("id", itemId);
+  await db.from("content_items").update({ compliance, compliance_passed: true }).eq("id", itemId);
+  const approved = userId ? await approveItemAsMe(itemId) : await approveItemByAutopilot(itemId);
+  if (!approved.ok) {
+    const rules = compliance.findings.filter((f) => f.rating !== "green").map((f) => f.rule);
+    if (approved.notice && rules.length && rules.every((r) => r === "uk.gdc_number" || r === "uk.nhs_status")) {
+      return { ok: false, message: rules.includes("uk.nhs_status") ? "Add your NHS/private status once, then approve." : "Add your clinicians' GDC numbers once, then approve.", setupGap: rules.includes("uk.nhs_status") ? "details" : "clinicians" };
+    }
+    return { ok: false, message: approved.message, notice: approved.notice };
+  }
   const syncKit = async () => {
     if (item.kit_id) await syncKitStatus(item.kit_id, userId).catch(() => null);
   };
 
   const format = item.format as ContentFormat;
+  if (compliance.rating === "red") {
+    await syncKit();
+    return { ok: true, message: "Approved for download. Arc doesn't post red items for you." };
+  }
   if (!SCHEDULABLE.includes(format)) {
     await syncKit();
     return { ok: true, message: format === "leaflet" ? "Approved. Download the print-ready PDF." : isEmailFormat(format) ? "Approved. Download the email HTML." : format === "gbp_post" ? "Approved. Copy the post into Google Business Profile." : "Approved. Download it for your screen or socials." };
@@ -264,9 +279,9 @@ export async function approveAndSchedule(practiceId: string, itemId: string, use
   const { data: queued } = await db.from("scheduled_posts").select("scheduled_for").eq("practice_id", practiceId).eq("status", "queued");
   const when = item.planned_for && new Date(item.planned_for).getTime() > Date.now() + 5 * 60_000 ? new Date(item.planned_for) : nextPostingSlots(new Date(), (queued ?? []).map((q) => new Date(q.scheduled_for)), 1)[0];
   const platforms = platformsFor(format).filter((x) => x === "instagram" || x === "facebook");
-  const caption = [item.body.caption, item.body.hashtags.join(" "), compliance.disclosures?.join(" · ")].filter(Boolean).join("\n\n").slice(0, FORMATS[format].captionLimit || 2200);
+  const caption = approvedCaption({ body: item.body, compliance }, FORMATS[format].captionLimit || 2200);
   try {
-    await schedulePost({ practiceId, practiceName: practice!.name, userId, itemId, platforms, caption, scheduledFor: when });
+    await schedulePost({ practiceId, practiceName: practice!.name, userId: userId ?? "", itemId, platforms, caption, scheduledFor: when });
   } catch (err) {
     await syncKit();
     return { ok: true, message: `Approved, but scheduling failed: ${(err as Error).message}` };
@@ -275,7 +290,13 @@ export async function approveAndSchedule(practiceId: string, itemId: string, use
   return { ok: true, message: `Approved and scheduled for ${when.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}.` };
 }
 
-/** Weekly goodwill pack (Autopilot). Full-autopilot practices get passing items approved and scheduled. */
+/** Green, and nothing in it needs a named approver. */
+export const isGreenAndPlain = (c: unknown) => {
+  const x = c as { rating?: string; signoff?: unknown[] } | null;
+  return x?.rating === "green" && Array.isArray(x.signoff) && x.signoff.length === 0;
+};
+
+/** Weekly goodwill pack (Autopilot). Full-autopilot practices get green, non-clinical items approved and scheduled. */
 export async function runWeeklyPack(practiceId: string): Promise<string> {
   const db = createAdminClient();
   const { data: practice } = await db.from("practices").select("autopilot_mode").eq("id", practiceId).single();
@@ -295,24 +316,23 @@ export async function runWeeklyPack(practiceId: string): Promise<string> {
   }
   await db.from("practices").update({ autopilot_last_weekly_at: new Date().toISOString() }).eq("id", practiceId);
   await db.from("content_items").update({ kit_id: kitId }).in("id", ids);
-  const { data: made } = await db.from("content_items").select("compliance_passed").in("id", ids);
+  const { data: made } = await db.from("content_items").select("compliance_passed, compliance").in("id", ids);
   await db
     .from("campaign_kits")
     .update({
       status: "ready_for_review",
       generated_at: new Date().toISOString(),
-      compliance_summary: { total: made?.length ?? 0, passed: (made ?? []).filter((m) => m.compliance_passed).length, needs_revision: (made ?? []).filter((m) => !m.compliance_passed).length, needs_clinician_signoff: 0 },
+      compliance_summary: { total: made?.length ?? 0, passed: (made ?? []).filter((m) => m.compliance_passed).length, needs_revision: (made ?? []).filter((m) => !m.compliance_passed).length, needs_clinician_signoff: (made ?? []).filter((m) => m.compliance_passed && !isGreenAndPlain(m.compliance)).length },
     })
     .eq("id", kitId);
 
   if (practice?.autopilot_mode === "full") {
-    const { data: owner } = await db.from("practice_members").select("user_id").eq("practice_id", practiceId).eq("role", "owner").limit(1).maybeSingle();
-    const { data: items } = await db.from("content_items").select("id, compliance_passed, media_asset_ids").in("id", ids);
+    const { data: items } = await db.from("content_items").select("id, compliance_passed, compliance, media_asset_ids").in("id", ids);
     for (const it of items ?? []) {
       // Anything showing a patient photo is clinical: a clinician always approves those.
       if (it.media_asset_ids.length) continue;
-      const decision = decideAutopilot({ mode: "full", syntheticSample: false, facesDetected: 0 /* only confirmed photos are used */, compliancePassed: it.compliance_passed, socialConnected: true });
-      if (decision.autoApprove && owner) await approveAndSchedule(practiceId, it.id, owner.user_id).catch(() => null);
+      const decision = decideAutopilot({ mode: "full", syntheticSample: false, facesDetected: 0 /* only confirmed photos are used */, compliancePassed: it.compliance_passed, greenAndNonClinical: isGreenAndPlain(it.compliance), socialConnected: true });
+      if (decision.autoApprove) await approveAndSchedule(practiceId, it.id, null).catch(() => null);
     }
   }
   await syncKitStatus(kitId as string, null);
@@ -327,6 +347,7 @@ export async function runAllWeeklyPacks(): Promise<number> {
   let n = 0;
   for (const p of data ?? []) {
     if (p.autopilot_last_weekly_at && Date.now() - Date.parse(p.autopilot_last_weekly_at) < 6 * 86400_000) continue;
+    if (!(await hasAccess(p.id))) continue; // trial or pilot over: no background work, no AI spend
     await runWeeklyPack(p.id).catch((e) => console.error("weekly pack failed", p.id, (e as Error).message));
     n++;
   }

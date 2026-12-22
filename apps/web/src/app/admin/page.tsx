@@ -22,7 +22,8 @@ interface OverviewRow {
 const STATE_LABEL: Record<string, string> = {
   pilot_active: "Pilot",
   conversion_required: "Conversion required",
-  paid_active: "Paid",
+  trial_active: "Free month",
+  paid_active: "Paid (test)",
   past_due: "Past due",
   cancelled: "Cancelled",
 };
@@ -49,7 +50,7 @@ export default async function AdminHome() {
   const reqCounts = openCounts((openReqs ?? []).map((q) => ({ practiceId: q.practice_id as string, status: q.status as EditStatus })));
   const takedowns = await listTakedowns().catch(() => []);
   const attention = automationStatuses(process.env, await loadHeartbeats().catch(() => [])).filter((a) => ["failing", "overdue", "waiting"].includes(a.state));
-  const eligible = rows.filter((r) => r.state === "pilot_active" && r.is_eligible).length;
+  const ended = rows.filter((r) => r.state === "conversion_required").length;
 
   return (
     <div>
@@ -63,8 +64,8 @@ export default async function AdminHome() {
         </Link>
       </div>
       <p className="mt-3 text-[13px] text-slate">
-        Pilot dates are visible only here. Practices see no pricing, billing or countdowns until you move them to
-        Conversion required.
+        New practices get a free month. A pilot practice is one you choose here, and it never sees a price. Prices stay hidden
+        for everyone until you switch them on in Prices &amp; notices.
       </p>
 
       {error && <p className="mt-6 text-sm text-bad">Could not load practices: {error.message}</p>}
@@ -90,7 +91,7 @@ export default async function AdminHome() {
       <div className="mt-8 grid grid-cols-3 divide-x divide-line rounded-2xl border border-line bg-enamel">
         <Stat label="Practices" value={rows.length} />
         <Stat label="In pilot" value={rows.filter((r) => r.state === "pilot_active").length} />
-        <Stat label="Pilot ended (day 30+)" value={eligible} />
+        <Stat label="Free period over" value={ended} />
       </div>
 
       <table className="mt-8 w-full overflow-hidden rounded-xl border border-line bg-enamel text-sm">
@@ -100,7 +101,6 @@ export default async function AdminHome() {
             <th className="px-4 py-3">Region</th>
             <th className="px-4 py-3">State</th>
             <th className="px-4 py-3">Day</th>
-            <th className="px-4 py-3">Eligible from</th>
             <th className="px-4 py-3">Campaigns this week</th>
             <th className="px-4 py-3">Edit requests</th>
           </tr>
@@ -108,7 +108,7 @@ export default async function AdminHome() {
         <tbody>
           {rows.length === 0 && (
             <tr>
-              <td colSpan={7} className="px-4 py-6 text-center text-slate/80">
+              <td colSpan={6} className="px-4 py-6 text-center text-slate/80">
                 No practices yet. Create one with “New practice”.
               </td>
             </tr>
@@ -123,14 +123,8 @@ export default async function AdminHome() {
               <td className="px-4 py-3 uppercase">{r.region}</td>
               <td className="px-4 py-3">
                 <Badge tone={STATE_TONE[r.state] ?? "neutral"}>{STATE_LABEL[r.state] ?? r.state}</Badge>
-                {r.state === "pilot_active" && r.is_eligible && (
-                  <span className="ml-2">
-                    <Badge tone="warn">Ready for paywall</Badge>
-                  </span>
-                )}
               </td>
               <td className="px-4 py-3">{r.days_since_start}</td>
-              <td className="px-4 py-3">{new Date(r.eligible_at).toLocaleDateString("en-GB")}</td>
               <td className="px-4 py-3">
                 {(() => {
                   const q = quotas.get(r.practice_id);

@@ -4,7 +4,7 @@
  */
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { asRole, freshDb, seedTwoPractices, type Who } from "./helpers";
+import { asPerson, asRole, freshDb, seedTwoPractices, type Who } from "./helpers";
 
 let db: PGlite;
 let as: ReturnType<typeof asRole>;
@@ -22,9 +22,11 @@ const code = (prefix: string) => {
 };
 const slug = () => code("pg");
 
-async function page(practice = s.practiceA, approve = true) {
-  const id = (await one<{ id: string }>(`insert into public.landing_pages (practice_id, slug, treatment, content, compliance_passed) values ($1, $2, 'bonding', $3, true) returning id, slug`, [practice, slug(), content])).id;
-  if (approve) await db.query(`update public.landing_pages set status = 'approved', approved_by = $2 where id = $1`, [id, practice === s.practiceA ? s.ids.clinicianA : s.ids.ownerB]);
+const GREEN = JSON.stringify({ region: "global", rating: "green" });
+const approve = (who: string, id: string) => asPerson(db, who, `select public.approve_landing_page($1)`, [id]);
+async function page(practice = s.practiceA, publish = true) {
+  const id = (await one<{ id: string }>(`insert into public.landing_pages (practice_id, slug, treatment, content, compliance, compliance_passed) values ($1, $2, 'bonding', $3, $4, true) returning id, slug`, [practice, slug(), content, GREEN])).id;
+  if (publish) await approve(practice === s.practiceA ? s.ids.clinicianA : s.ids.ownerB, id);
   return (await one<{ id: string; slug: string }>(`select id, slug from public.landing_pages where id = $1`, [id]));
 }
 async function link(practice = s.practiceA) {
@@ -51,14 +53,19 @@ beforeAll(async () => {
 });
 
 describe("treatment pages", () => {
-  it("need a passed check and a team member to publish; no regional prerequisites", async () => {
+  it("need an owner or clinician, a passed check and a phone number; NHS status is asked for in the UK only", async () => {
     const id = (await one<{ id: string }>(`insert into public.landing_pages (practice_id, slug, treatment, content, compliance_passed) values ($1, 'ab23cdef', 'veneers', $2, false) returning id`, [s.practiceA, content])).id;
-    await expect(db.query(`update public.landing_pages set status = 'approved', approved_by = $2 where id = $1`, [id, s.ids.clinicianA])).rejects.toThrow(/landing_approved_needs_pass/);
-    await db.query(`update public.landing_pages set compliance_passed = true where id = $1`, [id]);
-    await expect(db.query(`update public.landing_pages set status = 'approved', approved_by = $2 where id = $1`, [id, s.ids.ownerB])).rejects.toThrow(/member of this practice/);
+    await expect(approve(s.ids.clinicianA, id)).rejects.toThrow(/landing_approved_needs_pass/);
+    await db.query(`update public.landing_pages set compliance_passed = true, compliance = $2 where id = $1`, [id, GREEN]);
+    await expect(approve(s.ids.ownerB, id)).rejects.toThrow(/not found/i);
+    await expect(approve(s.ids.marketingA, id)).rejects.toThrow(/clinician or the owner/);
     await db.query(`update public.practices set public_phone = null, nhs_status = null where id = $1`, [s.practiceA]);
-    await db.query(`update public.landing_pages set status = 'approved', approved_by = $2 where id = $1`, [id, s.ids.marketingA]);
-    await db.query(`update public.practices set public_phone = '01234 567890', nhs_status = 'mixed' where id = $1`, [s.practiceA]);
+    await expect(approve(s.ids.clinicianA, id)).rejects.toThrow(/phone number/);
+    await db.query(`update public.practices set public_phone = '01234 567890', region = 'uk' where id = $1`, [s.practiceA]);
+    await expect(approve(s.ids.clinicianA, id)).rejects.toThrow(/NHS, private or both/);
+    await db.query(`update public.practices set region = 'global' where id = $1`, [s.practiceA]);
+    await approve(s.ids.clinicianA, id);
+    await db.query(`update public.practices set nhs_status = 'mixed' where id = $1`, [s.practiceA]);
     // Approved pages can't be edited in place.
     await expect(db.query(`update public.landing_pages set content = $2 where id = $1`, [id, JSON.stringify({ headline: "Changed", intro: "y" })])).rejects.toThrow(/return it to draft/);
     await db.query(`update public.landing_pages set status = 'draft', content = $2 where id = $1`, [id, JSON.stringify({ headline: "Changed", intro: "y" })]);

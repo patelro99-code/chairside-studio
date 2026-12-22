@@ -5,7 +5,9 @@ import { generateContent } from "@/lib/content/generate";
 import { createShortLink } from "@/lib/links";
 import { detectFaces } from "@/lib/media/face-check";
 import { readAsset } from "@/lib/media/process";
+import { approvedCaption, approveItemByAutopilot } from "@/lib/signoff";
 import { ayrshareConfigured, schedulePost } from "@/lib/social";
+import { isGreenAndPlain } from "@/lib/studio";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const TOPIC: Record<Category, string> = {
@@ -39,7 +41,7 @@ export async function runAutopilotForAsset(p: { practiceId: string; assetId: str
   if (!synthetic && asset.bucket === "clinical-media") {
     const img = await readAsset(p.assetId, "original");
     if (img) {
-      const fc = await detectFaces(img.bytes);
+      const fc = await detectFaces(img.bytes, p.practiceId);
       faces = fc.faces;
       await db.from("media_assets").update({ face_check: fc }).eq("id", p.assetId);
     }
@@ -84,13 +86,14 @@ export async function runAutopilotForAsset(p: { practiceId: string; assetId: str
     ids.push(id);
   }
 
-  const { data: items } = await db.from("content_items").select("compliance_passed").in("id", ids);
+  const { data: items } = await db.from("content_items").select("compliance_passed, compliance").in("id", ids);
   const { data: social } = await db.from("practice_social").select("platforms").eq("practice_id", p.practiceId).maybeSingle();
   const decision = decideAutopilot({
     mode: practice.autopilot_mode as "one_tap" | "full",
     syntheticSample: synthetic,
     facesDetected: faces,
     compliancePassed: (items ?? []).every((i) => i.compliance_passed),
+    greenAndNonClinical: (items ?? []).every((i) => isGreenAndPlain(i.compliance)),
     socialConnected: ayrshareConfigured() && (social?.platforms?.length ?? 0) > 0,
   });
 
@@ -98,7 +101,7 @@ export async function runAutopilotForAsset(p: { practiceId: string; assetId: str
   const { data: tagged } = await db.from("media_assets").select("tags").eq("id", p.assetId).single();
   const clinicalPhoto = !(tagged?.tags ?? []).includes("team_lifestyle");
   if (decision.autoApprove && !clinicalPhoto) {
-    await approveBatchInternal(p.practiceId, batch.id, null, { confirmAnonymised: decision.autoConfirmAnonymised });
+    await approveBatchInternal(p.practiceId, batch.id, { confirmAnonymised: decision.autoConfirmAnonymised });
     await db.from("autopilot_batches").update({ reason: decision.reason }).eq("id", batch.id);
   } else {
     await db.from("autopilot_batches").update({ status: practice.autopilot_mode === "full" ? "held" : "ready", reason: decision.reason }).eq("id", batch.id);
@@ -106,8 +109,8 @@ export async function runAutopilotForAsset(p: { practiceId: string; assetId: str
   return batch.id;
 }
 
-/** Confirms the photo, approves passing designs and schedules the social ones in the next open slots. */
-export async function approveBatchInternal(practiceId: string, batchId: string, userId: string | null, opts: { confirmAnonymised: boolean }) {
+/** Autopilot only: confirms the photo, approves green, non-clinical designs and schedules the social ones in the next open slots. */
+export async function approveBatchInternal(practiceId: string, batchId: string, opts: { confirmAnonymised: boolean }) {
   const db = createAdminClient();
   const { data: batch } = await db.from("autopilot_batches").select("id, asset_id, status").eq("id", batchId).eq("practice_id", practiceId).single();
   if (!batch || ["approved", "scheduled", "dismissed"].includes(batch.status)) return { approved: 0, scheduled: 0 };
@@ -115,7 +118,7 @@ export async function approveBatchInternal(practiceId: string, batchId: string, 
   if (batch.asset_id && opts.confirmAnonymised) {
     await db
       .from("media_assets")
-      .update({ anonymisation_status: "confirmed", anonymised_by: userId, anonymised_at: new Date().toISOString() })
+      .update({ anonymisation_status: "confirmed", anonymised_by: null, anonymised_at: new Date().toISOString() })
       .eq("id", batch.asset_id)
       .eq("bucket", "clinical-media");
   }
@@ -130,7 +133,8 @@ export async function approveBatchInternal(practiceId: string, batchId: string, 
       await db.from("content_items").update({ compliance, compliance_passed: false }).eq("id", item.id);
       continue;
     }
-    await db.from("content_items").update({ compliance, compliance_passed: true, status: "approved", approved_by: userId, approved_at: new Date().toISOString() }).eq("id", item.id);
+    await db.from("content_items").update({ compliance, compliance_passed: true }).eq("id", item.id);
+    if (!(await approveItemByAutopilot(item.id)).ok) continue;
     approved++;
     if (item.format === "social_post" || item.format === "story") toSchedule.push({ ...item, compliance });
   }
@@ -141,9 +145,9 @@ export async function approveBatchInternal(practiceId: string, batchId: string, 
   let scheduled = 0;
   for (const [i, item] of toSchedule.entries()) {
     const platforms: Platform[] = item.format === "story" ? ["instagram", "facebook"] : ["instagram", "facebook"];
-    const caption = [item.body.caption, item.body.hashtags.join(" "), item.compliance.disclosures?.join(" · ")].filter(Boolean).join("\n\n").slice(0, 2200);
+    const caption = approvedCaption(item);
     try {
-      await schedulePost({ practiceId, practiceName: practice!.name, userId: userId ?? "", itemId: item.id, platforms, caption, scheduledFor: slots[i] });
+      await schedulePost({ practiceId, practiceName: practice!.name, userId: "", itemId: item.id, platforms, caption, scheduledFor: slots[i] });
       scheduled++;
     } catch (err) {
       console.error("autopilot schedule failed", (err as Error).message);
@@ -152,7 +156,7 @@ export async function approveBatchInternal(practiceId: string, batchId: string, 
 
   await db
     .from("autopilot_batches")
-    .update({ status: scheduled > 0 ? "scheduled" : approved > 0 ? "approved" : "held", decided_at: new Date().toISOString(), decided_by: userId })
+    .update({ status: scheduled > 0 ? "scheduled" : approved > 0 ? "approved" : "held", decided_at: new Date().toISOString(), decided_by: null })
     .eq("id", batchId);
   return { approved, scheduled };
 }

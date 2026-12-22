@@ -65,7 +65,7 @@ describe("vision", () => {
   it("is off without AWS and returns null rather than guessing", async () => {
     for (const k of ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_ROLE_ARN", "AWS_PROFILE"]) vi.stubEnv(k, "");
     expect(visionConfigured()).toBe(false);
-    expect(await classifyPhoto(photo)).toBeNull();
+    expect(await classifyPhoto(photo, "11111111-1111-4111-8111-111111111111")).toBeNull();
     vi.unstubAllEnvs();
   });
 

@@ -1,6 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { asRole, freshDb, seedTwoPractices, type Who } from "./helpers";
+import { approvedItem, asRole, freshDb, seedTwoPractices, type Who } from "./helpers";
 
 let db: PGlite;
 let as: ReturnType<typeof asRole>;
@@ -16,12 +16,7 @@ beforeAll(async () => {
   draftId = (
     await db.query<{ id: string }>(`insert into public.content_items (practice_id, format, topic, engine, body) values ($1, 'social_post', 'Draft one', 'extractive', '{}') returning id`, [s.practiceA])
   ).rows[0].id;
-  approvedId = (
-    await db.query<{ id: string }>(
-      `insert into public.content_items (practice_id, format, topic, engine, body, compliance_passed, status) values ($1, 'carousel', 'Approved one', 'extractive', '{}', true, 'approved') returning id`,
-      [s.practiceA],
-    )
-  ).rows[0].id;
+  approvedId = await approvedItem(db, s.ids.ownerA, { practice: s.practiceA, caption: "Hello" });
   await db.query(`insert into public.practice_social (practice_id, provider, profile_key_ciphertext, platforms) values ($1, 'ayrshare', 'SEALED', '{instagram}')`, [s.practiceA]);
 });
 
@@ -31,7 +26,7 @@ describe("scheduling", () => {
       db.query(`insert into public.scheduled_posts (practice_id, content_item_id, platforms, caption, scheduled_for, provider) values ($1, $2, '{instagram}', 'x', now(), 'sandbox')`, [s.practiceA, draftId]),
     ).rejects.toThrow(/only approved content/);
     await expect(
-      db.query(`insert into public.scheduled_posts (practice_id, content_item_id, platforms, caption, scheduled_for, provider) values ($1, $2, '{myspace}', 'x', now(), 'sandbox')`, [s.practiceA, approvedId]),
+      db.query(`insert into public.scheduled_posts (practice_id, content_item_id, platforms, caption, scheduled_for, provider) values ($1, $2, '{myspace}', 'Hello', now(), 'sandbox')`, [s.practiceA, approvedId]),
     ).rejects.toThrow(/check/);
     // Cross-practice reference is rejected too.
     await expect(
@@ -58,12 +53,12 @@ describe("paywall flags", () => {
     (await as(user(who), (tx) => tx.query<{ f: Record<string, unknown> }>(`select public.workspace_flags($1) as f`, [practice]))).rows[0].f;
 
   it("hides all billing during the pilot", async () => {
-    expect(await flags(s.ids.clinicianA, s.practiceA)).toEqual({ show_billing: false, access: "full", billing_state: null, pro: false });
+    expect(await flags(s.ids.clinicianA, s.practiceA)).toEqual({ show_billing: false, access: "full", billing_state: "trial_active", pro: false, trial_ends_at: expect.any(String), price: null });
   });
 
   it("founder triggers the paywall; practice sees paywall access only", async () => {
     await db.query(`select billing.transition($1, 'conversion_required', 'founder', $2, 'day 30', true)`, [s.practiceA, s.ids.admin]);
-    expect(await flags(s.ids.ownerA, s.practiceA)).toEqual({ show_billing: true, access: "paywall", billing_state: "conversion_required", pro: false });
+    expect(await flags(s.ids.ownerA, s.practiceA)).toEqual({ show_billing: true, access: "paywall", billing_state: "conversion_required", pro: false, trial_ends_at: null, price: null });
     await expect(flags(s.ids.ownerB, s.practiceA)).rejects.toThrow(/not a member/);
   });
 

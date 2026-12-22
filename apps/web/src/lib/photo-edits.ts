@@ -1,6 +1,7 @@
 import "server-only";
 import { aiEditAllowed, aiEditPrompt, clampLook, type Look } from "@chairside/content";
-import { AiUnavailable, assertAllowance, elevenVoiceover, nanoBananaEdit, recordUsage, runwayStart, runwayStatus, runwayTextStart } from "@/lib/ai-media";
+import { spend } from "@/lib/ai-spend";
+import { AiUnavailable, elevenVoiceover, nanoBananaEdit, providers, runwayStart, runwayStatus, runwayTextStart } from "@/lib/ai-media";
 import { readAsset } from "@/lib/media/process";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -93,12 +94,11 @@ export async function aiEditPhoto(practiceId: string, assetId: string, userId: s
   if (custom && !aiEditAllowed(custom)) throw new AiUnavailable("AI edits can change rooms, backgrounds and light, but never people's faces, teeth or skin.");
   const ed = await loadEditable(practiceId, assetId);
   if (!ed?.restylable) throw new AiUnavailable("Clinical photos can only be cropped, rotated or flipped.");
-  await assertAllowance(practiceId, "image_edit");
   const base = await readEditBase(assetId);
   if (!base) throw new Error("Photo not found.");
-  const out = await nanoBananaEdit(new Uint8Array(base.bytes), aiEditPrompt(preset, custom));
+  if (!providers().imageAi) throw new AiUnavailable("AI photo editing isn't switched on yet.");
+  const out = await spend({ practiceId, kind: "image_edit", provider: "ai_gateway", cost: "image_edit", actor: userId }, () => nanoBananaEdit(new Uint8Array(base.bytes), aiEditPrompt(preset, custom)));
   await putDerivative(practiceId, assetId, "ai_edit", out, "image/png", { preset, custom: custom?.slice(0, 400) ?? null, model: "nano-banana", locked: false });
-  await recordUsage(practiceId, "image_edit", "ai_gateway", userId, assetId);
 }
 
 /* ---------------- Generated video and voice ---------------- */
@@ -107,16 +107,15 @@ export async function animatePhoto(practiceId: string, assetId: string, userId: 
   const ed = await loadEditable(practiceId, assetId);
   if (!ed?.restylable) throw new AiUnavailable("Clinical photos can't be animated. Use a team, practice or library photo.");
   if (!aiEditAllowed(prompt)) throw new AiUnavailable("Describe the motion of the scene or camera, not changes to people.");
-  await assertAllowance(practiceId, "video_gen");
+  if (!providers().runway) throw new AiUnavailable("AI video isn't switched on yet.");
   const img = await readStyledBest(assetId);
   if (!img) throw new Error("Photo not found.");
   const sharp = (await import("sharp")).default;
   const jpeg = await sharp(img.bytes).resize({ width: 1280, height: 1280, fit: "inside" }).jpeg({ quality: 85 }).toBuffer();
-  const task = await runwayStart(`data:image/jpeg;base64,${jpeg.toString("base64")}`, `${prompt.trim() || "Slow, gentle camera push-in, natural movement"}. Keep people's faces and teeth unchanged.`, portrait, 5);
+  const task = await spend({ practiceId, kind: "video_gen", provider: "runway", cost: "video_photo_second", quantity: 5, actor: userId }, () => runwayStart(`data:image/jpeg;base64,${jpeg.toString("base64")}`, `${prompt.trim() || "Slow, gentle camera push-in, natural movement"}. Keep people's faces and teeth unchanged.`, portrait, 5));
   const db = createAdminClient();
   const { data, error } = await db.from("generated_media").insert({ practice_id: practiceId, kind: "video", provider: "runway", provider_task_id: task, from_asset_id: assetId, prompt: prompt.slice(0, 2000), seconds: 5, created_by: userId }).select("id").single();
   if (error) throw new Error(error.message);
-  await recordUsage(practiceId, "video_gen", "runway", userId, data.id as string);
   return data.id as string;
 }
 
@@ -153,19 +152,18 @@ export async function captionClips(practiceId: string, userId: string, prompts: 
   const db = createAdminClient();
   const ids: string[] = [];
   for (const prompt of prompts.slice(0, 3)) {
-    await assertAllowance(practiceId, "video_gen");
-    const task = await runwayTextStart(prompt, portrait, seconds);
+    if (!providers().runway) throw new AiUnavailable("AI video isn't switched on yet. Add a Runway key in Automations & keys.");
+    const task = await spend({ practiceId, kind: "video_gen", provider: "runway", cost: "video_text_second", quantity: seconds, actor: userId }, () => runwayTextStart(prompt, portrait, seconds));
     const { data, error } = await db.from("generated_media").insert({ practice_id: practiceId, kind: "video", provider: "runway", provider_task_id: task, prompt: prompt.slice(0, 2000), seconds, created_by: userId }).select("id").single();
     if (error) throw new Error(error.message);
-    await recordUsage(practiceId, "video_gen", "runway", userId, data.id as string);
     ids.push(data.id as string);
   }
   return ids;
 }
 
 export async function makeVoiceover(practiceId: string, userId: string, script: string): Promise<{ id: string; url: string }> {
-  await assertAllowance(practiceId, "voiceover");
-  const bytes = await elevenVoiceover(script);
+  if (!providers().elevenlabs) throw new AiUnavailable("Voiceovers aren't switched on yet.");
+  const bytes = await spend({ practiceId, kind: "voiceover", provider: "elevenlabs", cost: "voiceover", actor: userId }, () => elevenVoiceover(script));
   const db = createAdminClient();
   const { data, error } = await db.from("generated_media").insert({ practice_id: practiceId, kind: "audio", provider: "elevenlabs", status: "ready", prompt: script.slice(0, 2000), created_by: userId }).select("id").single();
   if (error) throw new Error(error.message);
@@ -173,7 +171,6 @@ export async function makeVoiceover(practiceId: string, userId: string, script: 
   const up = await db.storage.from("clinical-media").upload(path, bytes, { contentType: "audio/mpeg", upsert: true });
   if (up.error) throw new Error(up.error.message);
   await db.from("generated_media").update({ storage_path: path }).eq("id", data.id);
-  await recordUsage(practiceId, "voiceover", "elevenlabs", userId, data.id as string);
   const { data: signed } = await db.storage.from("clinical-media").createSignedUrl(path, 60 * 30);
   return { id: data.id as string, url: signed!.signedUrl };
 }

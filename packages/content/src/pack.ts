@@ -5,8 +5,9 @@ import { channelForFormat, CONSENT_CHANNEL_LABEL, type ConsentChannel } from "./
 
 /**
  * What goes into a kit's download pack (pure; unit-tested). Rules:
- *  - clinical kits download only what a clinician has approved (nothing clinical leaves before sign-off),
- *    so a campaign with one design still needing revision can ship the approved rest;
+ *  - only approved designs leave, in every kit, so a campaign with one design still needing revision
+ *    can ship the approved rest;
+ *  - the database's export check has the last word on each design (`exportBlock`);
  *  - designs that need revision are never included;
  *  - every pack carries a README with the disclosures and what was left out and why.
  */
@@ -16,6 +17,8 @@ export interface PackItem extends Pick<ReviewItem, "id" | "format" | "status" | 
   paperSize?: string | null;
   disclosures: string[];
   title: string;
+  /** Why the database refuses to let this design out right now. Null = allowed. */
+  exportBlock?: string | null;
 }
 
 export interface PackFile {
@@ -58,20 +61,24 @@ export function planPack(
   if (kit.consentBlocked) {
     return { allowed: false, reason: "This campaign is blocked because the patient's consent was withdrawn or has expired.", files: [], excluded: [], readme: "" };
   }
-  if (kit.isClinical && !["approved", "scheduled"].includes(kit.status) && !items.some((i) => i.status === "approved")) {
-    return { allowed: false, reason: "Clinical campaigns can be downloaded once a clinician has approved them.", files: [], excluded: [], readme: "" };
+  if (!items.some((i) => i.status === "approved")) {
+    return { allowed: false, reason: kit.isClinical ? "Clinical campaigns can be downloaded once a clinician has approved them." : "Approve at least one design first.", files: [], excluded: [], readme: "" };
   }
   const files: PackFile[] = [];
   const excluded: PackPlan["excluded"] = [];
   let n = 0;
   for (const it of items) {
     if (it.status === "dismissed" || it.status === "archived") continue;
-    if (badgeFor(it, kit.isClinical) === "needs_revision") {
+    if (badgeFor({ ...it, rating: null }, kit.isClinical) === "needs_revision") {
       excluded.push({ itemId: it.id, title: it.title, reason: BADGE_LABEL.needs_revision });
       continue;
     }
-    if (kit.isClinical && it.status !== "approved") {
+    if (it.status !== "approved") {
       excluded.push({ itemId: it.id, title: it.title, reason: "Not approved" });
+      continue;
+    }
+    if (it.exportBlock) {
+      excluded.push({ itemId: it.id, title: it.title, reason: it.exportBlock.replace(/^\w+:\s*/, "") });
       continue;
     }
     if (consentChannels && !consentChannels.includes(channelForFormat(it.format))) {

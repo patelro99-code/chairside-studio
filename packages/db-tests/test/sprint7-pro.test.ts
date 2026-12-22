@@ -22,8 +22,8 @@ beforeAll(async () => {
 describe("Studio Pro entitlement", () => {
   it("defaults to the standard plan and reveals no price, only a feature flag", async () => {
     const f = await flags(s.ids.ownerA, s.practiceA);
-    expect(f).toEqual({ show_billing: false, access: "full", billing_state: null, pro: false });
-    expect(JSON.stringify(f)).not.toMatch(/price|£|amount/i);
+    expect(f).toEqual({ show_billing: false, access: "full", billing_state: "trial_active", pro: false, trial_ends_at: expect.any(String), price: null });
+    expect(JSON.stringify(f)).not.toMatch(/pence|£|amount/i);
   });
 
   it("only the server can grant Pro; practices see the flag change", async () => {

@@ -61,10 +61,15 @@ export async function AppShell({ practiceId, children, legacy = false }: { pract
           </div>
         </div>
       </header>
+      {!locked && flags.billing_state === "trial_active" && flags.trial_ends_at && (
+        <p className="border-b border-line bg-parchment px-6 py-2 text-center text-[13px] text-slate">
+          Your free month runs until {new Date(flags.trial_ends_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Europe/London" })}. No card needed.
+        </p>
+      )}
       {locked ? (
         <main className="mx-auto max-w-lg px-6 py-28 text-center">
-          <h1 className="font-display text-4xl font-light">{flags.access === "paywall" ? "Your pilot has finished" : "This workspace is closed"}</h1>
-          <p className="mt-3 text-slate/80">{flags.access === "paywall" ? "Thank you for piloting Arc. Everything you've made is safe." : "Contact us if you'd like to reopen it."}</p>
+          <h1 className="font-display text-4xl font-light">{flags.access === "paywall" ? "Your free period has finished" : "This workspace is closed"}</h1>
+          <p className="mt-3 text-slate/80">{flags.access === "paywall" ? "Thank you for trying Arc. Everything you've made is safe." : "Contact us if you'd like to reopen it."}</p>
           {flags.access === "paywall" && (
             <Link href={`/app/${practice.id}/billing`} className={buttonClass("primary", "lg", "mt-8")}>
               See how to continue

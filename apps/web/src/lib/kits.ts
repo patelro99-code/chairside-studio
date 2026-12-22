@@ -17,6 +17,7 @@ import { campaignLink, ensureLandingDraft } from "@/lib/enquiries";
 import { shortUrlFor } from "@/lib/links";
 
 const LINKED_FORMATS = ["leaflet", "tv_video", "newsletter", "follow_up_email", "gbp_post"];
+import { hasAccess } from "@/lib/ai-spend";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateContent } from "./content/generate";
 
@@ -197,7 +198,7 @@ export async function syncKitStatus(kitId: string, userId: string | null): Promi
   if (kit.status === "ready_for_review") {
     if (kit.is_clinical && !userId) return kit.status;
     const { error } = await db.from("campaign_kits").update({ status: "approved", approved_via: userId ? "clinician" : "autopilot", approved_by: userId }).eq("id", kitId);
-    if (error) return kit.status;
+    if (error) return kit.status; // e.g. a clinical campaign approved by someone who isn't an owner or clinician
     status = "approved";
   }
   const social = live.filter((i) => ["carousel", "story", "reel", "social_post"].includes(i.format)).map((i) => i.id);
@@ -219,6 +220,7 @@ export async function generatePendingKits(limit = 10): Promise<number> {
   let started = 0;
   for (const c of data ?? []) {
     if (started >= limit) break;
+    if (!(await hasAccess(c.practice_id))) continue;
     const q = (await db.rpc("case_quota", { p_practice_id: c.practice_id })).data as { remaining: number; paused: boolean } | null;
     if (!q || q.paused || q.remaining <= 0) continue;
     const r = await generateKitForCase(c.id);

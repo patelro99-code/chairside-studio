@@ -47,6 +47,7 @@ beforeEach(() => {
       return { data: "kit-1", error: null };
     }
     if (fn === "case_quota") return { data: { remaining: 2, paused: false }, error: null };
+    if (fn === "practice_access") return { data: "full", error: null };
     return { data: null, error: null };
   };
 });
@@ -111,7 +112,10 @@ describe("kit generation", () => {
   it("retries ready cases while allowance remains", async () => {
     expect(await generatePendingKits()).toBe(1);
     db.tables.clinical_cases.push({ id: "case-2", practice_id: P, case_type: "hygiene", status: "ready", consent_status: "recorded", before_asset_ids: [], after_asset_ids: [], other_asset_ids: ["x"], updated_at: "2" });
-    db.rpc = async () => ({ data: { remaining: 0, paused: false }, error: null });
+    db.rpc = async (fn) => ({ data: fn === "practice_access" ? "full" : { remaining: 0, paused: false }, error: null });
+    expect(await generatePendingKits()).toBe(0);
+    // Free period over: no background campaigns.
+    db.rpc = async (fn) => ({ data: fn === "practice_access" ? "paywall" : { remaining: 5, paused: false }, error: null });
     expect(await generatePendingKits()).toBe(0);
   });
 });

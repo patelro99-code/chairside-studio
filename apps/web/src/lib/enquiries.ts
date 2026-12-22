@@ -10,6 +10,7 @@ import {
   newSlug,
   TREATMENTS,
   type ComplianceResult,
+  type Region,
   type HookAngle,
   type LandingContent,
   type SpeakerRole,
@@ -19,7 +20,9 @@ import { z } from "zod";
 import { appUrl } from "@/lib/app-url";
 import { emailConfigured, sendEmail } from "@/lib/email";
 import { createShortLink } from "@/lib/links";
+import { plain } from "@/lib/signoff";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { masterKey } from "@/lib/vault";
 
 // ---------------------------------------------------------------- contact sealing
@@ -125,7 +128,7 @@ async function notifyPractice(practiceId: string, treatment: Treatment) {
 
 export interface PracticeFacts {
   name: string;
-  region: "uk" | "eu" | "br" | "us" | "au";
+  region: Region;
   nhs_status: "nhs" | "mixed" | "private" | null;
   public_phone: string | null;
 }
@@ -135,7 +138,7 @@ export async function practiceFacts(practiceId: string): Promise<PracticeFacts> 
   return data as PracticeFacts;
 }
 
-/** Same engine as every design (advisory), plus a suggestion if a balance beat is missing. */
+/** Same engine as every design, plus a suggestion if a balance beat is missing. */
 export function checkLanding(content: LandingContent, p: PracticeFacts): ComplianceResult {
   const r = checkCompliance(landingText(content), {
     region: p.region,
@@ -148,13 +151,14 @@ export function checkLanding(content: LandingContent, p: PracticeFacts): Complia
     consentRecorded: false,
     mentionsPrice: /£\s?\d|\bfrom \d/i.test(landingText(content)),
     treatmentContent: true,
-    enforcement: "advisory",
+    enforcement: "signoff",
   });
   const missing = missingBeats(content);
   if (missing.length) {
     r.findings.push({
       rule: "arc.landing_beats",
       severity: "warn",
+      rating: "green",
       category: "balance",
       message: `Suggestion: patients often look for ${missing.join(", ")}.`,
       fix: "Add a line on it if it suits your page.",
@@ -202,7 +206,7 @@ export async function saveLandingDraft(practiceId: string, pageId: string, raw: 
   return compliance;
 }
 
-export async function setLandingStatus(practiceId: string, pageId: string, userId: string, status: "approved" | "draft" | "archived"): Promise<void> {
+export async function setLandingStatus(practiceId: string, pageId: string, status: "approved" | "draft" | "archived"): Promise<void> {
   const db = createAdminClient();
   const { data: row } = await db.from("landing_pages").select("content").eq("id", pageId).eq("practice_id", practiceId).single();
   if (!row) throw new Error("Page not found.");
@@ -213,8 +217,10 @@ export async function setLandingStatus(practiceId: string, pageId: string, userI
       await db.from("landing_pages").update({ compliance, compliance_passed: false }).eq("id", pageId);
       throw new Error(compliance.findings.find((f) => f.severity === "block")?.message ?? "The page needs changes first.");
     }
-    const { error } = await db.from("landing_pages").update({ compliance, compliance_passed: true, status, approved_by: userId }).eq("id", pageId);
-    if (error) throw new Error(error.message.replace(/^.*?: /, ""));
+    await db.from("landing_pages").update({ compliance, compliance_passed: true }).eq("id", pageId);
+    // Runs as the signed-in person: the database checks the role, the notice and any signature.
+    const { error } = await (await createClient()).rpc("approve_landing_page", { p_page_id: pageId });
+    if (error) throw new Error(plain(error.message));
     return;
   }
   const { error } = await db.from("landing_pages").update({ status }).eq("id", pageId);

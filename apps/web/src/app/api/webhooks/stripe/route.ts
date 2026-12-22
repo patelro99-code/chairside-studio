@@ -18,8 +18,11 @@ export async function POST(req: Request) {
   const event = JSON.parse(raw) as {
     id: string;
     type: string;
+    livemode?: boolean;
     data: { object: Record<string, unknown> & { metadata?: Record<string, string>; subscription_details?: { metadata?: Record<string, string> } } };
   };
+  // Test mode only: a real charge must never change an account until Arc's owner says so.
+  if (event.livemode !== false) return new NextResponse("Live events aren't accepted", { status: 400 });
   const obj = event.data.object;
   const practiceId =
     obj.metadata?.practice_id ?? (obj.client_reference_id as string | undefined) ?? obj.subscription_details?.metadata?.practice_id ?? (obj.parent as { subscription_details?: { metadata?: Record<string, string> } } | undefined)?.subscription_details?.metadata?.practice_id;

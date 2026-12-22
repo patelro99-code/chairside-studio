@@ -13,6 +13,9 @@ export interface CardItem {
   topic: string;
   status: string;
   passed: boolean;
+  rating: "green" | "amber" | "red" | null;
+  /** Clinical claim, patient case or offer: only the owner or a clinician can approve. */
+  needsClinician: boolean;
   blocker: string | null;
   plannedFor: string | null;
   scheduledFor: string | null;
@@ -32,7 +35,7 @@ export interface CardItem {
 
 const SCHEDULABLE = ["social_post", "carousel", "story"];
 
-export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEditor = false }: { practiceId: string; item: CardItem; canApprove: boolean; editors: EditorConfig; autoOpenEditor?: boolean }) {
+export function AssetCard({ practiceId, item, canApprove, isClinical, editors, autoOpenEditor = false }: { practiceId: string; item: CardItem; canApprove: boolean; isClinical: boolean; editors: EditorConfig; autoOpenEditor?: boolean }) {
   const router = useRouter();
   const [menu, setMenu] = useState(false);
   const [mode, setMode] = useState<"idle" | "tweak" | "download">("idle");
@@ -66,7 +69,7 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
 
   const primary = approved
     ? { label: "Download", onClick: () => setMode(mode === "download" ? "idle" : "download") }
-    : canApprove
+    : canApprove && item.passed && (item.rating === "green" || item.rating === null) && (isClinical || !item.needsClinician)
       ? { label: SCHEDULABLE.includes(item.format) ? "Approve & schedule" : "Approve", onClick: approve }
       : null;
 
@@ -84,7 +87,7 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
         <div className="min-w-0">
           <p className="line-clamp-2 text-[15px] font-medium leading-snug">{item.topic}</p>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate/80">
-            <span className={`h-1.5 w-1.5 rounded-full ${approved ? "bg-ok" : item.passed ? "bg-gold-deep" : "bg-warn"}`} />
+            <span className={`h-1.5 w-1.5 rounded-full ${approved ? "bg-ok" : !item.passed || item.rating === "red" ? "bg-bad" : item.rating === "amber" ? "bg-warn" : "bg-gold-deep"}`} />
             {item.formatLabel}
             {item.editedVia ? ` · edited in ${item.editedVia === "canva" ? "Canva" : "Adobe Express"}` : ""}
             {when ? ` · ${new Date(when).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}` : ""}
@@ -96,6 +99,12 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
               {pending ? "…" : primary.label}
             </button>
           )}
+          {!approved && (!item.passed || item.rating === "amber" || item.rating === "red") && (
+            <Link href={`${item.detailsHref}#notice`} className={`inline-flex h-8 items-center rounded-full px-3.5 text-xs font-medium ring-1 ${item.rating === "amber" && item.passed ? "text-warn ring-warn/40" : "text-bad ring-bad/40"}`}>
+              {!item.passed ? "Must change" : item.rating === "red" ? "Red notice" : "Amber notice"}
+            </Link>
+          )}
+          {!approved && item.passed && item.rating === "green" && item.needsClinician && !isClinical && <span className="text-xs text-slate/80">Waiting for the owner or a clinician</span>}
           <button onClick={() => setMenu((m) => !m)} aria-label="More actions" aria-expanded={menu} className="grid h-8 w-8 place-items-center rounded-full text-slate/80 hover:bg-parchment hover:text-ink">
             ⋯
           </button>
@@ -104,7 +113,6 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
               {[
                 ["Edit design", () => setEditing(true)],
                 ["Tweak with a prompt", () => setMode("tweak")],
-                ...(!approved ? ([["Download", () => setMode("download")]] as const) : []),
               ].map(([label, fn]) => (
                 <button key={label as string} onClick={() => { setMenu(false); (fn as () => void)(); }} className="block w-full rounded-xl px-3 py-2 text-left hover:bg-parchment">
                   {label as string}
@@ -178,7 +186,7 @@ export function AssetCard({ practiceId, item, canApprove, editors, autoOpenEdito
       )}
       {disclosure && (
         <div className="mt-3 flex items-center gap-3 rounded-2xl bg-warn-soft p-3 text-xs text-ink">
-          <span className="flex-1">Is the GDC / NHS disclosure line still visible after editing?</span>
+          <span className="flex-1">It was finished outside Arc, so Arc can&apos;t read it. Have you read every word, and are the practice details still visible?</span>
           <button
             disabled={pending}
             onClick={() =>

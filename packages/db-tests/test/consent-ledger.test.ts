@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { asRole, freshDb, MIGRATIONS_DIR, seedTwoPractices, type Who } from "./helpers";
+import { approvedItem, asRole, freshDb, MIGRATIONS_DIR, seedTwoPractices, type Who } from "./helpers";
 
 let db: PGlite;
 let as: ReturnType<typeof asRole>;
@@ -42,7 +42,7 @@ const allows = async (caseId: string, channel: string | null, at = "now") =>
 const state = async (caseId: string, at = "now") => (await one<{ s: { active: boolean; state: string } }>(`select private.case_consent($1, $2::timestamptz) as s`, [caseId, at])).s;
 
 async function itemAndPost(caseId: string, format = "carousel", status = "queued") {
-  const item = (await one<{ id: string }>(`insert into public.content_items (practice_id, format, topic, engine, body, case_id, status, compliance_passed) values ($1, $2, 'Bonding', 'extractive', '{}', $3, 'approved', true) returning id`, [s.practiceA, format, caseId])).id;
+  const item = await approvedItem(db, s.ids.clinicianA, { practice: s.practiceA, format, caseId });
   const post = (await one<{ id: string }>(
     `insert into public.scheduled_posts (practice_id, content_item_id, platforms, caption, scheduled_for, provider, status, provider_post_id) values ($1, $2, '{instagram}', 'c', now() + interval '1 day', 'ayrshare', $3, 'ayr-' || gen_random_uuid()) returning id`,
     [s.practiceA, item, status],
@@ -233,7 +233,7 @@ describe("withdrawal and its effects", () => {
   it("sandbox posts (never left Chairside) are cancelled outright", async () => {
     const c = await newCase();
     await grant(c.id);
-    const item = (await one<{ id: string }>(`insert into public.content_items (practice_id, format, topic, engine, body, case_id, status, compliance_passed) values ($1, 'carousel', 'Bonding', 'extractive', '{}', $2, 'approved', true) returning id`, [s.practiceA, c.id])).id;
+    const item = await approvedItem(db, s.ids.clinicianA, { practice: s.practiceA, caseId: c.id });
     const post = (await one<{ id: string }>(`insert into public.scheduled_posts (practice_id, content_item_id, platforms, caption, scheduled_for, provider) values ($1, $2, '{instagram}', 'c', now() + interval '1 day', 'sandbox') returning id`, [s.practiceA, item])).id;
     await revoke(c.id);
     expect(await one(`select status from public.scheduled_posts where id = $1`, [post])).toEqual({ status: "cancelled" });
@@ -257,10 +257,14 @@ describe("withdrawal and its effects", () => {
       [s.practiceA, c.id, hex()],
     );
     // A post queued back when consent was valid (written directly; the trigger would refuse it now).
+    await db.query(`alter table public.content_items disable trigger content_items_zz_signoff`);
     const item = (await one<{ id: string }>(`insert into public.content_items (practice_id, format, topic, engine, body, case_id, status, compliance_passed) values ($1, 'carousel', 'Bonding', 'extractive', '{}', $2, 'approved', true) returning id`, [s.practiceA, c.id])).id;
+    await db.query(`alter table public.content_items enable trigger content_items_zz_signoff`);
     await db.query(`alter table public.scheduled_posts disable trigger scheduled_posts_consent`);
+    await db.query(`alter table public.scheduled_posts disable trigger scheduled_posts_approved`);
     await db.query(`insert into public.scheduled_posts (practice_id, content_item_id, platforms, caption, scheduled_for, provider) values ($1, $2, '{instagram}', 'c', now() + interval '1 day', 'sandbox')`, [s.practiceA, item]);
     await db.query(`alter table public.scheduled_posts enable trigger scheduled_posts_consent`);
+    await db.query(`alter table public.scheduled_posts enable trigger scheduled_posts_approved`);
     const first = await one<{ r: { cases: number } }>(`select public.sweep_expired_consent() as r`);
     expect(first.r.cases).toBeGreaterThanOrEqual(1);
     expect(await one(`select status from public.scheduled_posts where content_item_id = $1`, [item])).toEqual({ status: "cancelled" });

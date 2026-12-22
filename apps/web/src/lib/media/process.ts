@@ -141,7 +141,7 @@ export async function saveEdit(assetId: string, rawRecipe: unknown): Promise<{ f
   const base = `${a.practice_id}/${a.id}`;
   await upload(db, "clinical-media", `${base}-edited-${stamp}.jpg`, edited.bytes, "image/jpeg");
   await upload(db, "clinical-media", `${base}-thumb.jpg`, thumb, "image/jpeg");
-  const face = await detectFaces(edited.bytes);
+  const face = await detectFaces(edited.bytes, a.practice_id);
   await db
     .from("media_assets")
     .update({

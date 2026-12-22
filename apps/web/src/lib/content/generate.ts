@@ -18,6 +18,7 @@ import {
   type Region,
   type SourcePassage,
 } from "@chairside/content";
+import { spend } from "@/lib/ai-spend";
 import { searchKnowledgeBase } from "@/lib/kb/pipeline";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadPracticeBits, runCompliance } from "./context";
@@ -42,8 +43,12 @@ export async function draftBody(p: {
   voice: Record<string, unknown>;
   seed: string;
   callToAction?: string;
+  /** Whose allowance and cost ceiling pays for the AI call. At the ceiling, drafts come from the built-in library. */
+  practiceId: string;
+  userId?: string | null;
 }): Promise<{ body: ContentBody; engine: Engine; citations: Citation[]; category: Category }> {
   const category = p.category ?? classifyTopic(p.topic);
+  const write = (pr: { system: string; user: string }) => spend({ practiceId: p.practiceId, kind: "text", provider: "bedrock", cost: "text", actor: p.userId }, () => completeJson(pr.system, pr.user));
   let matches: Awaited<ReturnType<typeof searchKnowledgeBase>> = [];
   try {
     matches = await searchKnowledgeBase(p.topic, { matchCount: 6, minSimilarity: llmConfigured() ? 0.35 : 0.3 });
@@ -72,7 +77,7 @@ export async function draftBody(p: {
     if (llmConfigured()) {
       try {
         const pr = buildPrompt(req);
-        return { body: parseDraft(await completeJson(pr.system, pr.user), p.format), engine: "bedrock", citations: citationsFrom(sources), category };
+        return { body: parseDraft(await write(pr), p.format), engine: "bedrock", citations: citationsFrom(sources), category };
       } catch (err) {
         console.error("Tier 1 LLM failed", (err as Error).message);
       }
@@ -87,7 +92,7 @@ export async function draftBody(p: {
   if (llmConfigured()) {
     try {
       const pr = generalPrompt({ format: p.format, topic: p.topic, practiceName: p.practiceName });
-      return { body: parseDraft(await completeJson(pr.system, pr.user), p.format), engine: "bedrock_general", citations: [], category };
+      return { body: parseDraft(await write(pr), p.format), engine: "bedrock_general", citations: [], category };
     } catch (err) {
       console.error("Tier 2 LLM failed, using library", (err as Error).message);
     }
@@ -143,6 +148,8 @@ export async function generateContent(input: GenerateInput): Promise<string> {
     voice: (brand.tone_of_voice ?? {}) as Record<string, unknown>,
     seed: input.seed ?? `${input.practiceId}:${Date.now()}`,
     callToAction: input.callToAction,
+    practiceId: input.practiceId,
+    userId: input.userId,
   });
 
   let body = scrubInternalRefs(drafted);

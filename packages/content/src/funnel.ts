@@ -3,6 +3,7 @@
  * Everything a patient sees here is fixed, approved text. Nothing is generated per visitor.
  * The lists below mirror check constraints in supabase/migrations/20261214002700_enquiries.sql.
  */
+import { compliantText, type Region } from "./compliance";
 import type { CaseType } from "./classify";
 
 export const TREATMENTS = {
@@ -239,6 +240,18 @@ export function landingPageDraft(p: LandingDraftInput): LandingContent {
 
 export function landingText(c: LandingContent): string {
   return [c.headline, c.intro, ...c.sections.flatMap((s) => [s.heading, s.body]), ...c.faqs.flatMap((f) => [f.q, f.a]), c.cta].join("\n");
+}
+
+/** "Switch wording" for a treatment page: flagged sentences become their compliant versions. */
+export function compliantLanding(c: LandingContent, region: Region): LandingContent {
+  const fix = (s: string, max: number) => compliantText(s, region).slice(0, max);
+  return {
+    headline: fix(c.headline, 120) || c.headline,
+    intro: fix(c.intro, 1200),
+    sections: c.sections.map((s) => ({ heading: fix(s.heading, 120), body: fix(s.body, 2000) })),
+    faqs: c.faqs.map((f) => ({ q: fix(f.q, 200), a: fix(f.a, 1200) })),
+    cta: fix(c.cta, 160),
+  };
 }
 
 /** The four beats every treatment page must keep (checked again before approval). */

@@ -13,25 +13,24 @@ const SWITCHES: Array<{ key: Exclude<keyof LabelSettings, "custom">; title: stri
   { key: "madeWithAi", title: "“Made with AI.”", hint: "On anything written, drawn, voiced or filmed by AI." },
 ];
 
-const REGIONS: Array<[string, string]> = [
-  ["global", "Worldwide (no regional suggestions)"],
+const REGIONS: Record<string, string> = Object.fromEntries([
+  ["global", "Not set"],
   ["uk", "United Kingdom"],
   ["eu", "Europe / Portugal"],
   ["us", "United States"],
   ["br", "Brazil"],
   ["au", "Australia"],
-];
+]);
 
 export function LabelsForm({ practiceId, practiceName, initial, region }: { practiceId: string; practiceName: string; initial: LabelSettings; region: string }) {
   const [s, setS] = useState<LabelSettings>(initial);
-  const [r, setR] = useState(region);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const preview = useMemo(
     () =>
       composeLabels(s, {
         practiceName,
-        region: r,
+        region,
         nhsStatus: "mixed",
         registrations: [{ name: "Dr A Example", registration: "123456" }],
         patientImage: true,
@@ -40,7 +39,7 @@ export function LabelsForm({ practiceId, practiceName, initial, region }: { prac
         illustrative: true,
         aiMade: true,
       }),
-    [s, r, practiceName],
+    [s, region, practiceName],
   );
 
   return (
@@ -49,7 +48,7 @@ export function LabelsForm({ practiceId, practiceName, initial, region }: { prac
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const res = await saveLabels(practiceId, s, r);
+          const res = await saveLabels(practiceId, s);
           setMsg({ ok: res.ok, text: res.message });
         });
       }}
@@ -88,14 +87,10 @@ export function LabelsForm({ practiceId, practiceName, initial, region }: { prac
 
       <section>
         <h2 className="font-display text-2xl font-light">Where you practise</h2>
-        <p className="mt-2 text-sm text-slate">Arc shows local advertising tips as suggestions you can ignore. Nothing is ever blocked by them.</p>
-        <select value={r} onChange={(e) => setR(e.target.value)} className="mt-4 h-11 rounded-full border border-line bg-white px-4 text-sm">
-          {REGIONS.map(([k, label]) => (
-            <option key={k} value={k}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <p className="mt-2 text-sm text-slate">
+          <span className="font-medium text-ink">{REGIONS[region] ?? region}</span>. Arc checks your designs against this country&apos;s advertising rules.{" "}
+          {region === "global" ? "Until your country is set, clinical content and offers carry an amber notice, because Arc can't tell you which rules apply. " : ""}Only Arc can change it, because it changes which rules apply. Contact us if it&apos;s wrong.
+        </p>
       </section>
 
       <div className="flex flex-wrap items-center gap-4 border-t border-line pt-6">

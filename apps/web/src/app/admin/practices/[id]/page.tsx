@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSuperAdmin } from "@/lib/auth";
 import { ROLE_LABEL, type PracticeRole } from "@/lib/practice";
+import { aiAllowanceFor } from "@/lib/ai-spend";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { practiceValue } from "@/lib/value";
 import { BillingControls } from "./billing-panel";
@@ -33,6 +34,8 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
     admin.from("clinical_cases").select("id", { count: "exact", head: true }).eq("practice_id", id).eq("status", "ready"),
   ]);
 
+  const [{ data: bill }, ai] = await Promise.all([admin.schema("billing").from("practice_billing").select("state, plan, trial_ends_at, pilot_ends_at, ai_ceiling_pence").eq("practice_id", id).maybeSingle(), aiAllowanceFor(id)]);
+
   const userIds = (members ?? []).map((m) => m.user_id);
   const emails = new Map<string, string>();
   for (const uid of userIds) {
@@ -62,13 +65,18 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
       <section className="rounded-xl border border-line bg-enamel p-5">
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div>
-            <h2 className="font-semibold">Day-30 value summary</h2>
+            <h2 className="font-semibold">Value summary</h2>
             <p className="text-sm text-slate">
-              Day {v.daysInPilot} · {b?.state?.replace(/_/g, " ")} · eligible {b?.eligible_at ? new Date(b.eligible_at).toLocaleDateString("en-GB") : "–"}
+              Day {v.daysInPilot} · {b?.state?.replace(/_/g, " ")}
               {v.healthy ? " · healthy adoption" : " · low adoption"}
             </p>
           </div>
-          {b && <BillingControls practiceId={practice.id} state={b.state} eligible={!!b.eligible_at && new Date(b.eligible_at) <= new Date()} pro={(b as { plan?: string }).plan === "studio_pro"} />}
+          {b && <BillingControls
+              practiceId={practice.id}
+              today={new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date())}
+              pro={bill?.plan === "studio_pro"}
+              facts={{ state: bill?.state ?? b.state, trialEndsAt: bill?.trial_ends_at ?? null, pilotEndsAt: bill?.pilot_ends_at ?? null, ceiling: bill?.ai_ceiling_pence ?? null, defaultCeiling: ai.ceiling_pence, spent: ai.spent_pence, region: practice.region }}
+            />}
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
           {[
@@ -93,7 +101,7 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
         </dl>
         <p className="mt-3 text-xs text-slate/80">
           Hours saved assumes typical hands-on minutes per approved asset:{" "}
-          {Object.entries(value.assumptions).map(([f, m]) => `${f.replace("_", " ")} ${m}`).join(", ")}. Practices never see this panel or any pricing until you switch on the paywall.
+          {Object.entries(value.assumptions).map(([f, m]) => `${f.replace("_", " ")} ${m}`).join(", ")}. Practices never see this panel.
         </p>
       </section>
 

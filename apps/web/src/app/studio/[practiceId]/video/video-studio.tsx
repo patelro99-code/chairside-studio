@@ -144,7 +144,7 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
   const words = [quote, title, treatment, ...captions.map((c) => c.text)].join(" ").trim();
   useEffect(() => {
     if (!words) return setIssues([]);
-    const h = setTimeout(() => checkWordsAction(practiceId, words).then(setIssues).catch(() => {}), 500);
+    const h = setTimeout(() => checkWordsAction(practiceId, words, subject === "patient").then(setIssues).catch(() => {}), 500);
     return () => clearTimeout(h);
   }, [words, practiceId]);
 
@@ -640,7 +640,7 @@ function DesignMaker({ practiceId, designs, focus, brand, voice, aiVideo }: { pr
   async function makeVoice() {
     setVoIssue(null);
     setBusy("Recording the voiceover…");
-    const r = await voiceoverAction(practiceId, script);
+    const r = await voiceoverAction(practiceId, d!.id);
     setBusy(null);
     if (r.ok && r.url) setVoUrl(r.url);
     else setVoIssue(r.message);
@@ -759,7 +759,8 @@ function DesignMaker({ practiceId, designs, focus, brand, voice, aiVideo }: { pr
                 <p className="mt-1 text-slate/80">Voiceovers aren&apos;t switched on yet. The owner can add an ElevenLabs key in Automations &amp; keys.</p>
               ) : (
                 <>
-                  <textarea value={script} onChange={(e) => setScript(e.target.value)} rows={4} maxLength={1200} className="mt-2 w-full px-3 py-2" placeholder="What should the voice say?" />
+                  <p className="mt-2 max-h-32 overflow-y-auto rounded-xl bg-surface px-3 py-2 text-slate ring-1 ring-line">{script}</p>
+                  <p className="mt-1 text-xs text-slate/80">These are the approved words. To change them, edit the design and approve it again.</p>
                   <div className="mt-2 flex items-center justify-between">
                     <span className="text-xs text-slate/80">{voice.limit - voice.used} left this month</span>
                     <button onClick={makeVoice} disabled={Boolean(busy) || script.trim().length < 5} className="rounded-full bg-ink px-4 py-2 text-surface disabled:opacity-40">
@@ -783,7 +784,6 @@ function DesignMaker({ practiceId, designs, focus, brand, voice, aiVideo }: { pr
 
             <CaptionVideo key={d.id} practiceId={practiceId} design={d} script={script} voUrl={voUrl} music={music} brand={brand} quota={aiVideo} />
 
-            {!d.approved && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">This design isn&apos;t approved yet, so the file is marked DRAFT. Approve it in the Studio before posting.</p>}
             <button onClick={make} disabled={Boolean(busy)} className="w-full rounded-full bg-accent px-6 py-3.5 text-base font-semibold text-ink hover:brightness-110 disabled:opacity-40">
               {busy ?? "Make video"}
             </button>
@@ -837,7 +837,7 @@ function CaptionVideo({ practiceId, design, script, voUrl, music, brand, quota }
     setResult(null);
     setUrls({});
     setBusy("Starting…");
-    const r = await captionClipsAction(practiceId, words, scenes, !design.landscape, brand.practiceName);
+    const r = await captionClipsAction(practiceId, design.id, scenes, !design.landscape, brand.practiceName);
     setBusy(null);
     if (r.ok && r.ids) setIds(r.ids);
     else setFailed(r.message);

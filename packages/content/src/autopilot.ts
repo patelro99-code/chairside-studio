@@ -17,6 +17,8 @@ export interface AutopilotInputs {
   /** Result of the automated face check on the processed photo (null = no automated check available). */
   facesDetected: number | null;
   compliancePassed: boolean;
+  /** Every design is rated green and needs no named approver (no patient case, clinical claim or offer). */
+  greenAndNonClinical: boolean;
   socialConnected: boolean;
 }
 
@@ -29,8 +31,8 @@ export interface AutopilotDecision {
 
 /**
  * Full Autopilot only acts without a human when an automated face check has
- * cleared the photo (or it is a synthetic sample) and every compliance rule
- * passes. Everything else waits in the feed for one tap.
+ * cleared the photo (or it is a synthetic sample) and every design is green and
+ * non-clinical. Everything else waits for a named person. The database enforces the same rule.
  */
 export function decideAutopilot(i: AutopilotInputs): AutopilotDecision {
   const imageCleared = i.syntheticSample || i.facesDetected === 0;
@@ -47,6 +49,9 @@ export function decideAutopilot(i: AutopilotInputs): AutopilotDecision {
   }
   if (!i.compliancePassed) {
     return { autoConfirmAnonymised: true, autoApprove: false, autoSchedule: false, reason: "Held for review: a compliance check needs your attention." };
+  }
+  if (!i.greenAndNonClinical) {
+    return { autoConfirmAnonymised: true, autoApprove: false, autoSchedule: false, reason: "Held for review: clinical content, offers and flagged wording need the owner or a clinician." };
   }
   return { autoConfirmAnonymised: true, autoApprove: true, autoSchedule: true, reason: i.socialConnected ? "Approved and scheduled automatically." : "Approved and queued automatically (simulated until social accounts are connected)." };
 }
