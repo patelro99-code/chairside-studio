@@ -31,23 +31,23 @@ export async function newTreatmentPage(practiceId: string, treatment: Treatment)
   redirect(`/studio/${practiceId}/enquiries/pages/${id}`);
 }
 
-export async function saveTreatmentPage(practiceId: string, pageId: string, content: unknown): Promise<Result & { findings?: Array<{ severity: string; message: string; fix?: string }> }> {
+export async function saveTreatmentPage(practiceId: string, pageId: string, content: unknown): Promise<Result & { findings?: Array<{ severity: string; message: string; fix?: string; rating?: string }> }> {
   await requirePracticeRole(practiceId, [...TEAM]);
   if (!uuid.safeParse(pageId).success) return { ok: false, message: "Page not found." };
   try {
     const c = await saveLandingDraft(practiceId, pageId, content);
     revalidatePath(`/studio/${practiceId}/enquiries/pages/${pageId}`);
-    return { ok: true, message: c.passed ? "Saved. Ready for a clinician to approve." : "Saved, with changes needed before approval.", findings: c.findings };
+    return { ok: true, message: `Saved. ${c.summary}`, findings: c.findings };
   } catch (e) {
     return { ok: false, message: (e as Error).message };
   }
 }
 
 export async function setTreatmentPageStatus(practiceId: string, pageId: string, status: "approved" | "draft" | "archived"): Promise<Result> {
-  const { userId } = await requirePracticeRole(practiceId, [...TEAM]);
+  await requirePracticeRole(practiceId, status === "approved" ? ["owner", "clinician"] : [...TEAM]);
   if (!uuid.safeParse(pageId).success) return { ok: false, message: "Page not found." };
   try {
-    await setLandingStatus(practiceId, pageId, userId, status);
+    await setLandingStatus(practiceId, pageId, status);
   } catch (e) {
     return { ok: false, message: (e as Error).message };
   }

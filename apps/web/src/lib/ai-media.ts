@@ -1,13 +1,15 @@
 import "server-only";
-import { aiAllowance, type AiKind } from "@chairside/content";
-import { createAdminClient } from "@/lib/supabase/admin";
+import type { AiKind } from "@chairside/content";
+import { aiAllowanceFor, AiUnavailable } from "@/lib/ai-spend";
+
+export { AiUnavailable };
 
 /**
  * Paid AI media providers, each behind its own switch so nothing is charged until the owner opts in:
  * - Image edits ("Nano Banana", Google Gemini image) and generation: Vercel AI Gateway, AI_IMAGES_ENABLED=1
  * - Photo → video: Runway, RUNWAYML_API_SECRET
  * - Voiceover: ElevenLabs, ELEVENLABS_API_KEY
- * Every call is metered in ai_usage against the plan's monthly allowance.
+ * Callers wrap each one in `spend` (lib/ai-spend), which enforces the allowance and the monthly cost ceiling.
  */
 
 export const providers = () => ({
@@ -21,35 +23,11 @@ const RUNWAY_MODEL = () => process.env.RUNWAY_MODEL?.trim() || "gen4_turbo";
 const RUNWAY = "https://api.dev.runwayml.com/v1";
 const VOICE = () => process.env.ELEVENLABS_VOICE_ID?.trim() || "JBFqnCBsd6RMkjVDRZzb";
 
-function monthStartUtc(): string {
-  const n = new Date();
-  return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1) - 3600_000).toISOString();
-}
-
+/** What each allowance has left this month, from Arc's settings. */
 export async function allowanceFor(practiceId: string): Promise<Record<AiKind, { limit: number; used: number }>> {
-  const db = createAdminClient();
-  const [{ data: bill }, { data: rows }] = await Promise.all([
-    db.schema("billing").from("practice_billing").select("plan, state").eq("practice_id", practiceId).maybeSingle(),
-    db.from("ai_usage").select("kind, units").eq("practice_id", practiceId).gte("created_at", monthStartUtc()),
-  ]);
-  const plan = "studio_pro" as const; // free app: every practice gets every feature (monthly cost caps still apply)
-  const paying = ["conversion_required", "paid_active", "past_due"].includes((bill?.state as string | undefined) ?? "");
-  const limits = aiAllowance(plan, !paying);
-  const used: Record<string, number> = {};
-  for (const r of rows ?? []) used[r.kind as string] = (used[r.kind as string] ?? 0) + (r.units as number);
-  return Object.fromEntries((Object.keys(limits) as AiKind[]).map((k) => [k, { limit: limits[k], used: used[k] ?? 0 }])) as Record<AiKind, { limit: number; used: number }>;
-}
-
-export class AiUnavailable extends Error {}
-
-export async function assertAllowance(practiceId: string, kind: AiKind) {
-  const a = (await allowanceFor(practiceId))[kind];
-  if (a.limit === 0) throw new AiUnavailable("This is a Studio Pro feature.");
-  if (a.used >= a.limit) throw new AiUnavailable(`You've used this month's ${a.limit} ${kind.replace("_", " ")}s. It resets on the 1st.`);
-}
-
-export async function recordUsage(practiceId: string, kind: AiKind, provider: "ai_gateway" | "runway" | "elevenlabs", actor: string | null, ref: string | null, units = 1) {
-  await createAdminClient().from("ai_usage").insert({ practice_id: practiceId, kind, provider, units, actor, ref });
+  const a = await aiAllowanceFor(practiceId);
+  const kinds: AiKind[] = ["image_edit", "image_gen", "video_gen", "voiceover"];
+  return Object.fromEntries(kinds.map((k) => [k, { limit: Number(a.limits[k] ?? 0), used: Number(a.used[k] ?? 0) }])) as Record<AiKind, { limit: number; used: number }>;
 }
 
 /* ---------------- Image edit (Nano Banana via AI Gateway) ---------------- */

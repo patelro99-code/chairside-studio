@@ -95,9 +95,27 @@ describe("2. editing an approved draft cancels its approval", () => {
     await post(s.practiceA, id, "Approved words");
     await expect(server(`update public.scheduled_posts set caption = 'Different words' where content_item_id = $1`, [id])).rejects.toThrow(/caption must be the approved one/);
   });
+  it("a new version of a photo cancels approval of the designs that use it", async () => {
+    const a = await one<{ id: string }>(`insert into public.media_assets (practice_id, source, status, tags, anonymisation_status, original_path, kind) values ($1, 'upload', 'ready', '{team_lifestyle}', 'confirmed', 'x', 'other') returning id`, [s.practiceA]);
+    const team = await draftItem(db, { practice: s.practiceA, media: [a.id] });
+    await expect(server(`update public.content_items set status = 'approved' where id = $1`, [team])).rejects.toThrow(/named person/);
+    const id = await approvedItem(db, s.ids.ownerA, { practice: s.practiceA, media: [a.id] });
+    await server(`insert into public.media_derivatives (practice_id, asset_id, kind, storage_path, bytes, recipe) values ($1, $2, 'styled', 'y', 1, '{"locked": false}')`, [s.practiceA, a.id]);
+    expect(await status(id)).toBe("draft");
+  });
+  it("marketing can't relabel a patient photo as a team photo to skip sign-off", async () => {
+    const a = await one<{ id: string }>(`insert into public.media_assets (practice_id, source, status, anonymisation_status, original_path) values ($1, 'upload', 'ready', 'confirmed', 'x') returning id`, [s.practiceA]);
+    await asPerson(db, s.ids.marketingA, `update public.media_assets set tags = '{team_lifestyle}' where id = $1`, [a.id]).catch(() => null);
+    expect((await one<{ tags: string[] }>(`select tags from public.media_assets where id = $1`, [a.id])).tags).toEqual([]);
+    const id = await draftItem(db, { practice: s.practiceA, media: [a.id], signoff: [] });
+    await expect(server(`update public.content_items set status = 'approved' where id = $1`, [id])).rejects.toThrow(/named owner or clinician/);
+  });
   it("changing the practice's country cancels approvals", async () => {
     const id = await approvedItem(db, s.ids.ownerB, { practice: s.practiceB });
     await expect(asPerson(db, s.ids.ownerB, `select public.admin_set_practice_region($1, 'au')`, [s.practiceB])).rejects.toThrow(/Only Arc's owner/);
+    await expect(server(`update public.practices set region = 'global' where id = $1`, [s.practiceB])).rejects.toThrow(/Only Arc's owner/);
+    await asPerson(db, s.ids.ownerB, `update public.practices set region = 'global' where id = $1`, [s.practiceB]).catch(() => null);
+    expect((await one<{ region: string }>(`select region from public.practices where id = $1`, [s.practiceB])).region).toBe("uk");
     await asPerson(db, s.ids.admin, `select public.admin_set_practice_region($1, 'au')`, [s.practiceB]);
     expect(await status(id)).toBe("draft");
     await asPerson(db, s.ids.admin, `select public.admin_set_practice_region($1, 'uk')`, [s.practiceB]);

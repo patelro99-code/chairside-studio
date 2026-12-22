@@ -22,7 +22,7 @@ const ctx = {
   usesPatientImage: true,
   isBeforeAfter: false,
   identifiableImage: false,
-  consentRecorded: false,
+  consentRecorded: true,
   mentionsPrice: false,
 };
 
@@ -68,7 +68,7 @@ describe("Tier 2 evidence library", () => {
 });
 
 describe("autopilot decisions", () => {
-  const base = { mode: "full" as const, syntheticSample: false, facesDetected: 0, compliancePassed: true, socialConnected: true };
+  const base = { mode: "full" as const, syntheticSample: false, facesDetected: 0, compliancePassed: true, greenAndNonClinical: true, socialConnected: true };
 
   it("one-tap mode never acts alone", () => {
     expect(decideAutopilot({ ...base, mode: "one_tap" })).toMatchObject({ autoApprove: false, autoSchedule: false, autoConfirmAnonymised: false });
@@ -78,6 +78,7 @@ describe("autopilot decisions", () => {
     expect(decideAutopilot({ ...base, facesDetected: null })).toMatchObject({ autoApprove: false, autoConfirmAnonymised: false });
     expect(decideAutopilot({ ...base, facesDetected: 2 }).reason).toMatch(/2 face/);
     expect(decideAutopilot({ ...base, compliancePassed: false })).toMatchObject({ autoApprove: false, autoConfirmAnonymised: true });
+    expect(decideAutopilot({ ...base, greenAndNonClinical: false })).toMatchObject({ autoApprove: false, autoSchedule: false });
     expect(decideAutopilot({ ...base, facesDetected: null, syntheticSample: true, socialConnected: false })).toMatchObject({ autoApprove: true, reason: expect.stringMatching(/simulated/) });
   });
   it("bundle covers social, story, TV and print", () => {

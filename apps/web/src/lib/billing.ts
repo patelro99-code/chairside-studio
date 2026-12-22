@@ -3,15 +3,21 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 /**
- * Stripe via its REST API (no SDK dependency). Live with STRIPE_SECRET_KEY +
- * STRIPE_PRICE_ID (+ STRIPE_WEBHOOK_SECRET for the webhook). In sandbox the
- * practice sees a clearly labelled "simulated checkout"; nothing is charged.
+ * Stripe via its REST API (no SDK dependency), in TEST MODE ONLY. It needs STRIPE_SECRET_KEY (a test
+ * key) + STRIPE_PRICE_ID (+ STRIPE_WEBHOOK_SECRET for the webhook). A live key is refused here, and the
+ * database setting has no 'live' value, so real charges need a deliberate code and database change.
  */
+export const isTestKey = (k: string | undefined) => /^(sk|rk)_test_/.test(k?.trim() ?? "");
+
 export function stripeConfigured(): boolean {
-  return Boolean(process.env.STRIPE_SECRET_KEY?.trim() && process.env.STRIPE_PRICE_ID?.trim());
+  return isTestKey(process.env.STRIPE_SECRET_KEY) && Boolean(process.env.STRIPE_PRICE_ID?.trim());
 }
 
-export const PRICE_LABEL = "£100 per month";
+export interface Price {
+  pence: number;
+  currency: string;
+}
+export const priceLabel = (p: Price) => `${new Intl.NumberFormat("en-GB", { style: "currency", currency: p.currency, minimumFractionDigits: p.pence % 100 ? 2 : 0 }).format(p.pence / 100)} per month`;
 
 async function stripe<T>(path: string, form: Record<string, string>): Promise<T> {
   const res = await fetch(`https://api.stripe.com/v1${path}`, {
@@ -28,15 +34,19 @@ export interface WorkspaceFlags {
   show_billing: boolean;
   access: "full" | "paywall" | "read_only";
   billing_state: string | null;
-  /** Studio Pro entitlement (external editors). Never a price. */
+  /** Canva and Adobe Express editing: included for every practice with access. */
   pro: boolean;
+  trial_ends_at: string | null;
+  /** Null whenever prices are hidden: always during a pilot, and for everyone until Arc's owner turns them on. */
+  price: Price | null;
 }
 
 export async function workspaceFlags(practiceId: string): Promise<WorkspaceFlags> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("workspace_flags", { p_practice_id: practiceId });
-  // Arc is free to use: every practice gets full access and every feature, whatever its billing record says.
-  return { ...((data as Partial<WorkspaceFlags>) ?? {}), show_billing: false, access: "full", billing_state: (data as Partial<WorkspaceFlags> | null)?.billing_state ?? null, pro: true };
+  const f = data as Partial<WorkspaceFlags> | null;
+  // If the check itself fails, nothing is unlocked and no price is shown.
+  return { show_billing: f?.show_billing ?? false, access: f?.access ?? "read_only", billing_state: f?.billing_state ?? null, pro: f?.access === "full", trial_ends_at: f?.trial_ends_at ?? null, price: f?.price ?? null };
 }
 
 /** Studio Pro is offered at conversion only when its Stripe price exists. */
@@ -45,8 +55,19 @@ export function proAvailable(): boolean {
 }
 export const PRO_PRICE_LABEL = process.env.STUDIO_PRO_PRICE_LABEL?.trim() || null;
 
-export async function checkoutUrl(p: { practiceId: string; email: string | null; returnBase: string; plan?: "studio" | "studio_pro" }): Promise<string> {
+/** The Stripe price must match Arc's own setting, so nobody is shown one price and charged another. */
+async function assertPriceMatches(priceId: string, price: Price) {
+  const res = await fetch(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}`, { headers: { authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}` } });
+  const p = (await res.json().catch(() => ({}))) as { unit_amount?: number; currency?: string; livemode?: boolean; recurring?: { interval?: string; interval_count?: number } };
+  if (!res.ok || p.livemode !== false || p.unit_amount !== price.pence || p.currency?.toUpperCase() !== price.currency || p.recurring?.interval !== "month" || p.recurring.interval_count !== 1) {
+    throw new Error("The Stripe price doesn't match the price in Arc's settings.");
+  }
+}
+
+export async function checkoutUrl(p: { price: Price; practiceId: string; email: string | null; returnBase: string; plan?: "studio" | "studio_pro" }): Promise<string> {
+  if (!stripeConfigured()) throw new Error("Stripe test mode isn't set up.");
   const plan = p.plan === "studio_pro" && proAvailable() ? "studio_pro" : "studio";
+  if (plan === "studio") await assertPriceMatches(process.env.STRIPE_PRICE_ID!, p.price);
   const db = createAdminClient();
   const { data: b } = await db.schema("billing").from("practice_billing").select("stripe_customer_id").eq("practice_id", p.practiceId).single();
   const form: Record<string, string> = {

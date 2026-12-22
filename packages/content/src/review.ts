@@ -1,5 +1,5 @@
 import { FULL_KIT, KIT_FORMAT_LABEL, type KitFormat } from "./kit";
-import type { ComplianceStatus } from "./compliance";
+import type { ComplianceStatus, Rating } from "./compliance";
 import type { ContentFormat } from "./formats";
 
 /**
@@ -15,6 +15,8 @@ export interface ReviewItem {
   status: string;
   compliancePassed: boolean;
   complianceStatus?: ComplianceStatus | null;
+  /** Legal notice rating; amber and red need editing, switching or the owner's signature. */
+  rating?: Rating | null;
   /** Explicit findings to show (rule messages + fixes). */
   blockers: number;
   scheduledFor: string | null;
@@ -30,7 +32,7 @@ export interface ReviewKit {
   openEditRequests: number;
 }
 
-export type Badge = "passed" | "needs_revision" | "needs_signoff";
+export type Badge = "passed" | "needs_revision" | "notice" | "needs_signoff";
 export type PrimaryAction = "approve" | "fix" | "download" | "wait" | "none";
 
 export interface KitTab {
@@ -51,18 +53,19 @@ export interface KitCardModel {
   needsClinician: boolean;
 }
 
-export function badgeFor(i: Pick<ReviewItem, "compliancePassed" | "complianceStatus">, clinical: boolean): Badge {
+export function badgeFor(i: Pick<ReviewItem, "compliancePassed" | "complianceStatus" | "rating">, clinical: boolean): Badge {
   if (!i.compliancePassed || i.complianceStatus === "needs_revision") return "needs_revision";
+  if (i.rating === "amber" || i.rating === "red") return "notice";
   if (i.complianceStatus === "needs_clinician_signoff" || (clinical && !i.complianceStatus)) return "needs_signoff";
   return "passed";
 }
 
-export const BADGE_LABEL: Record<Badge, string> = { passed: "Passed", needs_revision: "Needs revision", needs_signoff: "Needs clinician sign-off" };
+export const BADGE_LABEL: Record<Badge, string> = { passed: "Passed", needs_revision: "Needs revision", notice: "Legal notice", needs_signoff: "Needs clinician sign-off" };
 
 const ORDER: ContentFormat[] = [...FULL_KIT, "social_post"];
 const LABEL = (f: ContentFormat) => (KIT_FORMAT_LABEL as Record<string, string>)[f] ?? (f === "social_post" ? "Post" : f);
 
-const worst = (badges: Badge[]): Badge => (badges.includes("needs_revision") ? "needs_revision" : badges.includes("needs_signoff") ? "needs_signoff" : "passed");
+const worst = (badges: Badge[]): Badge => (badges.includes("needs_revision") ? "needs_revision" : badges.includes("notice") ? "notice" : badges.includes("needs_signoff") ? "needs_signoff" : "passed");
 
 export function kitCardModel(k: ReviewKit, viewer: { canApproveClinical: boolean }): KitCardModel {
   const live = k.items.filter((i) => i.status !== "dismissed" && i.status !== "archived");
@@ -73,20 +76,22 @@ export function kitCardModel(k: ReviewKit, viewer: { canApproveClinical: boolean
   }
   for (const i of live.filter((x) => !ORDER.includes(x.format))) tabs.push({ format: i.format, label: LABEL(i.format), itemIds: [i.id], badge: badgeFor(i, k.isClinical) });
 
-  const counts: Record<Badge, number> = { passed: 0, needs_revision: 0, needs_signoff: 0 };
+  const counts: Record<Badge, number> = { passed: 0, needs_revision: 0, notice: 0, needs_signoff: 0 };
   for (const i of live) counts[badgeFor(i, k.isClinical)]++;
   const approvedCount = live.filter((i) => i.status === "approved").length;
-  const needsClinician = k.isClinical && !viewer.canApproveClinical;
+  const needsClinician = !viewer.canApproveClinical && (k.isClinical || (counts.needs_signoff > 0 && counts.passed === 0));
+  // Not approvable in one tap: a protected rule is broken, or a legal notice is waiting for a decision.
+  const held = live.filter((i) => i.status !== "approved" && ["needs_revision", "notice"].includes(badgeFor(i, k.isClinical))).length;
 
   let primary: KitCardModel["primary"];
   if (k.status === "generating") primary = { action: "wait", label: "Generating…" };
   else if (k.status === "failed" || k.status === "archived") primary = { action: "none", label: k.status === "failed" ? "Couldn't generate" : "Archived" };
   else if (k.status === "approved" || k.status === "scheduled") primary = { action: "download", label: "Download pack" };
-  else if (counts.needs_revision > 0 && counts.needs_revision === live.length) primary = { action: "fix", label: "Fix to approve" };
+  else if (held > 0 && held === live.length) primary = { action: "fix", label: counts.notice ? "Deal with the notices to approve" : "Fix to approve" };
   // Everything that can be approved is: the pack (approved designs only) is the next step.
-  else if (approvedCount > 0 && approvedCount === live.length - live.filter((i) => badgeFor(i, k.isClinical) === "needs_revision" && i.status !== "approved").length) primary = { action: "download", label: "Download pack" };
+  else if (approvedCount > 0 && approvedCount === live.length - held) primary = { action: "download", label: "Download pack" };
   else if (needsClinician) primary = { action: "wait", label: "Waiting for a clinician" };
-  else primary = { action: "approve", label: counts.needs_revision ? `Approve ${live.length - counts.needs_revision} & schedule` : "Approve & schedule" };
+  else primary = { action: "approve", label: held ? `Approve ${live.length - approvedCount - held} & schedule` : "Approve & schedule" };
 
   const statusLabel =
     k.status === "ready_for_review"

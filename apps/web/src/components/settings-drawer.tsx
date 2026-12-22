@@ -66,7 +66,8 @@ export function SettingsDrawer({ s }: { s: DrawerState }) {
     ["Clinicians", `${base}/clinicians`, true],
     ["Clinical Vault", `${base}/vault`, s.isClinical],
     ["Team", `${base}/team`, s.isOwner],
-    ["Billing", `${base}/billing`, false],
+    ["Billing", `${base}/billing`, s.showBilling && s.isOwner],
+    ["Legal notices", `/studio/${s.practiceId}/notices`, true],
   ];
 
   return (
@@ -110,7 +111,7 @@ export function SettingsDrawer({ s }: { s: DrawerState }) {
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <p className="text-sm font-medium">Post automatically</p>
-                  <p className="text-xs text-slate/80">Only when every check passes. Otherwise you approve with one tap.</p>
+                  <p className="text-xs text-slate/80">Only plain content with no photos of your own, no clinical claims, no offers and no legal notice. A named person approves the rest.</p>
                 </div>
                 <Toggle label="Post automatically" checked={s.autopilotMode === "full"} disabled={!s.isOwner || pending} onChange={(v) => run(() => setAutopilot(s.practiceId, { mode: v ? "full" : "one_tap" }))} />
               </div>

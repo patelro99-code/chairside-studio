@@ -4,7 +4,9 @@ import { FORMATS, framesFor, isDocumentFormat, isEmailFormat, PLATFORMS, platfor
 import { ScheduleForm } from "../../schedule/schedule-form";
 import { ITEM_COLUMNS, type ContentItemRow } from "@/lib/content/context";
 import { shortUrlFor } from "@/lib/links";
+import { loadNotice } from "@/lib/notices";
 import { requirePractice } from "@/lib/practice";
+import { NoticePanel } from "@/app/studio/[practiceId]/notices/panel";
 import { createClient } from "@/lib/supabase/server";
 import { archiveContent } from "../actions";
 import { ApproveButton, ContentEditor, LinkForm } from "./forms";
@@ -24,7 +26,10 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
     item.short_link_id ? supabase.from("short_links").select("slug, destination").eq("id", item.short_link_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("practice_brand_profiles").select("color_primary, color_accent, color_surface, color_text, enforce_brand_theme_by_default").eq("practice_id", practiceId).single(),
   ]);
-  const canApprove = true;
+  const notice = item.status === "archived" ? null : await loadNotice(practiceId, { itemId });
+  const approved = item.status === "approved";
+  const mayApprove = role === "owner" || role === "clinician" || (role === "marketing" && notice?.rating === "green" && !notice.signoff.length);
+  const waiting = notice ? !notice.passed || (notice.rating !== "green" && !notice.signed) : true;
   const dl = (k: string, inline = false) => `/app/${practiceId}/content/${itemId}/download/${k}${inline ? "?inline=1" : ""}`;
   const frames = framesFor(format, item.body);
   const visual = !isDocumentFormat(format);
@@ -45,7 +50,8 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
           </p>
         </div>
         <div className="flex items-center gap-3">
-          {canApprove && item.status !== "approved" && <ApproveButton practiceId={practiceId} itemId={itemId} disabled={!item.compliance_passed} />}
+          {!approved && mayApprove && <ApproveButton practiceId={practiceId} itemId={itemId} disabled={waiting} />}
+          {!approved && !mayApprove && <span className="text-sm text-slate">The owner or a clinician approves this.</span>}
           {item.status === "approved" && <span className="rounded bg-green-100 px-3 py-1 text-sm text-green-900">Approved</span>}
           <form action={archiveContent.bind(null, practiceId, itemId)}>
             <button className="text-sm text-slate/80 underline">Archive</button>
@@ -53,35 +59,24 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
         </div>
       </div>
 
-      <section className={`rounded-lg border p-4 text-sm ${item.compliance_passed ? "border-green-200 bg-green-50" : "border-amber-200 bg-amber-50"}`}>
-        <h2 className="font-semibold">{item.compliance_passed ? "Compliance checks pass" : "Compliance: changes needed"} ({item.region.toUpperCase()})</h2>
-        {item.compliance.findings?.length ? (
-          <ul className="mt-2 space-y-1">
-            {item.compliance.findings.map((f, i) => (
-              <li key={i}>
-                <span className={f.severity === "block" ? "font-medium text-red-800" : "text-amber-900"}>{f.severity === "block" ? "Must fix" : "Check"}:</span> {f.message}
-                {f.excerpt && <span className="block pl-4 text-xs italic text-slate">{f.excerpt}</span>}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        <p className="mt-2 text-xs text-slate">Added to the asset: {item.compliance.disclosures?.join(" · ")}</p>
-        <p className="mt-1 text-xs text-slate/80">Automated checks support, but don&apos;t replace, your professional judgement.</p>
-      </section>
+      {notice && <NoticePanel practiceId={practiceId} subject={{ itemId }} view={notice} isOwner={role === "owner"} editHref="#edit" />}
+      <p className="text-xs text-slate">
+        {item.compliance.disclosures?.length ? `Added to the caption: ${item.compliance.disclosures.join(" · ")}. ` : ""}Automated checks support, but don&apos;t replace, your professional judgement.
+      </p>
 
       {visual && (
         <section>
           <h2 className="font-semibold">Preview</h2>
           <div className="mt-3 flex gap-4 overflow-x-auto pb-2">
             {frames.map((_, i) => (
-              <a key={i} href={dl(`frame-${i}.png`)} className="shrink-0">
+              <a key={i} href={approved ? dl(`frame-${i}.png`) : undefined} className="shrink-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`${dl(`frame-${i}.svg`, true)}&v=${v}`} alt={`Frame ${i + 1}`} className={`${format === "tv_video" ? "h-48" : "h-72"} rounded-md border border-stone-200 bg-white`} />
-                <span className="mt-1 block text-center text-xs text-brand underline">PNG {i + 1}</span>
+                {approved && <span className="mt-1 block text-center text-xs text-brand underline">PNG {i + 1}</span>}
               </a>
             ))}
           </div>
-          {video && <VideoExport frameUrls={frames.map((_, i) => `${dl(`frame-${i}.svg`, true)}&v=${v}`)} seconds={frames.map((f) => f.seconds ?? 5)} format={format} filename={`${item.topic.slice(0, 40)}${item.status === "approved" ? "" : "-DRAFT"}`} />}
+          {video && approved && <VideoExport frameUrls={frames.map((_, i) => `${dl(`frame-${i}.svg`, true)}&v=${v}`)} seconds={frames.map((f) => f.seconds ?? 5)} format={format} filename={`${item.topic.slice(0, 40)}${item.status === "approved" ? "" : "-DRAFT"}`} />}
         </section>
       )}
 
@@ -89,23 +84,29 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
         <section className="space-y-2">
           <h2 className="font-semibold">Print-ready PDF</h2>
           <iframe src={`${dl("leaflet.pdf", true)}&v=${v}`} className="h-[600px] w-full rounded-md border border-stone-200 bg-white" title="Leaflet preview" />
-          <a href={dl("leaflet.pdf")} className="inline-block rounded-md border border-stone-300 px-3 py-2 text-sm">
+          {approved && (
+            <a href={dl("leaflet.pdf")} className="inline-block rounded-md border border-stone-300 px-3 py-2 text-sm">
             Download PDF (3 mm bleed)
           </a>
+          )}
         </section>
       )}
       {isEmailFormat(format) && (
         <section className="space-y-2">
           <h2 className="font-semibold">Newsletter</h2>
           <iframe src={`${dl("newsletter.html", true)}&v=${v}`} className="h-[600px] w-full rounded-md border border-stone-200 bg-white" sandbox="" title="Newsletter preview" />
-          <a href={dl("newsletter.html")} className="inline-block rounded-md border border-stone-300 px-3 py-2 text-sm">
+          {approved && (
+            <a href={dl("newsletter.html")} className="inline-block rounded-md border border-stone-300 px-3 py-2 text-sm">
             Download HTML
           </a>
+          )}
         </section>
       )}
 
       <section className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <div id="edit">
         <ContentEditor
+          key={notice?.fingerprint}
           practiceId={practiceId}
           itemId={itemId}
           body={item.body}
@@ -114,8 +115,9 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
           themeOverride={item.theme_override}
           brand={brand!}
         />
+        </div>
         <div className="space-y-4">
-          {item.status === "approved" && ["social_post", "carousel", "story"].includes(format) && (role === "owner" || role === "marketing" || role === "super_admin") && (
+          {approved && notice?.rating !== "red" && ["social_post", "carousel", "story"].includes(format) && (role === "owner" || role === "marketing" || role === "super_admin") && (
             <ScheduleForm
               practiceId={practiceId}
               itemId={itemId}

@@ -8,6 +8,7 @@ import { ITEM_COLUMNS, runCompliance, type ContentItemRow } from "@/lib/content/
 import { generateContent, GenerateError } from "@/lib/content/generate";
 import { createShortLink } from "@/lib/links";
 import { requirePracticeRole } from "@/lib/practice";
+import { approveItemAsMe } from "@/lib/signoff";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -130,24 +131,27 @@ export async function saveContent(practiceId: string, itemId: string, _prev: Con
     .eq("id", itemId);
   revalidatePath(`/app/${practiceId}/content/${itemId}`);
   void brand;
-  return { ok: true, message: compliance.passed ? "Saved. Compliance checks pass." : "Saved. Fix the flagged items before approval." };
+  return { ok: true, message: `Saved. ${compliance.summary}` };
 }
 
 export async function approveContent(practiceId: string, itemId: string): Promise<ContentState> {
-  const { userId } = await requirePracticeRole(practiceId, [...APPROVERS]);
+  await requirePracticeRole(practiceId, [...APPROVERS]);
   const item = await loadItem(practiceId, itemId);
   if (!item) return { ok: false, message: "Not found." };
   const compliance = await runCompliance(item);
   if (!compliance.passed) {
     await createAdminClient().from("content_items").update({ compliance, compliance_passed: false }).eq("id", itemId);
-    return { ok: false, message: "Compliance checks don't pass. Fix the flagged items first." };
+    return { ok: false, message: compliance.findings.find((f) => f.protected)?.message ?? "This has to change before it can be approved." };
   }
   await createAdminClient()
     .from("content_items")
-    .update({ compliance, compliance_passed: true, status: "approved", approved_by: userId, approved_at: new Date().toISOString() })
+    .update({ compliance, compliance_passed: true })
     .eq("id", itemId);
+  // Approval runs as the signed-in person; the database decides whether they may.
+  const r = await approveItemAsMe(itemId);
   revalidatePath(`/app/${practiceId}/content/${itemId}`);
-  return { ok: true, message: "Approved for publishing." };
+  if (!r.ok) return { ok: false, message: r.message };
+  return { ok: true, message: compliance.rating === "red" ? "Approved for download. Arc doesn't post red items." : "Approved." };
 }
 
 export async function attachLink(practiceId: string, itemId: string, _prev: ContentState, formData: FormData): Promise<ContentState> {

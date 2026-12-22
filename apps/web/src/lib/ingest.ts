@@ -218,7 +218,7 @@ export async function processJob(jobId: string, opts: { manual?: boolean } = {})
     // 2. cleaned → classified: image recognition + name + folder purpose.
     if (job.status === "cleaned") {
       const img = await readAsset(job.asset_id!, "edited");
-      const vision = img ? await classifyPhoto(img.bytes) : null;
+      const vision = img ? await classifyPhoto(img.bytes, job.practice_id) : null;
       const name = { caseType: job.name_case_type ?? "unclassified", confidence: Number(job.name_confidence ?? 0), stage: job.stage };
       const c = combineClassification(vision, name, purpose);
       job.classified_type = c.caseType;

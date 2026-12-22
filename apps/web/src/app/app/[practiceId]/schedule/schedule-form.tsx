@@ -5,7 +5,6 @@ import { scheduleItem, type ScheduleState } from "./actions";
 
 export function ScheduleForm({ practiceId, itemId, caption, platforms }: { practiceId: string; itemId: string; caption: string; platforms: Array<{ key: string; label: string }> }) {
   const [state, action, pending] = useActionState<ScheduleState, FormData>(scheduleItem.bind(null, practiceId), { ok: false, message: null });
-  const [text, setText] = useState(caption);
   const [offset, setOffset] = useState(0);
   useEffect(() => setOffset(new Date().getTimezoneOffset()), []);
   const tomorrow = new Date(Date.now() + 86400_000);
@@ -25,8 +24,8 @@ export function ScheduleForm({ practiceId, itemId, caption, platforms }: { pract
           </label>
         ))}
       </div>
-      <textarea name="caption" rows={5} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border border-stone-300 px-2 py-1.5 text-xs" />
-      <p className="text-[11px] text-slate/80">{text.length} characters</p>
+      <p className="max-h-40 overflow-y-auto whitespace-pre-line rounded-md border border-stone-200 bg-stone-50 px-2 py-1.5 text-xs">{caption}</p>
+      <p className="text-[11px] text-slate/80">This is the approved caption. To change it, edit the design and approve it again.</p>
       <input type="datetime-local" name="when" defaultValue={local} className="rounded-md border border-stone-300 px-2 py-1.5 text-xs" />
       <button disabled={pending} className="block rounded-md bg-brand px-3 py-1.5 text-xs text-white disabled:opacity-60">
         {pending ? "Scheduling…" : "Schedule post"}

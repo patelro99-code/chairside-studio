@@ -91,8 +91,11 @@ export async function loadTestimonialCases(practiceId: string): Promise<Testimon
   );
 }
 
-/** On-screen words for a testimonial. Advisory: regional wording rules never block an export. */
-export function checkTestimonialWords(text: string, region: Region = "uk"): string[] {
+/**
+ * Words shown or spoken in the clip editor. The footage stays on the person's computer, so Arc can't hold a
+ * draft for signing: flagged wording has to change. `needsClinician` = clinical claims or offers.
+ */
+export function checkClipWords(text: string, region: Region, patient: boolean): { issues: string[]; needsClinician: boolean } {
   const r = checkCompliance(text, {
     region,
     practiceName: "x",
@@ -104,7 +107,10 @@ export function checkTestimonialWords(text: string, region: Region = "uk"): stri
     consentRecorded: true,
     treatmentContent: false,
     mentionsPrice: false,
-    enforcement: "advisory",
+    enforcement: "signoff",
   });
-  return r.findings.filter((f) => f.severity === "block" && !["uk.gdc_number", "uk.nhs_status", "uk.risk_balance"].includes(f.rule)).map((f) => f.message);
+  // A patient speaking on their own video, with consent and a genuineness statement on record, isn't an invented review.
+  const own = new Set(["all.invented_review", "uk.testimonial", "global.no_rules"]);
+  const issues = r.findings.filter((f) => f.rule === "global.no_rules" ? false : !(patient && own.has(f.rule))).map((f) => [f.message, f.fix].filter(Boolean).join(" "));
+  return { issues, needsClinician: r.signoff.length > 0 };
 }

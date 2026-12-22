@@ -127,7 +127,7 @@ export async function quickEdit(practiceId: string, itemId: string, edit: QuickE
   if (!uuid.safeParse(itemId).success) return { ok: false, message: "Design not found." };
   const passed = await saveQuickEdit(practiceId, itemId, edit, userId);
   revalidatePath(`/studio/${practiceId}`);
-  return { ok: true, message: passed ? "Saved." : "Saved. One compliance point needs a look before approval." };
+  return { ok: true, message: passed ? "Saved. It needs approving again." : "Saved. It breaks a patient-protection rule, so it has to change before approval." };
 }
 
 export async function editInCanva(practiceId: string, itemId: string): Promise<{ ok: boolean; message: string; url?: string; connect?: string }> {
@@ -175,7 +175,7 @@ export async function revertDesign(practiceId: string, itemId: string): Promise<
 }
 
 export async function confirmDisclosures(practiceId: string, itemId: string): Promise<StudioResult> {
-  await requirePracticeRole(practiceId, [...CREATORS]);
+  await requirePracticeRole(practiceId, [...CLINICAL]);
   await createAdminClient().from("content_items").update({ edited_disclosure_confirmed: true }).eq("id", itemId).eq("practice_id", practiceId);
   return { ok: true, message: "Confirmed." };
 }
@@ -241,7 +241,7 @@ export async function approveKitAction(practiceId: string, kitId: string): Promi
   if (!uuid.safeParse(kitId).success) return { ok: false, message: "Campaign not found.", approved: 0, skipped: [] };
   const { data: kit } = await createAdminClient().from("campaign_kits").select("is_clinical").eq("id", kitId).eq("practice_id", practiceId).maybeSingle();
   if (!kit) return { ok: false, message: "Campaign not found.", approved: 0, skipped: [] };
-  // Clinical campaigns: clinicians/owners only. Non-clinical: the creative team too.
+  // The database decides design by design: clinical claims, cases, offers and notices need the owner or a clinician.
   const { userId } = await requirePracticeRole(practiceId, [...CREATORS]);
   const { approveKit } = await import("@/lib/kit-review");
   const r = await approveKit(practiceId, kitId, userId);

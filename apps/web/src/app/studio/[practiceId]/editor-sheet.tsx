@@ -38,7 +38,9 @@ async function loadAdobe(clientId: string) {
 }
 
 async function toDataUrl(url: string): Promise<string> {
-  const blob = await (await fetch(url)).blob();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(await res.text());
+  const blob = await res.blob();
   return new Promise((resolve) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result));

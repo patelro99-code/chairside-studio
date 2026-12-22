@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import { qrSvg, TREATMENTS, type LandingContent, type Treatment } from "@chairside/content";
 import { landingUrl } from "@/lib/enquiries";
 import { createShortLink, shortUrlFor } from "@/lib/links";
+import { loadNotice } from "@/lib/notices";
 import { requirePractice } from "@/lib/practice";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { NoticePanel } from "../../../notices/panel";
 import { PageEditor } from "./editor";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +20,7 @@ export default async function TreatmentPageEditor({ params }: { params: Promise<
   const { data: page } = await supabase.from("landing_pages").select("id, slug, treatment, status, content, compliance").eq("id", pageId).eq("practice_id", practiceId).maybeSingle();
   if (!page) notFound();
   const live = page.status === "approved";
+  const notice = await loadNotice(practiceId, { pageId });
 
   // A general-purpose link and QR for this page (posters, reception desk), tagged as the page itself.
   let share: { url: string; qr: string } | null = null;
@@ -66,13 +69,19 @@ export default async function TreatmentPageEditor({ params }: { params: Promise<
       ) : (
         <p className="mt-3 max-w-2xl text-slate">Edit freely. The risks, alternatives and &ldquo;is it right for you&rdquo; sections must stay. A clinician or the owner approves the page to publish it.</p>
       )}
+      {notice && !live && (
+        <div className="mt-8">
+          <NoticePanel practiceId={practiceId} subject={{ pageId: page.id as string }} view={notice} isOwner={role === "owner"} editHref="#edit" />
+        </div>
+      )}
       <PageEditor
+        key={notice?.fingerprint}
         practiceId={practiceId}
         pageId={page.id as string}
         status={page.status as "draft" | "approved"}
         initial={page.content as LandingContent}
-        findings={((page.compliance as { findings?: Array<{ severity: string; message: string; fix?: string }> })?.findings ?? []).filter((f) => f.severity === "block")}
-        canApprove={role !== "super_admin"}
+        waiting={notice ? !notice.passed || (notice.rating !== "green" && !notice.signed) : true}
+        canApprove={role === "owner" || role === "clinician"}
       />
     </main>
   );

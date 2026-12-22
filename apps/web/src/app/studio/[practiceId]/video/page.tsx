@@ -2,6 +2,7 @@ import { FORMATS, framesFor, type ContentBody, type ContentFormat } from "@chair
 import { allowanceFor, providers } from "@/lib/ai-media";
 import { requirePractice } from "@/lib/practice";
 import { createClient } from "@/lib/supabase/server";
+import { videoScript } from "@/lib/video/script";
 import { loadTestimonialCases, loadVideoBrand } from "@/lib/testimonials";
 import { VideoStudio, type DesignChoice } from "./video-studio";
 
@@ -19,7 +20,7 @@ export default async function VideoPage({ params, searchParams }: { params: Prom
     loadVideoBrand(practiceId),
     loadTestimonialCases(practiceId),
     allowanceFor(practiceId),
-    supabase.from("content_items").select("id, format, topic, body, status, updated_at").eq("practice_id", practiceId).in("format", MOTION_FORMATS).neq("status", "archived").order("created_at", { ascending: false }).limit(24),
+    supabase.from("content_items").select("id, format, topic, body, status, updated_at").eq("practice_id", practiceId).in("format", MOTION_FORMATS).eq("status", "approved").order("created_at", { ascending: false }).limit(24),
   ]);
   const designs: DesignChoice[] = (items ?? []).map((r) => {
     const format = r.format as ContentFormat;
@@ -29,23 +30,19 @@ export default async function VideoPage({ params, searchParams }: { params: Prom
     return {
       id: r.id as string,
       label: `${FORMATS[format].label.replace(/ \(.*\)$/, "")}: ${r.topic as string}`,
-      approved: r.status === "approved" || r.status === "scheduled" || r.status === "published",
+      approved: true,
       landscape: format === "tv_video",
       frames: frames.map((_, i) => `${base}/frame-${i}.png?v=${v}`),
       thumb: `${base}/frame-0.svg?inline=1&v=${v}`,
       name: (r.topic as string).slice(0, 40),
-      script: frames
-        .map((f) => [f.heading, f.body].filter(Boolean).join(". "))
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .slice(0, 1000),
+      script: videoScript(format, r.body as ContentBody),
     };
   });
   const canExportTestimonials = role === "owner" || role === "clinician" || role === "super_admin";
   return (
     <main className="mx-auto max-w-6xl px-5 pb-24 pt-8 sm:px-8">
       <h1 className="font-display text-[2.6rem] font-light leading-[1.05] sm:text-[3.2rem]">Video studio</h1>
-      <p className="mt-3 max-w-2xl text-lg text-slate">Join and trim clips, set the look, add captions, words and your closing card, or turn any design into a Reel with a voiceover. Patient footage is edited on this computer and never uploaded.</p>
+      <p className="mt-3 max-w-2xl text-lg text-slate">Join and trim clips, set the look, add captions, words and your closing card, or turn any approved design into a Reel with a voiceover. Patient footage is edited on this computer and never uploaded.</p>
       <VideoStudio practiceId={practiceId} brand={brand} cases={cases} designs={designs} focus={focus ?? null} canExportTestimonials={canExportTestimonials} voice={{ on: providers().elevenlabs, ...allowance.voiceover }} aiVideo={{ on: providers().runway, ...allowance.video_gen }} />
     </main>
   );

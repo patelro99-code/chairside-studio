@@ -257,6 +257,10 @@ begin
     if v_needs then
       raise exception 'signoff: A named owner or clinician must approve this' using errcode = 'check_violation';
     end if;
+    -- "Team photo" may be a computer's guess, so a person always looks before a practice's own photo goes out.
+    if exists (select 1 from public.media_assets a where a.id = any (new.media_asset_ids) and not a.illustrative) then
+      raise exception 'signoff: A named person must approve designs that use the practice''s own photos' using errcode = 'check_violation';
+    end if;
     new.approved_via := 'autopilot';
   else
     -- The approver is whoever is really signed in, never a name the server passes along.
@@ -606,7 +610,47 @@ end $$;
 drop trigger if exists practices_region_voids on public.practices;
 create trigger practices_region_voids after update on public.practices for each row when (old.region is distinct from new.region) execute function private.approvals_void_on_change();
 drop trigger if exists brand_labels_void on public.practice_brand_profiles;
-create trigger brand_labels_void after update on public.practice_brand_profiles for each row when (old.label_settings is distinct from new.label_settings) execute function private.approvals_void_on_change();
+create trigger brand_labels_void after update on public.practice_brand_profiles for each row when ((old.label_settings, old.watermark_text, old.watermark_enabled) is distinct from (new.label_settings, new.watermark_text, new.watermark_enabled)) execute function private.approvals_void_on_change();
+
+-- A different version of the photo is a different design, even though the draft's text didn't move.
+create or replace function private.photo_change_voids()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare v_asset uuid := case when tg_table_name = 'media_assets' then (to_jsonb(new) ->> 'id')::uuid else (to_jsonb(new) ->> 'asset_id')::uuid end;
+begin
+  update public.content_items set status = 'draft' where status = 'approved' and media_asset_ids @> array[v_asset];
+  return null;
+end $$;
+drop trigger if exists media_derivatives_void on public.media_derivatives;
+create trigger media_derivatives_void after insert or update of superseded_at, storage_path on public.media_derivatives for each row execute function private.photo_change_voids();
+drop trigger if exists media_assets_void on public.media_assets;
+create trigger media_assets_void after update on public.media_assets for each row
+  when ((old.edit_recipe, old.edited_path, old.original_path, old.deleted_at, old.illustrative, old.tags) is distinct from (new.edit_recipe, new.edited_path, new.original_path, new.deleted_at, new.illustrative, new.tags))
+  execute function private.photo_change_voids();
+
+-- The country decides which rules apply, so a practice can't pick an easier one for itself.
+create or replace function private.region_guard()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.is_platform_admin() and (auth.uid() is not null or current_setting('role', true) = 'service_role') then
+    raise exception 'Only Arc''s owner can change a practice''s country' using errcode = 'insufficient_privilege';
+  end if;
+  return new;
+end $$;
+drop trigger if exists practices_region_guard on public.practices;
+create trigger practices_region_guard before update on public.practices for each row when (old.region is distinct from new.region) execute function private.region_guard();
+
+-- "Team photo" switches off the clinical rules for a picture, so only an owner or clinician may say so.
+create or replace function private.team_tag_guard()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is not null and 'team_lifestyle' = any (coalesce(new.tags, '{}')) and not ('team_lifestyle' = any (coalesce(old.tags, '{}')))
+     and not private.has_role(new.practice_id, array['owner', 'clinician']::public.practice_role[]) then
+    raise exception 'signoff: Only the owner or a clinician can mark a photo as a team photo' using errcode = 'insufficient_privilege';
+  end if;
+  return new;
+end $$;
+drop trigger if exists media_assets_team_tag on public.media_assets;
+create trigger media_assets_team_tag before update of tags on public.media_assets for each row execute function private.team_tag_guard();
 
 do $$ declare f text; begin
   foreach f in array array['approve_content_item(uuid)', 'approve_landing_page(uuid)', 'sign_notice(uuid, uuid, text, int, text)', 'withdraw_notice(uuid, text)', 'record_notice_switch(uuid, uuid)',

@@ -1,3 +1,4 @@
+import { BALANCE_LINE, compliantText, type Region } from "./compliance";
 import { FORMATS, isDocumentFormat, type Citation, type ContentBody, type ContentFormat } from "./formats";
 
 /**
@@ -180,7 +181,40 @@ export function citationsFrom(sources: SourcePassage[]): Citation[] {
   return sources.map((s) => ({ documentTitle: s.documentTitle, heading: s.heading, location: s.location, evidenceLevel: s.evidenceLevel }));
 }
 
+/** Hashtags run words together, so pull the claim words apart before checking them. */
+const TAG_WORDS = /(best|leading|number ?one|no1|top|painfree|painless|guaranteed?|botox|antiwrinkle|specialists?|miracle|perfect|free|instant|testimonials?|reviews?|implants?|veneers?|bonding|whitening|invisalign|sale|offer|discount)/gi;
+export const readableTag = (h: string) => h.replace(TAG_WORDS, " $1 ").replace(/antiwrinkle/i, "anti-wrinkle injections");
+
 /** All visible text of a draft, for compliance scanning. */
 export function draftText(b: ContentBody): string {
-  return [b.title, b.hook, b.caption, b.callToAction, b.altText, ...b.frames.flatMap((f) => [f.heading, f.body]), ...b.sections.flatMap((s) => [s.heading, s.body])].join("\n");
+  return [b.title, b.hook, b.caption, b.callToAction, b.altText, ...b.frames.flatMap((f) => [f.heading, f.body]), ...b.sections.flatMap((s) => [s.heading, s.body]), (b.hashtags ?? []).map(readableTag).join("\n")].join("\n");
+}
+
+/** "Switch wording": the same draft with each flagged sentence replaced by its compliant version. */
+export function compliantBody(b: ContentBody, region: Region, needsBalance: boolean, captionLimit = 2200): ContentBody {
+  const used = new Set<string>();
+  const fix = (s: string, max: number) => (s ? compliantText(s, region, new Set()).slice(0, max) : s);
+  const body: ContentBody = {
+    ...b,
+    title: fix(b.title, 120),
+    hook: fix(b.hook, 160),
+    caption: b.caption ? compliantText(b.caption, region, used).slice(0, captionLimit) : b.caption,
+    callToAction: fix(b.callToAction, 160),
+    altText: fix(b.altText, 300),
+    frames: b.frames.map((f) => ({ ...f, heading: fix(f.heading, 90), body: fix(f.body, 220) })),
+    sections: b.sections.map((s) => ({ ...s, heading: fix(s.heading, 90), body: compliantText(s.body, region, new Set()).slice(0, 1200) })),
+    hashtags: (b.hashtags ?? []).filter((h) => compliantText(readableTag(h), region) === readableTag(h).trim()),
+  };
+  if (needsBalance) {
+    const add = (s: string, max: number) => (s.length + BALANCE_LINE.length + 1 <= max ? `${s} ${BALANCE_LINE}`.trim() : null);
+    const cap = body.caption ? add(body.caption, captionLimit) : null;
+    if (cap) body.caption = cap;
+    const i = Math.max(0, body.frames.length - 2);
+    const fr = body.frames[i] && add(body.frames[i].body, 220);
+    if (fr) body.frames[i] = { ...body.frames[i], body: fr };
+    const last = body.sections.at(-1);
+    const sec = last && !body.frames.length ? add(last.body, 1200) : null;
+    if (sec) body.sections[body.sections.length - 1] = { ...last!, body: sec };
+  }
+  return body;
 }

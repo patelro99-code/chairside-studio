@@ -1,12 +1,13 @@
 import "server-only";
 import { createZip, type ZipEntry } from "@chairside/media";
-import { framesFor, planPack, safeName, type ComplianceResult, type ConsentChannel, type ContentFormat, type PackItem } from "@chairside/content";
+import { framesFor, gbpPostPayload, planPack, safeName, type ReelPlan, type ComplianceResult, type ConsentChannel, type ContentFormat, type PackItem } from "@chairside/content";
 import { consentChannels, consentCheck } from "@/lib/consent";
 import { ITEM_COLUMNS, type ContentItemRow } from "@/lib/content/context";
 import { framePng, frameSvgs, leafletPdf, newsletterHtml } from "@/lib/content/output";
 import { readEditedFrame } from "@/lib/editors";
 import { syncKitStatus } from "@/lib/kits";
 import { shortUrlFor } from "@/lib/links";
+import { approvedCaption, exportBlock } from "@/lib/signoff";
 import { approveAndSchedule, type ApproveResult } from "@/lib/studio";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -78,8 +79,30 @@ export async function approveKit(practiceId: string, kitId: string, userId: stri
   if (photos.size || disclosures.length) {
     return { ok: false, message: photos.size ? "Confirm the photos show nothing identifying, then approve." : "Some designs were edited outside Arc: confirm the disclosure line is visible.", approved, skipped, photosToConfirm: [...photos], confirmDisclosures: disclosures, kitStatus };
   }
-  const left = skipped.length ? ` ${skipped.length} need${skipped.length === 1 ? "s" : ""} revision first.` : "";
+  const why = skipped.length === 1 ? ` ${skipped[0].reason}` : "";
+  const left = skipped.length ? ` ${skipped.length} still need${skipped.length === 1 ? "s" : ""} attention.${why}` : "";
   return { ok: approved > 0 || !skipped.length, message: approved ? `Approved ${approved} design${approved === 1 ? "" : "s"}; social posts are scheduled.${left}` : `Nothing new to approve.${left}`, approved, skipped, kitStatus };
+}
+
+/** The kit's stored payloads were written at generation time, so refill them with the approved words. */
+function currentGbp(stored: unknown, item: ContentItemRow) {
+  const p = (stored ?? {}) as { callToAction?: { url?: string }; media?: unknown };
+  const c = item.compliance as ComplianceResult;
+  return { ...gbpPostPayload({ summary: item.body.caption, disclosure: c.disclosures?.join(" · ") ?? "", ctaUrl: p.callToAction?.url ?? null }), ...(p.media ? { media: p.media } : {}) };
+}
+function currentReel(stored: unknown, item: ContentItemRow) {
+  const p = stored as ReelPlan;
+  const c = item.compliance as ComplianceResult;
+  const frames = item.body.frames ?? [];
+  const cards = p.shots?.filter((s) => s.source.kind === "card").length ?? 0;
+  let card = 0;
+  let n = 0;
+  const shots = (p.shots ?? []).map((s) => {
+    if (s.source.kind === "card") return { ...s, caption: frames.slice(-cards)[card++]?.heading ?? "" };
+    if (s.source.kind === "photo" && s.source.motion === "split_reveal") return s;
+    return { ...s, caption: frames[n++]?.heading ?? "" };
+  });
+  return { ...p, shots, disclosure: c.disclosures?.join(" · ") ?? "" };
 }
 
 /** Build the kit's ZIP: planPack decides what's allowed; renders are the same as single downloads. */
@@ -87,7 +110,8 @@ export async function buildKitPack(practiceId: string, kitId: string): Promise<{
   const loaded = await loadKit(practiceId, kitId);
   if (!loaded) return { ok: false, message: "Campaign not found." };
   const { kit, items } = loaded;
-  const packItems: PackItem[] = items.map((i) => ({
+  const packItems: PackItem[] = await Promise.all(items.map(async (i) => ({
+    exportBlock: i.status === "approved" ? await exportBlock(practiceId, i.id) : null,
     id: i.id,
     format: i.format as ContentFormat,
     status: i.status,
@@ -97,7 +121,7 @@ export async function buildKitPack(practiceId: string, kitId: string): Promise<{
     paperSize: i.paper_size,
     disclosures: (i.compliance as ComplianceResult).disclosures ?? [],
     title: i.body.title || i.topic,
-  }));
+  })));
   // Consent: the whole case must still be consented, and only covered channels go in the pack.
   let channels: ConsentChannel[] | undefined;
   if (kit.case_id && kit.is_clinical) {
@@ -134,12 +158,11 @@ export async function buildKitPack(practiceId: string, kitId: string): Promise<{
     } else if (f.kind === "email_html") {
       entries.push({ path: f.path, data: await newsletterHtml(item, await shortUrl(item), null) });
     } else if (f.kind === "caption_txt") {
-      const c = item.compliance as ComplianceResult;
-      entries.push({ path: f.path, data: [item.body.caption, item.body.hashtags.join(" "), c.disclosures?.join(" · ")].filter(Boolean).join("\n\n") });
+      entries.push({ path: f.path, data: approvedCaption(item, 5000) });
     } else if (f.kind === "gbp_json") {
-      entries.push({ path: f.path, data: JSON.stringify(kit.payloads.gbp_post, null, 2) });
+      entries.push({ path: f.path, data: JSON.stringify(currentGbp(kit.payloads.gbp_post, item), null, 2) });
     } else if (f.kind === "reel_json") {
-      entries.push({ path: f.path, data: JSON.stringify(kit.payloads.reel_plan, null, 2) });
+      entries.push({ path: f.path, data: JSON.stringify(currentReel(kit.payloads.reel_plan, item), null, 2) });
     }
   }
   return { ok: true, filename: `${safeName(kit.title)}.zip`, bytes: createZip(entries) };

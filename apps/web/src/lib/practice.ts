@@ -64,7 +64,7 @@ export async function requirePracticeRole(practiceId: string, roles: PracticeRol
   if (!opts.allowLocked && ctx.role !== "super_admin") {
     const supabase = await createClient();
     const { data } = await supabase.rpc("workspace_flags", { p_practice_id: practiceId });
-    const access = (data as { access?: string } | null)?.access ?? "full";
+    const access = (data as { access?: string } | null)?.access ?? "read_only";
     if (access !== "full") throw new Error("Your workspace is paused. Visit Billing to continue.");
   }
   return ctx;

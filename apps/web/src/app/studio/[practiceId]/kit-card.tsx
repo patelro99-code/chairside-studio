@@ -6,13 +6,13 @@ import { approveKitAction, confirmPhotos, requestEdit, setKitThemeAction, unbloc
 import { AssetCard, type CardItem } from "./asset-card";
 import type { EditorConfig } from "./editor-sheet";
 
-export type Badge = "passed" | "needs_revision" | "needs_signoff";
+export type Badge = "passed" | "needs_revision" | "notice" | "needs_signoff";
 
 export interface KitTabView {
   format: string;
   label: string;
   badge: Badge;
-  items: Array<CardItem & { findings: Array<{ severity: string; message: string; fix?: string }>; badge: Badge }>;
+  items: Array<CardItem & { findings: Array<{ severity: string; message: string; fix?: string; source?: { label: string; url: string } }>; badge: Badge }>;
 }
 
 export interface KitView {
@@ -45,6 +45,7 @@ export interface KitView {
 const BADGE: Record<Badge, { label: string; cls: string }> = {
   passed: { label: "Passed", cls: "bg-ok-soft text-ok" },
   needs_revision: { label: "Needs revision", cls: "bg-bad-soft text-bad" },
+  notice: { label: "Legal notice", cls: "bg-warn-soft text-warn" },
   needs_signoff: { label: "Needs clinician sign-off", cls: "bg-warn-soft text-warn" },
 };
 
@@ -207,7 +208,7 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
         <div className="grid gap-8 px-8 py-8 lg:grid-cols-[minmax(0,22rem)_1fr]">
           <div className="space-y-4">
             {active.items.map((it) => (
-              <AssetCard key={it.id} practiceId={practiceId} item={it} canApprove={canCreate} editors={editors} />
+              <AssetCard key={it.id} practiceId={practiceId} item={it} canApprove={canCreate} isClinical={canApproveClinical} editors={editors} />
             ))}
           </div>
           <div className="space-y-4 text-sm">
@@ -222,12 +223,17 @@ export function KitCard({ practiceId, kit, canApproveClinical, canCreate, editor
                     {it.findings.map((f, i) => (
                       <li key={i} className={`border-l-2 py-1 pl-3 ${f.severity === "block" ? "border-bad text-ink" : "border-warn text-ink"}`}>
                         {f.message}
-                        {f.fix && <span className="mt-1 block text-xs text-slate">Suggested fix: {f.fix}</span>}
+                        {f.fix && <span className="mt-1 block text-xs text-slate">What to do: {f.fix}</span>}
+                        {f.source && (
+                          <a href={f.source.url} target="_blank" rel="noreferrer" className="mt-1 block text-xs text-slate underline underline-offset-2">
+                            {f.source.label}
+                          </a>
+                        )}
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-3 text-slate">No compliance issues found. {kit.isClinical ? "A clinician still signs off clinical content before anything posts." : ""}</p>
+                  <p className="mt-3 text-slate">No notices. {it.needsClinician ? "The owner or a clinician still approves it before anything leaves Arc." : ""}</p>
                 )}
               </div>
             ))}

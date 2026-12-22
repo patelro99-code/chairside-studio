@@ -25,7 +25,10 @@ export async function GET(req: NextRequest) {
     if (error) throw new Error(error.message);
     return { erased: data as number };
   }).catch((e: Error) => ({ error: e.message }));
-  const failed = "error" in poll || "error" in push || "error" in retention;
+  // Trials and pilots that have run out. Access already stops on time; this writes it in the billing log.
+  const due = await createAdminClient().schema("billing").rpc("expire_due");
+  const billing = due.error ? { error: due.error.message } : { ended: due.data as number };
+  const failed = "error" in billing || "error" in poll || "error" in push || "error" in retention;
   await recordHeartbeat("daily_cron", !failed, failed ? "One or more steps failed" : { at: new Date().toISOString() });
-  return NextResponse.json({ poll, push, retention }, { status: failed ? 500 : 200 });
+  return NextResponse.json({ poll, push, retention, billing }, { status: failed ? 500 : 200 });
 }

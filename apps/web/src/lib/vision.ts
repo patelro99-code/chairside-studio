@@ -1,6 +1,7 @@
 import "server-only";
 import sharp from "sharp";
 import { parseVisionAnswer, VISION_PROMPT, type Signal } from "@chairside/content";
+import { spend } from "@/lib/ai-spend";
 import { awsConfigured } from "@/lib/integrations";
 import { TEXT_MODEL_ID } from "@/lib/content/llm";
 
@@ -15,13 +16,13 @@ export function visionConfigured(): boolean {
   return awsConfigured() && process.env.VISION_CLASSIFICATION !== "off";
 }
 
-export async function classifyPhoto(bytes: Uint8Array): Promise<VisionSignal | null> {
+export async function classifyPhoto(bytes: Uint8Array, practiceId: string): Promise<VisionSignal | null> {
   if (!visionConfigured()) return null;
   try {
     const small = await sharp(bytes).resize({ width: 768, height: 768, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
     const { BedrockRuntimeClient, InvokeModelCommand } = await import("@aws-sdk/client-bedrock-runtime");
     const client = new BedrockRuntimeClient({ region: process.env.AWS_REGION ?? "eu-west-2", maxAttempts: 2 });
-    const res = await client.send(
+    const res = await spend({ practiceId, kind: "vision", provider: "bedrock", cost: "vision" }, () => client.send(
       new InvokeModelCommand({
         modelId: process.env.BEDROCK_VISION_MODEL_ID?.trim() || TEXT_MODEL_ID(),
         contentType: "application/json",
@@ -34,7 +35,7 @@ export async function classifyPhoto(bytes: Uint8Array): Promise<VisionSignal | n
           messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: small.toString("base64") } }, { type: "text", text: "Classify this photo." }] }],
         }),
       }),
-    );
+    ));
     const out = JSON.parse(new TextDecoder().decode(res.body)) as { content?: Array<{ type: string; text?: string }> };
     return parseVisionAnswer(out.content?.find((c) => c.type === "text")?.text ?? "");
   } catch (err) {

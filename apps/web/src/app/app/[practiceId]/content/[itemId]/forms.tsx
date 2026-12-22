@@ -18,7 +18,7 @@ export function ApproveButton({ practiceId, itemId, disabled }: { practiceId: st
         onClick={() => start(async () => { setMsg(await approveContent(practiceId, itemId)); router.refresh(); })}
         className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
       >
-        Approve for publishing
+        Approve
       </button>
       {msg?.message && <p className={`mt-1 text-xs ${msg.ok ? "text-green-700" : "text-red-700"}`}>{msg.message}</p>}
     </div>
@@ -144,7 +144,7 @@ export function ContentEditor({
       </div>
 
       <button disabled={pending} className="rounded-md bg-stone-900 px-4 py-2 text-sm text-white disabled:opacity-60">
-        {pending ? "Saving and re-checking…" : "Save and re-check compliance"}
+        {pending ? "Saving and re-checking…" : "Save and check again"}
       </button>
       {s.message && <p className={`text-sm ${s.ok ? "text-green-700" : "text-red-700"}`}>{s.message}</p>}
     </form>

@@ -1,5 +1,6 @@
 import "server-only";
-import { acceptableLibraryImage, aiImagePrompt, type Category, imageEntitlements, type ImageEntitlements, LIBRARY_QUERIES } from "@chairside/content";
+import { acceptableLibraryImage, aiImagePrompt, type Category, LIBRARY_QUERIES } from "@chairside/content";
+import { spend } from "@/lib/ai-spend";
 import { ingestImage } from "@/lib/media/process";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -7,8 +8,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * Arc's own photography for generic adverts, so a practice can post without uploading anything.
  *
  * - Library (every plan): free-licence photos from Pexels, live with PEXELS_API_KEY.
- * - AI images (Studio Pro and pilots): on-brand illustrations via Vercel AI Gateway, live only when
- *   AI_IMAGES_ENABLED=1 (it costs money per image), with a monthly allowance.
+ * - AI images: on-brand illustrations via Vercel AI Gateway, live only when AI_IMAGES_ENABLED=1
+ *   (it costs money per image), within the monthly allowance and cost ceiling.
  *
  * Imported images are stored once per practice as `illustrative` media: never patients, never results,
  * never before/after (the database refuses to file them into a case).
@@ -17,29 +18,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export const libraryConfigured = () => Boolean(process.env.PEXELS_API_KEY?.trim());
 export const aiImagesConfigured = () => process.env.AI_IMAGES_ENABLED === "1";
 const AI_MODEL = () => process.env.AI_IMAGE_MODEL?.trim() || "google/imagen-4.0-fast-generate-001";
-
-export async function entitlementsFor(practiceId: string): Promise<ImageEntitlements & { aiUsed: number }> {
-  const db = createAdminClient();
-  const [{ data: bill }, used] = await Promise.all([
-    db.schema("billing").from("practice_billing").select("plan, state").eq("practice_id", practiceId).maybeSingle(),
-    aiUsedThisMonth(practiceId),
-  ]);
-  const plan = "studio_pro" as const; // free app: every practice gets every feature (monthly cost caps still apply)
-  const paying = ["conversion_required", "paid_active", "past_due"].includes((bill?.state as string | undefined) ?? "");
-  return { ...imageEntitlements(plan, !paying), aiUsed: used };
-}
-
-async function aiUsedThisMonth(practiceId: string): Promise<number> {
-  const now = new Date();
-  const londonMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 60 * 60 * 1000); // allow for BST
-  const { count } = await createAdminClient()
-    .from("media_assets")
-    .select("id", { count: "exact", head: true })
-    .eq("practice_id", practiceId)
-    .eq("source", "ai_generated")
-    .gte("created_at", londonMonthStart.toISOString());
-  return count ?? 0;
-}
 
 interface PexelsPhoto {
   id: number;
@@ -79,12 +57,11 @@ export async function ensureIllustrative(p: { practiceId: string; userId: string
     /* library unavailable: fall through */
   }
   if (out.length < want) {
-    const ent = await entitlementsFor(p.practiceId);
-    if (ent.ai && aiImagesConfigured() && ent.aiUsed < ent.aiPerMonth) {
+    if (aiImagesConfigured()) {
       try {
-        out.push(...(await generateAiImages(p.practiceId, p.userId, p.category, Math.min(want - out.length, ent.aiPerMonth - ent.aiUsed), p.brand)));
+        out.push(...(await generateAiImages(p.practiceId, p.userId, p.category, want - out.length, p.brand)));
       } catch {
-        /* model unavailable */
+        /* allowance or ceiling reached, or model unavailable */
       }
     }
   }
@@ -126,7 +103,9 @@ export async function generateAiImages(practiceId: string, userId: string | null
   const ids: string[] = [];
   for (let i = 0; i < count; i++) {
     const variant = Date.now() + i;
-    const { image } = await generateImage({ model: AI_MODEL(), prompt: aiImagePrompt(category, variant, brand), aspectRatio: "3:4", abortSignal: AbortSignal.timeout(60_000) });
+    const { image } = await spend({ practiceId, kind: "image_gen", provider: "ai_gateway", cost: "image_gen", actor: userId }, () =>
+      generateImage({ model: AI_MODEL(), prompt: aiImagePrompt(category, variant, brand), aspectRatio: "3:4", abortSignal: AbortSignal.timeout(60_000) }),
+    );
     const id = await storeIllustrative({
       practiceId,
       userId,
