@@ -9,6 +9,13 @@ export type Who = { role: "anon" | "authenticated" | "service_role"; sub?: strin
 
 /** Fresh in-memory database with the Supabase shim and every migration applied. */
 export async function freshDb(): Promise<PGlite> {
+  // Rehearsal: run everything on a restored backup instead of an empty database (see e2e/README.md).
+  if (process.env.ARC_BACKUP) {
+    const { migrationFiles, NEW_FROM, restore, sqlOf } = await import("../e2e/restore");
+    const copy = await restore(JSON.parse(readFileSync(process.env.ARC_BACKUP, "utf8")));
+    for (const f of migrationFiles().filter((x) => x >= NEW_FROM)) await copy.exec(sqlOf(f));
+    return copy;
+  }
   const db = new PGlite({ extensions: { vector } });
   await db.exec(readFileSync(join(import.meta.dirname, "supabase-shim.sql"), "utf8"));
   for (const f of readdirSync(MIGRATIONS_DIR).filter((x) => x.endsWith(".sql")).sort()) {

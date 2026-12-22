@@ -10,3 +10,8 @@ the database rules are the real ones. It isn't Supabase itself, so repeat the si
 2. `apps/web/node_modules/.bin/tsx packages/db-tests/e2e/start.ts`
 3. In `apps/web`: `npx next build && npx next start -p 3000`
 4. `python3 packages/db-tests/e2e/attack.py` (needs Playwright for Python and Chrome)
+
+## Rehearsing on a backup
+
+`ARC_BACKUP=/path/to/backup.json` makes the database suite and `start.ts` run on a restored backup instead of an empty database.
+Never commit a backup. `live-check.sql` can be run on a live database: it uses made-up practices and always undoes itself.
