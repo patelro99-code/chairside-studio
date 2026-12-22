@@ -147,7 +147,7 @@ describe("tenancy and RLS", () => {
   });
 
   it("only Arc's owner can change a practice's country, within the list", async () => {
-    await expect(as(ownerA, (tx) => tx.query(`update public.practices set region = 'global' where id = $1`, [practiceA]))).rejects.toThrow(/Only Arc's owner/);
+    await expect(as(ownerA, (tx) => tx.query(`update public.practices set region = 'au' where id = $1`, [practiceA]))).rejects.toThrow(/Only Arc's owner/);
     await expect(db.query(`update public.practices set region = 'mars' where id = $1`, [practiceA])).rejects.toThrow(/practices_region_check/);
   });
 
