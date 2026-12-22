@@ -30,7 +30,7 @@ Already set: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
 | Google Drive import | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Synthetic sample photos |
 | OneDrive import | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Synthetic sample photos |
 | Social scheduling (Ayrshare Business) | `AYRSHARE_API_KEY`, `AYRSHARE_PRIVATE_KEY`, `AYRSHARE_DOMAIN`, `AYRSHARE_WEBHOOK_SECRET` | Posts marked "published (simulated)"; no engagement figures |
-| Subscriptions (Stripe) | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` (£100/month recurring price), `STRIPE_WEBHOOK_SECRET`, optional `STRIPE_AUTOMATIC_TAX=1` | Labelled "simulate subscription" button; nothing charged |
+| Subscriptions (Stripe) | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` (test-mode monthly price that matches Master Console → Prices & notices), `STRIPE_WEBHOOK_SECRET`, optional `STRIPE_AUTOMATIC_TAX=1` | Nobody can subscribe; nothing charged. Only test keys (`sk_test_…`) work; a live key is ignored |
 | Other regions | `REGION_MODULES` (e.g. `uk,eu`) | UK only |
 
 Later (needs Supabase Pro): turn on leaked-password protection. Deferred for the pilot; the app already requires 12+ character passwords.

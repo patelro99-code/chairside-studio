@@ -229,3 +229,17 @@ Short log of choices made while building. Newest last.
 - **Three patient protections stay, by design, in every region:** a real patient's photos need recorded consent; real before/after photos are never AI-retouched (crop/rotate/mirror/mask only); example testimonials can't be published as real reviews. These are protections for patients, not advertising rules.
 - **Free app.** `workspaceFlags` always returns full access with Pro features; every practice gets the full AI allowance. Monthly AI caps (12 videos, 40 voiceovers, 100 edits, 60 images) stay only as cost guards.
 - **Caption → AI video.** In Video → Design to Reel, "Film scenes" turns the post's caption into 1–3 scene prompts (`brollPrompts`), Runway text-to-video (`gen4.5`, 5 s, override with `RUNWAY_TEXT_MODEL`) films them, and the browser assembles them with the ElevenLabs voiceover, timed burned captions, the practice's labels and closing card. Prompts forbid close-ups of teeth and before/after imagery so an AI clip can never pass as a real result. Needs `RUNWAYML_API_SECRET` and `ELEVENLABS_API_KEY` in Vercel.
+
+## 2026-12-23: Named sign-off, legal notices and the subscription restored
+
+Reverses three parts of 16 December ("no clinician sign-off", "advisory checks never block", "free app"). Kept from that update: optional labels, worldwide regions, caption-to-video, Canva and Adobe editing for every practice.
+
+- **The database decides, not the screen.** An approval belongs to one exact draft (SHA-256 of everything that shows). Any change to the draft, its photos, its labels or the practice's country cancels it and any queued post. The approver must be the person really signed in (`auth.uid()`), so the app's own server key can't approve, post or export.
+- **Who approves.** Patient cases, clinical claims, offers, designs finished outside Arc, and anything amber or red need the owner or a clinician. Autopilot approves only green, non-clinical designs with none of the practice's own photos.
+- **Notices.** Each finding is green, amber or red with its source and the date we read it. Amber: edit, switch wording, or the owner signs. Red: the same, but signed red can only be downloaded. Signing needs the practice owner, a password entered in the last five minutes, their typed name and the current declaration. `notice_decisions` is append-only. 'publish' is not an allowed value for red.
+- **Never signable:** consent for patient images, AI or altered images shown as real results, invented reviews. Arc has no record of genuine reviews, so any quoted review or star rating in a design counts as unproven.
+- **Country not set or no rules held:** clinical content and offers show an amber notice that says so. Only Arc's owner can change a practice's country.
+- **Subscription.** Prices, trial length, pilot length, allowances, ceilings and unit costs live in `billing.settings`. New practices get one free month. The pilot is switched on per practice by Arc's owner and never shows a price. Stripe is locked to test mode in code and in the database.
+- **AI cost ceiling.** Every paid AI call books its estimated cost first, under a lock. At the ceiling, drafts fall back to the built-in library.
+- **Not built:** two-signature amber, paid ads (Arc has none), sign-off for clips edited in the browser (flagged wording there has to change instead).
+- **Tests:** `packages/db-tests/test/signoff-billing-attacks.test.ts` attacks the database; `packages/db-tests/e2e` attacks the built app.
