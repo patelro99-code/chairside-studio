@@ -4,7 +4,7 @@
  */
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { asRole, freshDb, seedTwoPractices, type Who } from "./helpers";
+import { approvedItem, asRole, freshDb, seedTwoPractices, type Who } from "./helpers";
 
 let db: PGlite;
 let as: ReturnType<typeof asRole>;
@@ -60,7 +60,7 @@ describe("mid-send revoke fallback", () => {
   it("records the provider id and moves cancelled -> cancel_pending without tripping C2", async () => {
     const c = await newCase();
     await grant(c.id);
-    const item = (await one<{ id: string }>(`insert into public.content_items (practice_id, format, topic, engine, body, case_id, status, compliance_passed) values ($1, 'carousel', 'Bonding', 'extractive', '{}', $2, 'approved', true) returning id`, [s.practiceA, c.id])).id;
+    const item = await approvedItem(db, s.ids.clinicianA, { practice: s.practiceA, caseId: c.id });
     // Queued, handed to the provider, but its id has not come back yet.
     const post = (await one<{ id: string }>(`insert into public.scheduled_posts (practice_id, content_item_id, platforms, caption, scheduled_for, provider, status) values ($1, $2, '{instagram}', 'c', now() + interval '1 hour', 'ayrshare', 'queued') returning id`, [s.practiceA, item])).id;
     await revoke(c.id);
@@ -86,7 +86,7 @@ describe("explicit campaign unblock", () => {
     const kit = (await one<{ id: string }>(`select public.start_campaign_kit($1, $2, 'Bonding', '{carousel}') as id`, [s.practiceA, c.id])).id;
     await db.query(`update public.campaign_kits set status = 'ready_for_review' where id = $1`, [kit]);
     await db.query(`update public.campaign_kits set status = 'approved', approved_via = 'clinician', approved_by = $2 where id = $1`, [kit, s.ids.clinicianA]);
-    const item = (await one<{ id: string }>(`insert into public.content_items (practice_id, format, topic, engine, body, case_id, kit_id, status, compliance_passed, approved_by, approved_at) values ($1, 'carousel', 'Bonding', 'extractive', '{}', $2, $3, 'approved', true, $4, now()) returning id`, [s.practiceA, c.id, kit, s.ids.clinicianA])).id;
+    const item = await approvedItem(db, s.ids.clinicianA, { practice: s.practiceA, caseId: c.id, kitId: kit });
     await revoke(c.id);
     return { c, kit, item };
   }
