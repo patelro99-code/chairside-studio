@@ -146,12 +146,9 @@ describe("tenancy and RLS", () => {
     );
   });
 
-  it("a practice's region is the owner's choice, including global, and stays within its list", async () => {
-    await as(ownerA, (tx) => tx.query(`update public.practices set region = 'global' where id = $1`, [practiceA]));
-    const r = await as(ownerA, (tx) => tx.query<{ region: string }>(`select region from public.practices where id = $1`, [practiceA]));
-    expect(r.rows[0].region).toBe("global");
-    await expect(as(ownerA, (tx) => tx.query(`update public.practices set region = 'mars' where id = $1`, [practiceA]))).rejects.toThrow(/practices_region_check/);
-    await as(ownerA, (tx) => tx.query(`update public.practices set region = 'uk' where id = $1`, [practiceA]));
+  it("only Arc's owner can change a practice's country, within the list", async () => {
+    await expect(as(ownerA, (tx) => tx.query(`update public.practices set region = 'global' where id = $1`, [practiceA]))).rejects.toThrow(/Only Arc's owner/);
+    await expect(db.query(`update public.practices set region = 'mars' where id = $1`, [practiceA])).rejects.toThrow(/practices_region_check/);
   });
 
   it("the last owner cannot be removed", async () => {

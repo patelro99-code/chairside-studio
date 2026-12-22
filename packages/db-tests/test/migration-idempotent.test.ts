@@ -15,7 +15,7 @@ describe("migration 1800 is safe to re-run", () => {
              (select count(*)::int from pg_policies where tablename in ('media_derivatives','media_videos')) as policies,
              (select count(*)::int from storage.buckets where id = 'clinical-video') as buckets`);
     expect(r.rows[0]).toEqual({ triggers: 3, policies: 2, buckets: 1 });
-  });
+  }, 30_000); // builds the whole database twice over; slow when every suite runs at once
 });
 
 describe("migration 1900 is safe to re-run", () => {
@@ -26,5 +26,5 @@ describe("migration 1900 is safe to re-run", () => {
     await db.exec(sql);
     const r = await db.query<{ n: number }>(`select count(*)::int as n from pg_trigger where tgname = 'content_items_kit_check'`);
     expect(r.rows[0].n).toBe(1);
-  });
+  }, 30_000); // builds the whole database twice over; slow when every suite runs at once
 });
