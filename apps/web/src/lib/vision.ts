@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { parseVisionAnswer, VISION_PROMPT, type Signal } from "@chairside/content";
 import { spend } from "@/lib/ai-spend";
 import { awsConfigured } from "@/lib/integrations";
-import { TEXT_MODEL_ID } from "@/lib/content/llm";
+import { MODEL_OPTIONS, TEXT_MODEL_ID } from "@/lib/content/llm";
 
 /**
  * Image recognition for case classification: Claude on Amazon Bedrock (EU inference profile),
@@ -30,7 +30,7 @@ export async function classifyPhoto(bytes: Uint8Array, practiceId: string): Prom
         body: JSON.stringify({
           anthropic_version: "bedrock-2023-05-31",
           max_tokens: 200,
-          temperature: 0,
+          ...MODEL_OPTIONS,
           system: VISION_PROMPT,
           messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: small.toString("base64") } }, { type: "text", text: "Classify this photo." }] }],
         }),
