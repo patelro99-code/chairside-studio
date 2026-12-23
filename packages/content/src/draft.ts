@@ -126,6 +126,7 @@ export function buildPrompt(req: DraftRequest): { system: string; user: string }
   const v = req.voice;
   const system = [
     `You write ${spec.label} content for ${req.practiceName}, a UK dental practice.`,
+    `Write about exactly what TOPIC asks. If the sources don't cover it, say less rather than change the subject.`,
     `Use ONLY facts stated in the numbered SOURCES. If the sources don't support a claim, leave it out. Never invent statistics.`,
     `Audience: ${req.audience === "patients" ? "patients (plain English, reading age " + (v.readingAge ?? 12) + ")" : "referring dentists (clinical register)"}.`,
     `Voice: ${v.formality ?? "warm_professional"}, first person "${v.person ?? "we"}", ${v.spelling ?? "en-GB"} spelling.`,

@@ -4,13 +4,14 @@ import { compliantBody, compliantLanding, FORMATS, ruleIsStale, type ComplianceR
 import { runCompliance, ITEM_COLUMNS, type ContentItemRow } from "@/lib/content/context";
 import { checkLanding, practiceFacts } from "@/lib/enquiries";
 import { publicEnv } from "@/lib/env";
+import { recheck, type CheckSubject } from "@/lib/recheck";
 import { plain } from "@/lib/signoff";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 /** Legal notices: what the person sees, and the three things they can do about one. */
 
-export type Subject = { itemId: string; pageId?: undefined } | { pageId: string; itemId?: undefined };
+export type Subject = CheckSubject;
 
 export interface NoticeView {
   rating: Rating;
@@ -18,6 +19,8 @@ export interface NoticeView {
   passed: boolean;
   findings: Array<Finding & { stale: boolean }>;
   signoff: string[];
+  /** Lines added under the caption. */
+  disclosures: string[];
   fingerprint: string;
   region: string;
   declaration: { id: number; label: string; body: string; draft: boolean };
@@ -45,37 +48,13 @@ export interface DecisionRow {
 }
 const DECISION_COLUMNS = "id, kind, rating, region, signer_name, created_at, declaration_id, declaration_text, notices, draft, fingerprint, supersedes, reason, item_id, page_id";
 
-async function loadRow(practiceId: string, s: Subject) {
-  const supabase = await createClient();
-  const { data } = s.itemId
-    ? await supabase.from("content_items").select("id, status, compliance, notice_rating, checked_fingerprint, checked_region").eq("id", s.itemId).eq("practice_id", practiceId).maybeSingle()
-    : await supabase.from("landing_pages").select("id, status, compliance, notice_rating, checked_fingerprint, checked_region").eq("id", s.pageId!).eq("practice_id", practiceId).maybeSingle();
-  return data as { id: string; status: string; compliance: ComplianceResult; notice_rating: Rating | null; checked_fingerprint: string; checked_region: string | null } | null;
-}
-
-/** Drafts made before notices existed, or checked for another country, are checked again when opened. */
-async function recheck(practiceId: string, s: Subject) {
-  const db = createAdminClient();
-  if (s.itemId) {
-    const { data } = await db.from("content_items").select(ITEM_COLUMNS).eq("id", s.itemId).eq("practice_id", practiceId).single();
-    const compliance = await runCompliance(data as ContentItemRow);
-    await db.from("content_items").update({ compliance, compliance_passed: compliance.passed }).eq("id", s.itemId);
-  } else {
-    const { data } = await db.from("landing_pages").select("content").eq("id", s.pageId!).eq("practice_id", practiceId).single();
-    const compliance = checkLanding(data!.content as LandingContent, await practiceFacts(practiceId));
-    await db.from("landing_pages").update({ compliance, compliance_passed: compliance.passed }).eq("id", s.pageId!);
-  }
-}
-
 export async function loadNotice(practiceId: string, s: Subject): Promise<NoticeView | null> {
   const supabase = await createClient();
-  let row = await loadRow(practiceId, s);
+  // The signed-in person must be able to see it before the server checks it for them.
+  const { data: mine } = await supabase.from(s.itemId ? "content_items" : "landing_pages").select("id").eq("id", (s.itemId ?? s.pageId)!).eq("practice_id", practiceId).maybeSingle();
+  const row = mine ? await recheck(practiceId, s) : null;
   if (!row) return null;
   const { data: practice } = await supabase.from("practices").select("name, region").eq("id", practiceId).single();
-  if (row.status !== "approved" && row.status !== "archived" && (!row.notice_rating || row.checked_region !== practice!.region)) {
-    await recheck(practiceId, s);
-    row = (await loadRow(practiceId, s))!;
-  }
   const [{ data: decl }, { data: country }, { data: own }, { data: decisions }] = await Promise.all([
     supabase.from("notice_declarations").select("id, button_label, body, legal_status").order("id", { ascending: false }).limit(1).single(),
     supabase.from("notice_region_policy").select("red_policy").eq("region", practice!.region).maybeSingle(),
@@ -84,7 +63,7 @@ export async function loadNotice(practiceId: string, s: Subject): Promise<Notice
   ]);
   const withdrawn = new Set((decisions ?? []).filter((d) => d.kind === "withdrawn").map((d) => d.supersedes));
   const rating = row.notice_rating ?? "amber";
-  const sig = (decisions ?? []).find((d) => d.kind === "signed" && d.fingerprint === row!.checked_fingerprint && d.region === row!.checked_region && (d.rating === rating || d.rating === "red") && !withdrawn.has(d.id));
+  const sig = (decisions ?? []).find((d) => d.kind === "signed" && d.fingerprint === row.checked_fingerprint && d.region === row.checked_region && (d.rating === rating || d.rating === "red") && !withdrawn.has(d.id));
   const locked =
     rating === "red" && s.pageId
       ? "A web page can only be published, and Arc never publishes red items."
@@ -101,6 +80,7 @@ export async function loadNotice(practiceId: string, s: Subject): Promise<Notice
     passed: c.passed,
     findings: (c.findings ?? []).map((f) => ({ ...f, stale: f.source ? ruleIsStale(f.source.checkedOn) : false })),
     signoff: c.signoff ?? [],
+    disclosures: c.disclosures ?? [],
     fingerprint: row.checked_fingerprint,
     region: practice!.region as string,
     declaration: { id: decl!.id as number, label: decl!.button_label as string, body: (decl!.body as string).replaceAll("[practice]", practice!.name as string), draft: decl!.legal_status !== "solicitor_approved" },

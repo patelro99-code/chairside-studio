@@ -1,5 +1,6 @@
 import type { ContentFormat, PaperSize } from "./formats";
-import { classifyTopic, LIBRARY, type Category } from "./library";
+import type { EverydayKind } from "./everyday";
+import { classifyTopic, LIBRARY, subjectOf, type Category } from "./library";
 
 /**
  * Single-command orchestrator: turns one plain-English request into a plan of
@@ -25,6 +26,10 @@ export interface Deliverable {
 export interface CommandPlan {
   topic: string;
   category: Category;
+  /** About the practice itself, not a treatment. */
+  everyday: EverydayKind | null;
+  /** False when the request names nothing the built-in library covers. */
+  matched: boolean;
   deliverables: Deliverable[];
   aesthetic: Aesthetic | null;
   photos: "latest" | "none" | "auto";
@@ -81,7 +86,21 @@ function parseSchedule(t: string): CommandPlan["schedule"] {
   return { days, hour: Math.min(23, hour), minute: Math.min(59, minute) };
 }
 
-function extractTopic(original: string, category: Category): string {
+/** The request without "please make a post about", so a post about the team keeps the words that were typed. */
+function wordsAsked(original: string): string {
+  const t = original
+    .replace(/^.*\b(?:posts?|carousels?|stor(?:y|ies)|reels?|videos?|leaflets?|posters?|flyers?|newsletters?|slides?|emails?)\b\s*:?\s*(?:(?:all )?(?:about|introducing|explaining|saying|that says))\s+/i, "")
+    .replace(/^(please\s+)?((can|could) you\s+)?((make|create|write|design|draft|build|prepare|do|give me|i(?:'d| would) like|i want|we need)\s+)?/i, "")
+    .replace(/^(me\s+)?((an?|one|two|three|some|\d+|the)\s+)?((instagram|facebook|linkedin|social|short|quick|a4|a5|waiting[- ]?room|tv)\s+)*(posts?|carousels?|stor(?:y|ies)|reels?|videos?|leaflets?|posters?|flyers?|newsletters?|slides?|emails?)\s+(about|on|for|to|that says|saying|introducing|explaining|with)?\s*/i, "")
+    .replace(/[,.;]?\s+(and )?(schedule|post it|publish)\b.*$/i, "")
+    .replace(/[.!\s]+$/, "")
+    .trim();
+  const s = (t.length >= 3 ? t : original).slice(0, 120);
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function extractTopic(original: string, category: Category, keepWords: boolean): string {
+  if (keepWords) return wordsAsked(original);
   const m = original.match(/\b(?:about|explaining|on|covering|for|promoting|around)\s+(.+?)(?=\s+(?:using|with my|with our|and schedule|and post|schedule|matching|for (?:mon|tue|wed|thu|fri|sat|sun|every|week))\b|[.,;!?]|$)/i);
   let topic = m?.[1]?.trim() ?? "";
   topic = topic.replace(/\b(an?|the|my|our)\b\s*/gi, "").replace(/\s+/g, " ").trim();
@@ -92,7 +111,8 @@ function extractTopic(original: string, category: Category): string {
 export function parseCommand(input: string): CommandPlan {
   const original = input.trim().slice(0, 1000);
   const t = original.toLowerCase();
-  const category = classifyTopic(t);
+  const subject = subjectOf(original);
+  const category = subject?.category ?? classifyTopic(t);
   const deliverables: Deliverable[] = [];
   const add = (format: ContentFormat, count = 1, paperSize?: PaperSize) => {
     const existing = deliverables.find((d) => d.format === format);
@@ -145,14 +165,14 @@ export function parseCommand(input: string): CommandPlan {
       : "auto";
   const audience = /\b(referring|referrals?|gdps?|colleagues|dentists who refer)\b/.test(t) ? "referring_dentists" : "patients";
   const wantsQr = /\bqr\b/.test(t) || deliverables.some((d) => d.format === "leaflet" || d.format === "tv_video");
-  const topic = extractTopic(original, category);
+  const topic = extractTopic(original, category, !subject || subject.everyday !== null);
 
   const parts = deliverables.map((d) => `${d.count > 1 ? `${d.count} ` : "a "}${FORMAT_LABEL[d.format][d.count > 1 ? 1 : 0]}${d.format === "leaflet" ? ` (${d.paperSize === "LETTER" ? "US Letter" : d.paperSize})` : ""}`);
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
   const sched = schedule ? ` Scheduled ${schedule.days.map((d) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]).join("/")} at ${String(schedule.hour).padStart(2, "0")}:${String(schedule.minute).padStart(2, "0")}.` : "";
   return {
     topic,
-    category,
+    category, everyday: subject?.everyday ?? null, matched: subject !== null,
     deliverables,
     aesthetic,
     photos,

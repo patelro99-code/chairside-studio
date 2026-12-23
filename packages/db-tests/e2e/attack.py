@@ -170,6 +170,38 @@ with sync_playwright() as pw:
     replay(mkt, pub); check("marketing can't publish it by calling the server", sql("select status from landing_pages where id = $1", page)[0]["status"] == "draft")
     go(clin, f"/studio/{A}/enquiries/pages/{page}"); clin.click("button:has-text('Approve and publish')"); clin.wait_for_timeout(1500)
     r = clin.request.get(f"{BASE}/t/{slug}"); check("the clinician publishes it", r.status == 200, r.status)
+
+    print("\n7. Problems found on the live site, 23 December 2026")
+    go(owner, f"/studio/{A}")
+    old = create(owner, "Waiting room tv on implant maintenance", "tv_video")
+    # Exactly how the live drafts looked: checked before the release, while NHS status was missing.
+    sql("""update content_items set compliance = '{"passed":false,"region":"uk","status":"needs_revision","summary":"Needs revision: 1 issue (nhs).","findings":[{"rule":"uk.nhs_status","severity":"block","message":"State whether treatment is NHS, private or both (GDC guidance on advertising).","category":"nhs","fix":"Set NHS/private status in Practice details."}],"disclosures":["Riverside Dental"]}', compliance_passed = false where id = $1""", old)
+    go(owner, f"/app/{A}/content/{old}"); t = owner.inner_text("#notice")
+    check("old design opens with today's result, not 'can't be signed away'", "can't be signed away" not in t and "Green" in t, t)
+    check("and the NHS warning is gone once the status is set", "State whether treatment is NHS" not in t)
+    check("and Approve works on first view", owner.locator("button:has-text('Approve')").first.is_enabled())
+    check("no evidence is claimed when no source is recorded", "No source is recorded" in owner.inner_text("body") and "peer-reviewed" not in owner.inner_text("body") and "extractor" not in owner.inner_text("body"))
+    sql("update practices set nhs_status = null where id = $1", A)
+    go(owner, f"/app/{A}/content/{old}"); t = owner.inner_text("#notice")
+    check("NHS status really missing: amber, with its reason and source", "Amber notice" in t and "NHS, private or both" in t and "Source:" in t and "can't be signed away" not in t, t)
+    check("and the owner can sign it", owner.locator("#notice button:has-text('Sign and take responsibility')").count() == 1)
+    check("but can't approve before signing", not owner.locator("button:has-text('Approve')").first.is_enabled())
+    sql("update practices set nhs_status = 'mixed' where id = $1", A)
+    go(clin, f"/studio/{A}/enquiries"); clin.locator("select").first.select_option("bonding"); clin.locator("button:has-text('Create'), button:has-text('Draft'), button:has-text('New')").last.click(); clin.wait_for_url("**/pages/*-*"); clin.wait_for_load_state("networkidle")
+    pg = clin.url.split("/")[-1]; pslug = sql("select slug from landing_pages where id = $1", pg)[0]["slug"]
+    sql("""update landing_pages set compliance = '{"passed":true,"region":"uk","status":"needs_clinician_signoff","findings":[],"disclosures":["Riverside Dental"]}' where id = $1""", pg)
+    go(clin, f"/studio/{A}/enquiries/pages/{pg}")
+    check("old treatment page opens with a real result", "Green" in clin.inner_text("#notice"), clin.inner_text("#notice"))
+    check("and Approve and publish works on first view", clin.locator("button:has-text('Approve and publish')").is_enabled())
+    clin.click("button:has-text('Approve and publish')"); clin.wait_for_timeout(1500)
+    go(clin, f"/t/{pslug}"); tels = [a.get_attribute("href") for a in clin.locator("a[href^='tel:']").all()]
+    check("emergency numbers can be tapped", {"tel:01234567890", "tel:111", "tel:999"} <= set(tels), tels)
+    team = create(mkt, "Meet our reception team"); it = item(team)
+    body = sql("select body from content_items where id = $1", team)[0]["body"]
+    check("the reception post is about reception", "Meet our reception team" in json.dumps(body) and "check-up" not in json.dumps(body).lower(), body["caption"])
+    check("and isn't treated as a clinical claim", it["signoff_reasons"] == [] and it["notice_rating"] == "green", it)
+    go(mkt, f"/app/{A}/create"); mkt.check("input[name=format][value=social_post]", force=True); mkt.fill("[name=topic]", "Mouthguards for rugby"); mkt.locator("form:has([name=topic]) button:not([type=button])").last.click(); mkt.wait_for_timeout(2500)
+    check("a request Arc can't write is refused, not swapped", "hasn't made a draft" in mkt.inner_text("body") and not sql("select 1 from content_items where topic = 'Mouthguards for rugby'"))
     b.close()
 
 bad = [r for r in results if not r[0]]

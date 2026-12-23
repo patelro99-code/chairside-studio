@@ -61,6 +61,11 @@ async function choosePhotos(practiceId: string, plan: CommandPlan, attached: str
     .order("created_at", { ascending: false })
     .limit(40);
   const rows = (data ?? []) as PhotoRow[];
+  if (plan.everyday || !plan.matched) {
+    // A post about the practice shows the practice, or no photo: never a stock treatment picture.
+    const own = rows.filter((r) => r.tags?.includes("team_lifestyle"));
+    return (own.length ? own : plan.photos === "latest" ? rows : []).slice(0, 4).map((r) => r.id);
+  }
   const matching = rows.filter((r) => r.tags?.includes(plan.category) || classifyTopic(r.title) === plan.category);
   if (matching.length) return matching.slice(0, 6).map((r) => r.id);
   if (plan.photos === "latest" && rows.length) return rows.slice(0, 4).map((r) => r.id);
@@ -69,8 +74,9 @@ async function choosePhotos(practiceId: string, plan: CommandPlan, attached: str
   return ensureIllustrative({ practiceId, userId, category: plan.category, want: 3, brand: brand ? { primary: brand.color_primary, accent: brand.color_accent } : undefined });
 }
 
-export async function runCommand(p: { practiceId: string; userId: string | null; prompt: string; origin: "user" | "chip" | "autopilot_weekly"; attachedAssetIds: string[] }): Promise<{ commandId: string; plan: CommandPlan; itemIds: string[] }> {
-  const plan = parseCommand(p.prompt);
+export async function runCommand(p: { practiceId: string; userId: string | null; prompt: string; origin: "user" | "chip" | "autopilot_weekly"; attachedAssetIds: string[]; subject?: { category: Category; topic: string } }): Promise<{ commandId: string; plan: CommandPlan; itemIds: string[] }> {
+  // The weekly pack already knows its subject, so it isn't guessed from the wording.
+  const plan: CommandPlan = { ...parseCommand(p.prompt), ...(p.subject ? { ...p.subject, everyday: null, matched: true } : {}) };
   const db = createAdminClient();
   const { data: cmd, error } = await db
     .from("studio_commands")
@@ -112,7 +118,8 @@ export async function runCommand(p: { practiceId: string; userId: string | null;
           userId: p.userId,
           format: d.format,
           topic: plan.topic,
-          category: plan.category,
+          // Unmatched requests carry no category, so the writer says it can't rather than guess one.
+          category: plan.matched && !plan.everyday ? plan.category : undefined,
           audience: plan.audience,
           paperSize: d.format === "leaflet" ? d.paperSize ?? "A5" : null,
           mediaAssetIds: media,
@@ -310,7 +317,7 @@ export async function runWeeklyPack(practiceId: string): Promise<string> {
   let commandId = "";
   for (const [i, t] of topics.entries()) {
     const prompt = i === 0 ? `A post, a story and a waiting-room TV slide about ${t.topic}` : `A post about ${t.topic}`;
-    const r = await runCommand({ practiceId, userId: null, prompt, origin: "autopilot_weekly", attachedAssetIds: [] });
+    const r = await runCommand({ practiceId, userId: null, prompt, origin: "autopilot_weekly", attachedAssetIds: [], subject: t });
     ids.push(...r.itemIds);
     commandId ||= r.commandId;
   }

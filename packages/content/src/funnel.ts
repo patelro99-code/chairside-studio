@@ -231,7 +231,7 @@ export function landingPageDraft(p: LandingDraftInput): LandingContent {
       { heading: "What's involved", body: t.involves },
       { heading: "Risks and limitations", body: t.risks },
       { heading: "Alternatives", body: t.alternatives },
-      { heading: "Is it right for you?", body: `Results vary from person to person. Whether ${label.toLowerCase()} is suitable for you can only be decided at a consultation, after an examination. ${nhs}` },
+      { heading: "Is it right for you?", body: `Results vary from person to person. Whether this treatment is suitable for you can only be decided at a consultation, after an examination. ${nhs}` },
     ],
     faqs: t.faqs,
     cta: "Ask about a consultation",

@@ -2,14 +2,18 @@ import "server-only";
 import {
   buildPrompt,
   citationsFrom,
-  classifyTopic,
+  CATEGORIES,
+  everydayDraft,
   enabledRegions,
   extractiveDraft,
   isDocumentFormat,
+  LIBRARY,
   generalPrompt,
   libraryDraft,
   parseDraft,
   scrubInternalRefs,
+  sticksToTopic,
+  subjectOf,
   type Aesthetic,
   type Category,
   type Citation,
@@ -28,11 +32,15 @@ export type Engine = "bedrock" | "extractive" | "library" | "bedrock_general";
 
 export class GenerateError extends Error {}
 
+/** Said instead of writing about something else. */
+export const cantWrite = (topic: string) =>
+  `Arc can't write about \u201c${topic.slice(0, 80)}\u201d yet, so it hasn't made a draft. The built-in library covers ${CATEGORIES.map((c) => LIBRARY[c].label.toLowerCase()).join(", ")}, your team, nervous patients, opening hours, finding you, jobs and community news. Connecting the AI writer lets it write about anything.`;
+
 /**
  * Silent two-tier evidence engine.
  *  Tier 1: private seminar knowledge base (if any passage matches the topic).
  *  Tier 2: mainstream UK guidance — Claude (live) or the curated evidence library (sandbox).
- * Never throws for "no material": practices always get a draft.
+ * If neither can write about what was asked, it says so. It never writes about something else instead.
  */
 export async function draftBody(p: {
   format: ContentFormat;
@@ -46,11 +54,14 @@ export async function draftBody(p: {
   /** Whose allowance and cost ceiling pays for the AI call. At the ceiling, drafts come from the built-in library. */
   practiceId: string;
   userId?: string | null;
-}): Promise<{ body: ContentBody; engine: Engine; citations: Citation[]; category: Category }> {
-  const category = p.category ?? classifyTopic(p.topic);
+}): Promise<{ body: ContentBody; engine: Engine; citations: Citation[]; category: Category | null }> {
+  const subject = p.category ? { category: p.category, everyday: null } : subjectOf(p.topic);
+  const category = subject?.category ?? null;
+  const everyday = subject?.everyday ?? null;
   const write = (pr: { system: string; user: string }) => spend({ practiceId: p.practiceId, kind: "text", provider: "bedrock", cost: "text", actor: p.userId }, () => completeJson(pr.system, pr.user));
   let matches: Awaited<ReturnType<typeof searchKnowledgeBase>> = [];
-  try {
+  // Seminar notes have nothing to say about the reception team, so a post about them never draws on clinical passages.
+  if (!everyday) try {
     matches = await searchKnowledgeBase(p.topic, { matchCount: 6, minSimilarity: llmConfigured() ? 0.35 : 0.3 });
   } catch (err) {
     console.warn("knowledge base unavailable, using Tier 2", (err as Error).message);
@@ -77,14 +88,16 @@ export async function draftBody(p: {
     if (llmConfigured()) {
       try {
         const pr = buildPrompt(req);
-        return { body: parseDraft(await write(pr), p.format), engine: "bedrock", citations: citationsFrom(sources), category };
+        const body = parseDraft(await write(pr), p.format);
+        if (!sticksToTopic(p.topic, body)) throw new Error("wrote about something else");
+        return { body, engine: "bedrock", citations: citationsFrom(sources), category };
       } catch (err) {
         console.error("Tier 1 LLM failed", (err as Error).message);
       }
     }
     const extractive = extractiveDraft(req);
     // Extractive drafts need enough usable sentences; otherwise fall through to Tier 2.
-    if (extractive.frames.filter((f) => f.body).length >= 3 || (isDocumentFormat(p.format) && extractive.sections.length >= 2)) {
+    if (sticksToTopic(p.topic, { ...extractive, title: "", hook: "", caption: "", frames: extractive.frames.slice(1) }) && (extractive.frames.filter((f) => f.body).length >= 3 || (isDocumentFormat(p.format) && extractive.sections.length >= 2))) {
       return { body: extractive, engine: "extractive", citations: citationsFrom(sources), category };
     }
   }
@@ -92,11 +105,15 @@ export async function draftBody(p: {
   if (llmConfigured()) {
     try {
       const pr = generalPrompt({ format: p.format, topic: p.topic, practiceName: p.practiceName });
-      return { body: parseDraft(await write(pr), p.format), engine: "bedrock_general", citations: [], category };
+      const body = parseDraft(await write(pr), p.format);
+      if (!sticksToTopic(p.topic, body)) throw new Error("wrote about something else");
+      return { body, engine: "bedrock_general", citations: [], category };
     } catch (err) {
       console.error("Tier 2 LLM failed, using library", (err as Error).message);
     }
   }
+  if (everyday) return { body: everydayDraft({ format: p.format, topic: p.topic, kind: everyday, practiceName: p.practiceName, callToAction: p.callToAction }), engine: "library", citations: [], category: null };
+  if (!category) throw new GenerateError(cantWrite(p.topic));
   return {
     body: libraryDraft({ format: p.format, category, practiceName: p.practiceName, seed: p.seed, audience: p.audience, callToAction: p.callToAction }),
     engine: "library",

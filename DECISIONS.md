@@ -243,3 +243,10 @@ Reverses three parts of 16 December ("no clinician sign-off", "advisory checks n
 - **AI cost ceiling.** Every paid AI call books its estimated cost first, under a lock. At the ceiling, drafts fall back to the built-in library.
 - **Not built:** two-signature amber, paid ads (Arc has none), sign-off for clips edited in the browser (flagged wording there has to change instead).
 - **Tests:** `packages/db-tests/test/signoff-billing-attacks.test.ts` attacks the database; `packages/db-tests/e2e` attacks the built app.
+
+## 23 December 2026: problems found on the live site
+
+- **Screens showed an old check.** Drafts are checked again when opened, but the page then read the row with a request identical to one it had just made, and Next.js answers a repeated GET within one page view from memory. `lib/recheck.ts` now returns the row the write produced. It also checks on every open and every approval, so a changed NHS status, clinician or consent shows at once. Approved work is never rechecked silently.
+- **Arc writes about what was asked, or says it can't.** The library used to fall back to "preventive care" for anything it didn't recognise. `subjectOf()` now returns the practice itself, a treatment, or nothing. AI drafts that never mention the request are thrown away.
+- **Evidence is claimed only when a source is recorded.** Library wording has none, and the screen says so.
+- **Sign-off is unchanged.** The words that need a clinician are the same list as before.

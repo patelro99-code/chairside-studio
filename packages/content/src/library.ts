@@ -1,4 +1,5 @@
 import { PATIENT_APPEAL } from "./draft";
+import { everydayKind, isStrongEveryday, type EverydayKind } from "./everyday";
 import { FORMATS, isDocumentFormat, type ContentBody, type ContentFormat } from "./formats";
 
 /**
@@ -157,10 +158,13 @@ export const LIBRARY: Record<Category, CategoryCopy> = {
 
 export const CATEGORIES = Object.keys(LIBRARY) as Category[];
 
-/** Best-guess category from any text (topic, photo title, file name). Defaults to preventive care. */
-export function classifyTopic(text: string | null | undefined): Category {
+/** Best-guess category from any text (photo title, file name). Defaults to preventive care, so never use it to choose what to write. */
+export const classifyTopic = (text: string | null | undefined): Category => matchTopic(text) ?? "preventive";
+
+/** The category a text is really about, or null when the library has nothing on it. */
+export function matchTopic(text: string | null | undefined): Category | null {
   const t = (text ?? "").toLowerCase();
-  let best: Category = "preventive";
+  let best: Category | null = null;
   let score = 0;
   for (const c of CATEGORIES) {
     const m = t.match(new RegExp(LIBRARY[c].keywords.source, "gi"));
@@ -169,7 +173,18 @@ export function classifyTopic(text: string | null | undefined): Category {
       score = m.length;
     }
   }
-  return best;
+  return best ?? (/\b(teeth|tooth|toothbrush\w*|brushing|floss\w*|oral health|dental health|mouthwash|toothpaste)\b/.test(t) ? "preventive" : null);
+}
+
+export type Subject = { everyday: EverydayKind; category: null } | { category: Category; everyday: null };
+
+/** What a request is about: the practice itself, a treatment, or null (nothing the built-in library can write honestly). */
+export function subjectOf(topic: string): Subject | null {
+  const everyday = everydayKind(topic);
+  if (everyday && isStrongEveryday(everyday)) return { everyday, category: null };
+  const category = matchTopic(topic);
+  if (category) return { category, everyday: null };
+  return everyday ? { everyday, category: null } : null;
 }
 
 /** Deterministic PRNG so the same seed gives the same draft and different seeds vary. */
@@ -227,12 +242,16 @@ export function libraryDraft(p: { format: ContentFormat; category: Category; pra
   };
 }
 
+export const ABOUT_THE_REQUEST =
+  "Write about exactly what TOPIC asks, and nothing else. If it is about the team, the building, opening hours or an event, keep it about that: no treatments, no dental advice. Leave out any name, date or fact you were not given; never make one up.";
+
 /** Prompt for the live LLM when no seminar passages match (Tier 2, general UK guidance). */
 export function generalPrompt(p: { format: ContentFormat; topic: string; practiceName: string }): { system: string; user: string } {
   const spec = FORMATS[p.format];
   return {
     system: [
-      `You write ${spec.label} patient-education content for ${p.practiceName}, a UK dental practice.`,
+      `You write ${spec.label} content for ${p.practiceName}, a UK dental practice.`,
+      ABOUT_THE_REQUEST,
       "Base every statement on mainstream UK guidance (NHS, Delivering Better Oral Health, British Society of Periodontology). Be conservative; never invent statistics or claim outcomes.",
       "UK rules: no superlatives, no guarantees, no 'painless', no prescription-only medicine names, no 'specialist' titles, no pressure selling. British English, warm and plain, reading age 12.",
       PATIENT_APPEAL,

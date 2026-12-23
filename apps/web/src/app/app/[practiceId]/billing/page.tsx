@@ -65,7 +65,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
             )}
           </p>
           <ul className="list-disc space-y-1 pl-5 text-sm text-ink/80">
-            <li>Drafts written from the seminar knowledge base, within a monthly fair-use limit</li>
+            <li>Drafts in your brand, within a monthly fair-use limit</li>
             <li>Posts, carousels, stories, Reels, waiting-room TV, leaflets and newsletters</li>
             <li>Compliance checks, short links, QR codes and analytics</li>
             <li>Your content, photos and Brand Kit stay exactly as they are</li>

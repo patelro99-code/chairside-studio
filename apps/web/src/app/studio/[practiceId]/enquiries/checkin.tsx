@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { canMoveEnquiry, CHECKIN_ACTIONS, STAGE_LABELS, type EnquiryStage } from "@chairside/content";
+import { canMoveEnquiry, CHECKIN_ACTIONS, STAGE_LABELS, telHref, type EnquiryStage } from "@chairside/content";
 import { moveEnquiry } from "./actions";
 
 export interface CheckinRow {
@@ -50,7 +50,13 @@ function Row({ practiceId, r }: { practiceId: string; r: CheckinRow }) {
           </span>
         </p>
         <p className="mt-1 text-sm text-slate">
-          {[r.phone, r.email].filter(Boolean).join(" · ") || "No contact details"} · {r.window} · {r.existing ? "existing patient" : "new patient"}
+          {r.phone && (
+            <a href={telHref(r.phone)} className="font-medium text-ink underline underline-offset-4">
+              {r.phone}
+            </a>
+          )}
+          {r.phone && r.email ? " · " : ""}
+          {r.email ?? (r.phone ? "" : "No contact details")} · {r.window} · {r.existing ? "existing patient" : "new patient"}
         </p>
         <p className="mt-1 text-xs text-slate/80">
           {r.when} · {r.source}

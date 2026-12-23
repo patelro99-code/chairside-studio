@@ -1,3 +1,4 @@
+import { phoneParts } from "./phone";
 import { type ContentBody, type ContentFormat, type Frame } from "./formats";
 import type { ResolvedTheme } from "./theme";
 
@@ -50,7 +51,7 @@ export function renderNewsletterHtml(b: ContentBody, theme: ResolvedTheme, opts:
   const sections = b.sections
     .map(
       (s) => `<tr><td style="padding:0 32px 20px"><h2 style="margin:0 0 8px;font:700 20px ${e(theme.heading_font)},Arial,sans-serif;color:${theme.headingColor}">${e(s.heading)}</h2>
-      <p style="margin:0;font:16px/1.55 ${e(theme.body_font)},Arial,sans-serif;color:${theme.bodyColor}">${e(s.body)}</p></td></tr>`,
+      <p style="margin:0;font:16px/1.55 ${e(theme.body_font)},Arial,sans-serif;color:${theme.bodyColor}">${phoneParts(s.body).map((x) => (x.tel ? `<a href="${x.tel}" style="color:inherit">${e(x.text)}</a>` : e(x.text))).join("")}</p></td></tr>`,
     )
     .join("");
   const cta = opts.link

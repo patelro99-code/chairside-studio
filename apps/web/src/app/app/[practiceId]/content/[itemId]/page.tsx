@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { FORMATS, framesFor, isDocumentFormat, isEmailFormat, PLATFORMS, platformsFor, type ContentFormat } from "@chairside/content";
 import { ScheduleForm } from "../../schedule/schedule-form";
 import { ITEM_COLUMNS, type ContentItemRow } from "@/lib/content/context";
+import { sourceNote, writtenBy } from "@/lib/content/sources";
 import { shortUrlFor } from "@/lib/links";
 import { loadNotice } from "@/lib/notices";
 import { requirePractice } from "@/lib/practice";
@@ -46,7 +47,7 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
           <h1 className="mt-2 text-2xl font-semibold">{item.topic}</h1>
           <p className="text-sm text-slate">
             {FORMATS[format].label}
-            {item.paper_size ? ` · ${item.paper_size === "LETTER" ? "US Letter" : item.paper_size}` : ""} · drafted by {item.engine === "bedrock" ? "Claude (Bedrock)" : "sandbox extractor"} · {item.status}
+            {item.paper_size ? ` · ${item.paper_size === "LETTER" ? "US Letter" : item.paper_size}` : ""} · {writtenBy(item.engine)} · {item.status}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -61,7 +62,7 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
 
       {notice && <NoticePanel practiceId={practiceId} subject={{ itemId }} view={notice} isOwner={role === "owner"} editHref="#edit" />}
       <p className="text-xs text-slate">
-        {item.compliance.disclosures?.length ? `Added to the caption: ${item.compliance.disclosures.join(" · ")}. ` : ""}Automated checks support, but don&apos;t replace, your professional judgement.
+        {(notice?.disclosures ?? item.compliance.disclosures)?.length ? `Added to the caption: ${(notice?.disclosures ?? item.compliance.disclosures).join(" · ")}. ` : ""}Automated checks support, but don&apos;t replace, your professional judgement.
       </p>
 
       {visual && (
@@ -143,20 +144,18 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
             )}
           </div>
           <div className="rounded-lg border border-stone-200 bg-white p-4 text-sm">
-            <h3 className="font-semibold">Evidence</h3>
-            {role === "super_admin" ? (
+            <h3 className="font-semibold">Where the words come from</h3>
+            <p className="mt-2 text-xs text-slate">{sourceNote(item.engine, item.category, (item.citations as unknown[]).length)}</p>
+            {role === "super_admin" && (item.citations as unknown[]).length > 0 && (
               <ul className="mt-2 space-y-1 text-xs text-slate">
                 {(item.citations as Array<{ documentTitle: string; heading: string | null; evidenceLevel: string | null }>).map((c, i) => (
                   <li key={i}>
                     [{i + 1}] {c.documentTitle}
-                    {c.heading ? ` — ${c.heading}` : ""}
+                    {c.heading ? `, ${c.heading}` : ""}
                     {c.evidenceLevel ? ` (${c.evidenceLevel.replace(/_/g, " ")})` : ""}
                   </li>
                 ))}
-                {(item.citations as unknown[]).length === 0 && <li>Tier 2: mainstream UK guidance ({item.engine}).</li>}
               </ul>
-            ) : (
-              <p className="mt-2 text-xs text-slate">Written from peer-reviewed clinical evidence and mainstream UK guidance, then checked against GDC and ASA rules.</p>
             )}
           </div>
         </div>

@@ -7,6 +7,7 @@ import type { ProviderKey } from "@chairside/media";
 import { workspaceFlags } from "@/lib/billing";
 import { bringBackFromCanva, EditorError, editorsFor, importFromAdobe, openInCanva, revertEdits, saveQuickEdit, type QuickEdit } from "@/lib/editors";
 import { requirePracticeRole } from "@/lib/practice";
+import { GenerateError } from "@/lib/content/generate";
 import { approveAndSchedule, runCommand, runWeeklyPack, tweakItem, type ApproveResult } from "@/lib/studio";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -28,7 +29,7 @@ export async function runStudioCommand(practiceId: string, prompt: string, attac
     revalidatePath(`/studio/${practiceId}`);
     return { ok: true, message: r.plan.summary, commandId: r.commandId };
   } catch (err) {
-    return { ok: false, message: `Something went wrong: ${(err as Error).message}` };
+    return { ok: false, message: err instanceof GenerateError ? err.message : `Something went wrong: ${(err as Error).message}` };
   }
 }
 

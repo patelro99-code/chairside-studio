@@ -66,6 +66,7 @@ export function NoticePanel({ practiceId, subject, view, isOwner, editHref }: { 
       </h2>
       {!view.passed && <p className="mt-1">It breaks a patient-protection rule. These rules can&apos;t be signed away.</p>}
       {view.passed && view.rating === "amber" && <p className="mt-1">Edit it, switch to the compliant wording, or the practice owner signs and takes responsibility.</p>}
+      {view.passed && view.rating !== "green" && shown.length === 0 && <p className="mt-1">Arc couldn&apos;t load the reason. Refresh the page to check it again.</p>}
       {view.passed && view.rating === "red" && <p className="mt-1">Edit it or switch to the compliant wording. If the owner signs, it can be downloaded, but Arc never posts it.</p>}
       {view.signoff.length > 0 && <p className="mt-1">The owner or a clinician approves this, because {view.signoff.map((s) => WHY[s] ?? s).join(" and ")}.</p>}
 

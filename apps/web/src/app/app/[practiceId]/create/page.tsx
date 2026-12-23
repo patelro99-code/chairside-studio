@@ -30,8 +30,8 @@ export default async function CreatePage({ params }: { params: Promise<{ practic
       <div>
         <h1 className="text-2xl font-semibold">Create content</h1>
         <p className="mt-1 text-sm text-slate">
-          Drafts are written only from the seminar knowledge base, in your Brand Kit, and checked against {practice.region === "uk" ? "GDC and ASA" : "regional"} rules.
-          {llmConfigured() ? "" : " (Sandbox drafting: sentences are taken directly from the source material.)"}
+          Say what you&apos;d like. Arc writes a draft in your brand and checks it against {practice.region === "uk" ? "GDC and ASA" : "regional"} rules.
+          {llmConfigured() ? "" : " The AI writer isn't connected yet, so drafts come from Arc's built-in library."}
         </p>
       </div>
       {!brand?.approved_at && (

@@ -13,7 +13,7 @@ export interface Chip {
   icon: string;
 }
 
-const THINKING = ["Reading your request…", "Pulling your Brand Kit…", "Choosing the best photos…", "Writing evidence-based copy…", "Designing your assets…", "Running compliance checks…"];
+const THINKING = ["Reading your request…", "Pulling your Brand Kit…", "Choosing the best photos…", "Writing the words…", "Designing your assets…", "Running compliance checks…"];
 
 export function CommandBar({ practiceId, chips, canAttach, firstName }: { practiceId: string; chips: Chip[]; canAttach: boolean; firstName: string | null }) {
   const router = useRouter();

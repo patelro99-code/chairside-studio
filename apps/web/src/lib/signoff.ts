@@ -1,5 +1,6 @@
 import "server-only";
 import type { ContentBody } from "@chairside/content";
+import { recheck } from "@/lib/recheck";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -20,7 +21,11 @@ export interface ApproveOutcome {
 
 /** Approves as whoever is signed in; the database checks who they are and what the design needs. */
 export async function approveItemAsMe(itemId: string): Promise<ApproveOutcome> {
-  const { error } = await (await createClient()).rpc("approve_content_item", { p_item_id: itemId });
+  const supabase = await createClient();
+  // Approve against today's rules, not the ones in force when the draft was made. The database still decides.
+  const { data: mine } = await supabase.from("content_items").select("practice_id").eq("id", itemId).maybeSingle();
+  if (mine) await recheck(mine.practice_id as string, { itemId });
+  const { error } = await supabase.rpc("approve_content_item", { p_item_id: itemId });
   return error ? { ok: false, message: plain(error.message), notice: error.message.startsWith("notice:") } : { ok: true, message: "Approved." };
 }
 

@@ -22,3 +22,5 @@ export * from "./consent";
 export * from "./funnel";
 export * from "./labels";
 export * from "./broll";
+export * from "./everyday";
+export * from "./phone";
