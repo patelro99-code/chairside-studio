@@ -202,6 +202,13 @@ with sync_playwright() as pw:
     check("and isn't treated as a clinical claim", it["signoff_reasons"] == [] and it["notice_rating"] == "green", it)
     go(mkt, f"/app/{A}/create"); mkt.check("input[name=format][value=social_post]", force=True); mkt.fill("[name=topic]", "Mouthguards for rugby"); mkt.locator("form:has([name=topic]) button:not([type=button])").last.click(); mkt.wait_for_timeout(2500)
     check("a request Arc can't write is refused, not swapped", "hasn't made a draft" in mkt.inner_text("body") and not sql("select 1 from content_items where topic = 'Mouthguards for rugby'"))
+    print("\n8. Leaflet and newsletter previews open inside Arc")
+    for fmt, kind in (("leaflet", "leaflet.pdf"), ("newsletter", "newsletter.html")):
+        i = create(clin, "Dental implants", fmt); go(clin, f"/app/{A}/content/{i}")
+        src = clin.locator("iframe").first.get_attribute("src"); r = clin.request.get(BASE + src)
+        check(f"{fmt} preview: loads, and only Arc may frame it", r.status == 200 and r.headers.get("x-frame-options") == "SAMEORIGIN", f"{r.status} {r.headers.get('x-frame-options')}")
+        check(f"{fmt} preview: the browser doesn't block it", not any(f.url.startswith("chrome-error") for f in clin.frames), [f.url[-40:] for f in clin.frames])
+    check("other pages still can't be framed at all", clin.request.get(BASE + "/login").headers.get("x-frame-options") == "DENY")
     b.close()
 
 bad = [r for r in results if not r[0]]
