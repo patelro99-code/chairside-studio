@@ -8,12 +8,13 @@ import { processUploads } from "@/app/app/[practiceId]/media/actions";
 /** Drag photos in. Location and camera details are removed on arrival; originals are kept untouched. */
 export function PhotoDrop({ practiceId, canUpload }: { practiceId: string; canUpload: boolean }) {
   const router = useRouter();
-  const [kind, setKind] = useState<"other" | "smile" | "intraoral">("other");
+  const [kind, setKind] = useState<"other" | "smile" | "intraoral" | null>(null);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function onFiles(files: File[]) {
+    if (!kind) return setMsg({ ok: false, text: "Choose what kind of photos these are first." });
     const list = files.filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name)).slice(0, 25);
     if (!list.length) return setMsg({ ok: false, text: "Drop photos (JPG, PNG, HEIC or WebP). Videos go in the Video studio." });
     setBusy(true);
@@ -62,17 +63,18 @@ export function PhotoDrop({ practiceId, canUpload }: { practiceId: string; canUp
               ["intraoral", "Clinical close-up"],
             ] as const
           ).map(([k, l]) => (
-            <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k} className={`rounded-full px-3 py-1.5 ring-1 ${kind === k ? "bg-ink text-surface ring-ink" : "bg-enamel ring-line"}`}>
+            <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k} className={`rounded-full px-3 py-1.5 ring-1 ${kind === k ? "bg-ink text-surface ring-ink" : "bg-enamel ring-line"}`}>
               {l}
             </button>
           ))}
-          <label className={`cursor-pointer rounded-full bg-accent px-4 py-2 font-medium text-ink ${busy ? "opacity-50" : ""}`}>
+          <label className={`rounded-full bg-accent px-4 py-2 font-medium text-ink ${busy || !kind ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
             Choose photos
-            <input type="file" multiple accept="image/*,.heic,.heif" className="sr-only" disabled={busy} onChange={(e) => void onFiles([...(e.target.files ?? [])])} />
+            <input type="file" multiple accept="image/*,.heic,.heif" className="sr-only" disabled={busy || !kind} onChange={(e) => void onFiles([...(e.target.files ?? [])])} />
           </label>
         </div>
       </div>
-      {kind !== "other" && <p className="mt-3 text-xs text-slate/80">Patient photos can be cropped, rotated and flipped, but not filtered or edited with AI.</p>}
+      {!kind && <p className="mt-3 text-xs text-slate">First choose what kind of photos these are.</p>}
+      {kind && kind !== "other" && <p className="mt-3 text-xs text-slate/80">Patient photos can be cropped, rotated and flipped, but not filtered or edited with AI.</p>}
       {msg && <p className={`mt-3 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad"}`}>{msg.text}</p>}
     </div>
   );

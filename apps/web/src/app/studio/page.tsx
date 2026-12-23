@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Choose a practice · Arc" };
 
 export default async function StudioPicker() {
   const user = await getSessionUser();

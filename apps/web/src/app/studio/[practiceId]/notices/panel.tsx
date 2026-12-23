@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { NoticeView, Subject } from "@/lib/notices";
+import { useUnsavedEdits } from "@/app/app/[practiceId]/content/unsaved-edits";
 import { signNoticeAction, switchWordingAction, withdrawNoticeAction } from "./actions";
 
 const TONE = {
@@ -24,6 +25,7 @@ export function NoticePanel({ practiceId, subject, view, isOwner, editHref }: { 
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
+  const unsaved = useUnsavedEdits();
   const t = TONE[view.passed ? view.rating : "red"];
   const shown = view.findings.filter((f) => f.rating !== "green");
   const tips = view.findings.filter((f) => f.rating === "green");
@@ -64,7 +66,8 @@ export function NoticePanel({ practiceId, subject, view, isOwner, editHref }: { 
         <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${t.dot}`} />
         {view.passed ? t.title : "This can't be used as it is"}
       </h2>
-      {!view.passed && <p className="mt-1">It breaks a patient-protection rule. These rules can&apos;t be signed away.</p>}
+      {view.passed && view.rating === "green" && <p className="mt-1">This checks advertising wording only. Please check the clinical facts.</p>}
+      {!view.passed && view.findings.some((f) => f.severity === "block" && f.protected !== false) && <p className="mt-1">It breaks a patient-protection rule. These rules can&apos;t be signed away.</p>}
       {view.passed && view.rating === "amber" && <p className="mt-1">Edit it, switch to the compliant wording, or the practice owner signs and takes responsibility.</p>}
       {view.passed && view.rating !== "green" && shown.length === 0 && <p className="mt-1">Arc couldn&apos;t load the reason. Refresh the page to check it again.</p>}
       {view.passed && view.rating === "red" && <p className="mt-1">Edit it or switch to the compliant wording. If the owner signs, it can be downloaded, but Arc never posts it.</p>}
@@ -164,9 +167,10 @@ export function NoticePanel({ practiceId, subject, view, isOwner, editHref }: { 
             </label>
           </div>
           <p className="text-xs text-slate">Arc records your name, the time, this exact draft, the notice, its source and this wording. If the draft changes, it needs signing again.</p>
-          <button disabled={pending || !agreed || name.trim().length < 3 || !password} className={`${btn} bg-ink text-surface`}>
+          <button disabled={pending || unsaved || !agreed || name.trim().length < 3 || !password} className={`${btn} bg-ink text-surface`}>
             {pending ? "Signing…" : view.declaration.label}
           </button>
+          {unsaved && <p className="text-xs text-slate">You have changes that aren&apos;t saved. Save them first, then sign.</p>}
         </form>
       )}
       {msg && <p className={`mt-3 ${msg.ok ? "text-ok" : "text-bad"}`} role="status">{msg.text}</p>}

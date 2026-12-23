@@ -19,14 +19,18 @@ export default async function NoticesPage({ params }: { params: Promise<{ practi
   return (
     <main className="mx-auto max-w-3xl px-5 pb-24 pt-8 sm:px-8">
       <h1 className="font-display text-[2.6rem] font-light leading-[1.05] sm:text-[3.2rem]">Legal notices</h1>
-      <p className="mt-3 max-w-2xl text-lg text-slate">Who decided what, and when. Records are kept even if a decision is later withdrawn.</p>
+      <p className="mt-3 max-w-2xl text-lg text-slate">Decisions about legal notices: who decided what, and when. Records are kept even if a decision is later withdrawn. To see who approved a design, open{" "}
+        <Link href={`/app/${practiceId}/content`} className="underline underline-offset-4">
+          your content list
+        </Link>
+        .</p>
 
       <h2 className="mt-12 font-display text-2xl font-light">Your practice&apos;s rules</h2>
       <p className="mt-2 text-sm text-slate">You can be stricter than Arc, never looser.</p>
       <PolicyForm practiceId={practiceId} initial={{ red: policy?.block_red ?? false, amber: policy?.block_amber ?? false }} canEdit={role === "owner"} />
 
       <h2 className="mt-12 font-display text-2xl font-light">History</h2>
-      {rows.length === 0 && <p className="mt-3 text-slate">No decisions yet.</p>}
+      {rows.length === 0 && <p className="mt-3 text-slate">No decisions about legal notices yet.</p>}
       <ul className="mt-4 divide-y divide-line border-y border-line">
         {rows.map((r) => {
           const body = (r.draft.body ?? r.draft.content) as { title?: string; headline?: string; caption?: string; intro?: string } | undefined;

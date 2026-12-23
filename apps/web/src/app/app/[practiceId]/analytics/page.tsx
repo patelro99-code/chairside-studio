@@ -4,6 +4,7 @@ import { ayrshareConfigured, refreshMetrics } from "@/lib/social";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Analytics · Arc" };
 
 function Stat({ label, value, note }: { label: string; value: string | number; note?: string }) {
   return (

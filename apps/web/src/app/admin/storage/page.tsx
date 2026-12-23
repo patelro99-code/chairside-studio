@@ -68,13 +68,13 @@ export default async function StoragePage({ searchParams }: { searchParams: Prom
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1>Storage</h1>
-          <p className="mt-1 text-sm text-slate/80">Cloud accounts and the folders that feed each practice. New photos in a mapped folder flow in automatically.</p>
+          <p className="mt-1 text-sm text-slate">Cloud accounts and the folders that feed each practice. New photos in a mapped folder flow in automatically.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {PROVIDERS.map((p) => (
             <a key={p.key} href={`/api/connectors/${p.key}/start?purpose=founder`} className="rounded-full bg-enamel px-4 py-2 text-sm ring-1 ring-line hover:ring-line">
               + {p.label}
-              {!source(p.key).live && <span className="ml-1 text-xs text-slate/70">(sandbox)</span>}
+              {!source(p.key).live && <span className="ml-1 text-xs text-slate">(sandbox)</span>}
             </a>
           ))}
         </div>
@@ -92,13 +92,13 @@ export default async function StoragePage({ searchParams }: { searchParams: Prom
             ))}
           </div>
         ) : (
-          <p className="mt-3 rounded-3xl bg-enamel px-5 py-6 text-sm text-slate/80 ring-1 ring-line">No folders mapped yet. Connect an account, then map a folder to a practice.</p>
+          <p className="mt-3 rounded-3xl bg-enamel px-5 py-6 text-sm text-slate ring-1 ring-line">No folders mapped yet. Connect an account, then map a folder to a practice.</p>
         )}
       </section>
 
       <section>
         <h2 className="label">Live ingestion</h2>
-        <p className="mt-1 text-xs text-slate/70">Every file, from arrival to finished. File names are never stored; each file shows a short reference.</p>
+        <p className="mt-1 text-xs text-slate">Every file, from arrival to finished. File names are never stored; each file shows a short reference.</p>
         <IngestionFeed practices={(practices ?? []).map((p) => ({ id: p.id, name: p.name }))} />
       </section>
 
@@ -109,11 +109,11 @@ export default async function StoragePage({ searchParams }: { searchParams: Prom
 
       <section>
         <h2 className="label">Connected accounts</h2>
-        <p className="mt-1 text-xs text-slate/70">
+        <p className="mt-1 text-xs text-slate">
           Practice accounts appear here once someone at the practice connects their cloud storage in Settings. Patient photos then stay in the practice&apos;s own account.
         </p>
         <div className="mt-3 overflow-hidden rounded-3xl bg-enamel ring-1 ring-line">
-          {connections.length ? connections.map((c) => <ConnectionRow key={c.id} c={c} />) : <p className="px-5 py-6 text-sm text-slate/80">No accounts connected yet.</p>}
+          {connections.length ? connections.map((c) => <ConnectionRow key={c.id} c={c} />) : <p className="px-5 py-6 text-sm text-slate">No accounts connected yet.</p>}
         </div>
       </section>
     </div>

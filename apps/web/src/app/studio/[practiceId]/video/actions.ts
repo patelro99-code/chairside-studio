@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { signedOnProblem } from "@/lib/consent-date";
 import { requirePracticeRole } from "@/lib/practice";
 import { createClient } from "@/lib/supabase/server";
 import { checkClipWords } from "@/lib/testimonials";
@@ -47,6 +48,8 @@ export async function approveVideoExport(practiceId: string, raw: unknown): Prom
   if (d.data.subject === "patient" && !caseId) {
     const c = d.data.newPatient;
     if (!c) return { ok: false, message: "Record the patient's consent first." };
+    const dateProblem = signedOnProblem(c.signedOn);
+    if (dateProblem) return { ok: false, message: dateProblem };
     const { data, error } = await supabase.rpc("quick_testimonial_consent", {
       p_practice_id: practiceId,
       p_first_name: c.firstName,

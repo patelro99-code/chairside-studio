@@ -12,16 +12,17 @@
   --color-slate: #5b6470; /* body copy */
   --color-brand: #1b2533;
   --color-brand-soft: #efe8db;
-  --color-accent: #b89b6a; /* antique gold: fills, rules, focus */
+  --color-accent: #b89b6a; /* antique gold: fills, rules, and focus on navy only */
   --color-gold-deep: #7a6338; /* gold for small text and links (AA on ivory) */
   --color-gum: #b89b6a; /* legacy alias */
   --color-enamel: #fcfaf6; /* card */
   --color-surface: #faf7f1; /* ivory page */
   --color-parchment: #f4efe6; /* alternate band */
-  --color-line: #e6e1d7; /* hairline */
+  --color-line: #e6e1d7; /* hairline: cards and rules only */
+  --color-control: #857f74; /* edge of anything you fill in or choose: 3:1 on every ground, light or navy */
   --color-ok: #3f6b55;
   --color-ok-soft: #e6eee8;
-  --color-warn: #8a6a2a;
+  --color-warn: #7d5f24;
   --color-warn-soft: #f4ecdb;
   --color-bad: #9b3b35;
   --color-bad-soft: #f5e4e1;
@@ -71,9 +72,67 @@ h3 {
 }
 }
 
+/*
+ * Focus ring: navy on light grounds, gold inside dark panels. The nearest panel decides, so a white card
+ * inside a navy panel goes back to navy. A navy button on a light page keeps the navy ring around it.
+ */
+:root {
+  --focus-ring: var(--color-ink);
+}
+:is(.bg-ink, .bg-stone-900, .bg-stone-800, .bg-black) > * {
+  --focus-ring: var(--color-accent);
+}
+:is(.bg-white, .bg-enamel, .bg-surface, .bg-parchment) > * {
+  --focus-ring: var(--color-ink);
+}
+/* Set before focus arrives, so buttons that fade their colours don't fade the ring in from the wrong one. */
+* {
+  outline-color: var(--focus-ring);
+}
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+/* The real radio, tick box or file input is hidden inside its label, so the label shows the ring. */
+label:has(> input.sr-only:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* Where "Skip to content" lands: a place, not a control. */
+#main:focus {
+  outline: none;
+}
+#main {
+  scroll-margin-top: 5rem;
+}
+
+/* Boxes and unselected choices need an edge people can see (these win over a page's own hairline). */
+input:where(:not([type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"], [type="range"])),
+select,
+textarea {
+  border-color: var(--color-control);
+}
+label:has(> input.sr-only:is([type="radio"], [type="checkbox"]):not(:checked)) {
+  border-color: var(--color-control);
+  --tw-ring-color: var(--color-control);
+}
+[aria-invalid="true"] {
+  border-color: var(--color-bad);
+}
+::placeholder {
+  color: var(--color-slate);
+  opacity: 1;
+}
+
+/* Faded slate is too pale to read. Screens that still use it get the full colour; hover colours still apply. */
+:is(.text-slate\/80, .text-slate\/70, .text-slate\/60, .text-slate\/55):not([class*="hover:text-"]:hover) {
+  color: var(--color-slate);
+}
+
+/* Medium and italic display type live in their own font files, fetched only by pages that use them. */
+.font-display:is(.font-medium, .font-semibold, .italic),
+.font-display .italic {
+  font-family: var(--font-cormorant-extra), var(--font-cormorant), ui-serif, Georgia, serif;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -86,16 +145,20 @@ h3 {
 }
 
 @layer base {
+  /* Browsers too old for this stylesheet skip every @layer, so they show this note and nobody else does. */
+  .old-browser-note {
+    display: none;
+  }
   /* Consistent, calm form controls everywhere (older pages inherit these). */
   input:where(:not([type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"])),
   select,
   textarea {
-    @apply rounded-xl border border-line bg-enamel text-ink transition outline-none placeholder:text-slate/55;
+    @apply rounded-xl border border-control bg-enamel text-ink transition;
   }
   input:where(:not([type="checkbox"], [type="radio"], [type="color"], [type="file"])):focus,
   select:focus,
   textarea:focus {
-    @apply border-accent ring-4 ring-accent/15;
+    @apply ring-4 ring-accent/15;
   }
   button,
   [role="button"] {

@@ -1,4 +1,5 @@
-import { FORMATS, isDocumentFormat, type ContentBody, type ContentFormat } from "./formats";
+import { captionWithin, contactLine } from "./contact";
+import { FORMATS, isDocumentFormat, screenSeconds, type ContentBody, type ContentFormat } from "./formats";
 
 /**
  * Posts about the practice itself: the people, the door, the hours. Nothing clinical, so no clinical sign-off.
@@ -27,31 +28,34 @@ export function everydayKind(topic: string | null | undefined): EverydayKind | n
   return null;
 }
 
-const COPY: Record<EverydayKind, { line: string; more: string[]; cta: string; tags: string[] }> = {
-  team: { line: "A friendly face makes all the difference.", more: ["These are the people who look after you, from the first phone call to the moment you leave.", "Next time you're in, come and say hello."], cta: "Come and say hello.", tags: ["#meettheteam", "#dentalteam"] },
-  nervous: { line: "If you feel nervous about coming in, you're not alone.", more: ["Tell us before your visit, or when you arrive, and we'll take things at your pace.", "You're welcome to bring someone with you, and to ask us to stop at any time."], cta: "Call us for a chat first.", tags: ["#nervouspatients", "#hereforyou"] },
-  hours: { line: "Here's when you can reach us.", more: ["Please check before you travel, and call us if you're not sure."], cta: "Call us to book a time that suits you.", tags: ["#openinghours", "#localdentist"] },
-  finding_us: { line: "Here's how to find us.", more: ["If you need a hand getting in, tell us before you visit and we'll help."], cta: "Call us if you need directions.", tags: ["#findus", "#localdentist"] },
-  jobs: { line: "We're looking for someone to join us.", more: ["If you enjoy working with people, we'd like to hear from you."], cta: "Get in touch to find out more.", tags: ["#dentaljobs", "#jointheteam"] },
+/** `reason` finishes "Call us on … "; without one, `cta` is used as it stands. */
+const COPY: Record<EverydayKind, { line: string; more: string[]; cta?: string; reason?: string; tags: string[] }> = {
+  team: { line: "A friendly face makes all the difference.", more: ["These are the people who look after you, from the first phone call to the moment you leave."], cta: "Come and say hello.", tags: ["#meettheteam", "#dentalteam"] },
+  nervous: { line: "If you feel nervous about coming in, you're not alone.", more: ["Tell us before your visit, or when you arrive, and we'll take things at your pace.", "You're welcome to bring someone with you, and to ask us to stop at any time."], reason: "for a chat first", tags: ["#nervouspatients", "#hereforyou"] },
+  hours: { line: "Here's when you can reach us.", more: ["Please check before you travel, and call us if you're not sure."], reason: "to book a time that suits you", tags: ["#openinghours", "#localdentist"] },
+  finding_us: { line: "Here's how to find us.", more: ["If you need a hand getting in, tell us before you visit and we'll help."], reason: "if you need directions", tags: ["#findus", "#localdentist"] },
+  jobs: { line: "We're looking for someone to join us.", more: ["If you enjoy working with people, we'd like to hear from you."], reason: "to find out more", tags: ["#dentaljobs", "#jointheteam"] },
   community: { line: "Proud to be part of the neighbourhood.", more: ["Thank you to everyone who makes this a good place to work and to visit."], cta: "Come and say hello.", tags: ["#community", "#local"] },
 };
 
-export function everydayDraft(p: { format: ContentFormat; topic: string; kind: EverydayKind; practiceName: string; callToAction?: string }): ContentBody {
+export function everydayDraft(p: { format: ContentFormat; topic: string; kind: EverydayKind; practiceName: string; callToAction?: string; phone?: string | null; hasPhoto?: boolean }): ContentBody {
   const c = COPY[p.kind];
+  // "These are the people" only makes sense beside a picture of them.
+  const more = p.kind === "team" && !p.hasPhoto ? [`Our ${/\breception/i.test(p.topic) ? "reception " : ""}team is here to help, from your first phone call to the moment you leave.`] : c.more;
   const spec = FORMATS[p.format];
   const title = p.topic.trim().replace(/\s+/g, " ").replace(/^\w/, (x) => x.toUpperCase()).slice(0, 120);
-  const cta = p.callToAction ?? c.cta;
-  const beats = [{ heading: title, body: c.line }, ...c.more.map((body, i) => ({ heading: i ? p.practiceName : "Good to know", body })), { heading: "Next step", body: cta }];
+  const cta = p.callToAction ?? c.cta ?? contactLine({ format: p.format, phone: p.phone, reason: c.reason });
+  const beats = [{ heading: title, body: c.line }, ...more.map((body, i) => ({ heading: i ? p.practiceName : "Good to know", body })), { heading: "Next step", body: cta }];
   const want = spec.frames ? Math.min(spec.frames.max, Math.max(spec.frames.min, p.format === "social_post" ? 1 : 3)) : 0;
-  const frames = Array.from({ length: want }, (_, i) => ({ ...(i === want - 1 && want > 1 ? beats.at(-1)! : beats[Math.min(i, beats.length - 2)]), seconds: 5 }));
+  const frames = Array.from({ length: want }, (_, i) => ({ ...(i === want - 1 && want > 1 ? beats.at(-1)! : beats[Math.min(i, beats.length - 2)]), seconds: 5 })).map((f) => (p.format === "tv_video" ? { ...f, seconds: screenSeconds(f) } : f));
   return {
     title,
     hook: title,
-    caption: spec.captionLimit ? `${title}\n\n${[c.line, ...c.more].join(" ")}\n\n${cta}`.slice(0, spec.captionLimit) : "",
+    caption: captionWithin(spec.captionLimit, { opening: title, must: [], extra: [c.line, ...more], closing: cta }),
     hashtags: c.tags,
     altText: `Graphic from ${p.practiceName}: ${title}`.slice(0, 300),
     frames,
-    sections: [{ heading: title, body: [c.line, ...c.more].join(" ") }, { heading: "Next step", body: cta }].slice(0, isDocumentFormat(p.format) ? 4 : 2),
+    sections: [{ heading: title, body: [c.line, ...more].join(" ") }, { heading: "Next step", body: cta }].slice(0, isDocumentFormat(p.format) ? 4 : 2),
     callToAction: cta,
   };
 }

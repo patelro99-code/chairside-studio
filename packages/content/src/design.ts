@@ -1,6 +1,7 @@
 import { contrastRatio, parseColor, toHex } from "@chairside/brand";
 import { FORMATS, type ContentFormat, type Frame } from "./formats";
 import type { Aesthetic } from "./orchestrator";
+import { wrapWords } from "./phone";
 import type { ResolvedTheme } from "./theme";
 
 /**
@@ -13,22 +14,31 @@ export function escapeXml(s: string): string {
   return s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]!);
 }
 
-/** Greedy wrap by average glyph width (fonts are proportional; this is a layout estimate). */
-export function wrap(text: string, maxChars: number, maxLines: number): string[] {
-  const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+/** Greedy wrap by character count. Every word is kept. */
+export function wrap(text: string, maxChars: number): string[] {
+  return wrapBy(text, (s) => s.length <= maxChars);
+}
+
+function wrapBy(text: string, fits: (line: string) => boolean): string[] {
   const lines: string[] = [];
   let line = "";
-  for (const w of words) {
-    if ((line + " " + w).trim().length > maxChars) {
-      if (line) lines.push(line);
+  for (const w of wrapWords(text)) {
+    const next = line ? `${line} ${w}` : w;
+    if (line && !fits(next)) {
+      lines.push(line);
       line = w;
-      if (lines.length === maxLines) break;
-    } else line = `${line} ${w}`.trim();
+    } else line = next;
   }
-  if (line && lines.length < maxLines) lines.push(line);
-  if (lines.length === maxLines && words.join(" ").length > lines.join(" ").length) lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, "…");
+  if (line) lines.push(line);
   return lines;
 }
+
+// Letter widths (hundredths of the font size, from "space" to "~"): the widest of all the bundled fonts, so a line
+// that fits here fits in whichever font the practice chose.
+const BOLD = [35,46,55,90,70,102,90,34,48,48,56,84,38,58,38,70,70,70,70,70,70,70,70,70,70,70,40,40,84,84,84,59,108,78,85,80,87,76,71,85,94,47,58,87,70,111,91,87,75,87,83,72,74,87,78,112,78,73,73,51,80,51,84,83,52,68,72,61,72,68,44,72,73,38,36,69,38,106,73,69,72,72,53,60,48,73,65,92,65,65,58,71,37,71,84];
+const REGULAR = [32,40,47,84,64,98,89,30,45,45,52,84,32,55,32,69,68,64,64,64,65,64,64,64,64,64,34,34,84,84,84,54,101,72,73,77,80,73,69,80,87,40,57,75,66,102,88,82,67,82,75,69,67,84,72,103,71,68,69,42,69,42,84,73,50,68,68,61,68,62,37,68,64,32,31,61,32,103,64,64,68,68,48,53,40,64,59,86,59,59,55,64,34,64,84];
+/** Width of a line at font size 1. */
+export const lineWidth = (s: string, bold: boolean) => [...s].reduce((n, ch) => n + ((bold ? BOLD : REGULAR)[ch.charCodeAt(0) - 32] ?? 80) / 100, 0);
 
 const rgb = (hex: string) => parseColor(hex) ?? { r: 0, g: 0, b: 0 };
 export function mix(a: string, b: string, t: number): string {
@@ -82,6 +92,92 @@ export interface Box {
 
 export const boxesOverlap = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+const isScreen = (f: ContentFormat) => f === "tv_video";
+
+interface Layout {
+  imgBox: Box;
+  headingSize: number;
+  bodySize: number;
+  headLines: string[];
+  bodyLines: string[];
+  /** Baseline of the first heading line. */
+  top: number;
+  /** Lowest point the words may reach. */
+  bottom: number;
+  textW: number;
+  tooLong: Array<"headline" | "text">;
+}
+
+/**
+ * Finds the largest size at which every word fits. The photo gives up some room first, then the text shrinks to a
+ * readable floor. Past the floor `tooLong` says what to shorten, and the words still aren't cut.
+ */
+function fitText(frame: Frame, o: Pick<DesignOptions, "format" | "aesthetic"> & { hasImg: boolean; hasQr: boolean; hasLogo: boolean }): Layout {
+  const spec = FORMATS[o.format];
+  const W = spec.width || 1080;
+  const H = spec.height || 1350;
+  const landscape = W > H;
+  const unit = Math.min(W, H);
+  const pad = Math.round(unit * 0.075);
+  const footerH = Math.round(H * (landscape ? 0.085 : 0.07));
+  const lux = o.aesthetic === "luxury_minimalist";
+  const screen = isScreen(o.format);
+  const { hasImg, hasQr } = o;
+  const qrTop = H - footerH - pad - unit * 0.2 - 22 - unit * 0.03;
+  const kickerGap = unit * 0.075;
+
+  const headBase = Math.round(unit * (screen ? 0.102 : landscape ? 0.082 : hasImg ? 0.068 : 0.085) * (lux ? 0.92 : 1));
+  const bodyBase = Math.round(screen ? unit * 0.067 * (lux ? 0.96 : 1) : headBase * (lux ? 0.48 : 0.5));
+  const bodyFloor = Math.min(1, (unit * (screen ? 0.041 : 0.026)) / bodyBase);
+
+  // imgShare: the photo's share of the height (portrait) or of the width (landscape).
+  const at = (imgShare: number, headScale: number, bodyScale: number) => {
+    const split = Math.round(W * (1 - imgShare));
+    const textW = landscape ? (hasImg ? split - pad * 2 : W - pad * 2 - (hasQr ? unit * 0.2 + pad : 0)) : W - pad * 2;
+    const logoRoom = landscape && o.hasLogo ? Math.round(unit * 0.09) : 0;
+    const imgBox = landscape
+      ? { x: split, y: pad + logoRoom, w: W - split - pad, h: H - footerH - pad * 2 - logoRoom }
+      : { x: pad, y: pad + Math.round(unit * 0.09), w: W - pad * 2, h: Math.round((H - footerH) * imgShare) };
+    const headingSize = headBase * headScale;
+    const bodySize = bodyBase * bodyScale;
+    const spacing = lux ? 1 : 0;
+    const headLines = wrapBy(frame.heading, (l) => lineWidth(l, true) * headingSize + l.length * spacing <= textW);
+    const bodyLines = wrapBy(frame.body, (l) => lineWidth(l, false) * bodySize <= textW);
+    // From the first heading baseline to the bottom of the last body line.
+    const below = headLines.length * headingSize * 1.12 + headingSize * 0.35 + bodySize * 0.9 + Math.max(0, bodyLines.length - 1) * bodySize * 1.42 + bodySize * 0.3;
+    const areaTop = pad + unit * 0.08 + kickerGap;
+    const bottom = hasQr && (!landscape || hasImg) ? qrTop - unit * 0.02 : landscape && !hasImg && !hasQr && !lux ? H - footerH - pad - unit * 0.08 : H - footerH - pad * 0.95;
+    const blockH = headingSize + below;
+    const top = hasImg && !landscape ? imgBox.y + imgBox.h + Math.round(unit * 0.09) : areaTop + headingSize + Math.max(0, (bottom - areaTop - blockH) / 2);
+    const wordFits = (s: string, size: number, bold: boolean) => wrapWords(s).every((w) => lineWidth(w, bold) * size <= textW);
+    const headOk = headLines.length <= 4 && wordFits(frame.heading, headingSize, true) && top + headLines.length * headingSize * 1.12 <= bottom;
+    const ok = headOk && wordFits(frame.body, bodySize, false) && top + below <= bottom;
+    return { imgBox, headingSize, bodySize, headLines, bodyLines, top, bottom, textW, headOk, ok };
+  };
+
+  const steps: Array<[number, number, number]> = [];
+  const shares = landscape ? [0.48, 0.41, 0.34] : [0.44, 0.38, 0.32];
+  for (const s of [1, 0.94, 0.88]) steps.push([shares[0], s, Math.max(bodyFloor, s)]);
+  for (const share of shares.slice(1)) steps.push([share, 0.88, Math.max(bodyFloor, 0.88)]);
+  const least = shares.at(-1)!;
+  for (let s = 0.82; s > 0.6; s -= 0.04) steps.push([least, s, Math.max(bodyFloor, s)]);
+  steps.push([least, 0.6, bodyFloor]);
+  for (const step of steps) {
+    const l = at(...step);
+    if (l.ok) return { ...l, tooLong: [] };
+  }
+  const floor = at(least, 0.6, bodyFloor);
+  const tooLong: Layout["tooLong"] = floor.headOk ? ["text"] : ["headline"];
+  let l = floor;
+  for (let s = 0.95; !l.ok && s > 0.1; s *= 0.95) l = at(least, 0.6 * s, bodyFloor * s);
+  return { ...l, tooLong };
+}
+
+/** What has to be shortened before this frame can be approved. Empty when it all fits at a readable size. */
+export function tooLongFor(frame: Frame, o: { format: ContentFormat; aesthetic: Aesthetic; hasImage: boolean; hasQr?: boolean; hasLogo?: boolean }): Array<"headline" | "text"> {
+  return fitText(frame, { format: o.format, aesthetic: o.aesthetic, hasImg: o.hasImage, hasQr: Boolean(o.hasQr), hasLogo: Boolean(o.hasLogo) }).tooLong;
+}
+
 export function aestheticFor(stylePreset: string): Aesthetic {
   return (
     ({ clinical_minimalist: "modern_editorial", warm_family: "warm_family", luxury_aesthetic: "luxury_minimalist", modern_bold: "vibrant_clinic" } as Record<string, Aesthetic>)[stylePreset] ?? "modern_editorial"
@@ -97,7 +193,7 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
   const unit = Math.min(W, H);
   const pad = Math.round(unit * 0.075);
   const footerH = Math.round(H * (landscape ? 0.085 : 0.07));
-  const footerSize = Math.max(17, Math.round(footerH * 0.28));
+  const footerSize = isScreen(o.format) ? Math.round(H * 0.037) : Math.max(17, Math.round(footerH * 0.28));
   const hf = `${escapeXml(t.heading_font)}, ${/playfair|garamond|lora|merriweather|baskerville|fraunces/i.test(t.heading_font) ? "serif" : "sans-serif"}`;
   const bf = `${escapeXml(t.body_font)}, sans-serif`;
   const cf = `${escapeXml(t.complianceFont || t.body_font)}, sans-serif`;
@@ -117,27 +213,10 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
 
   const hasImg = Boolean(o.imageHref);
   const split = hasImg && Boolean(o.afterImageHref);
-  const imgBox = landscape
-    ? { x: Math.round(W * 0.52), y: pad, w: Math.round(W * 0.48) - pad, h: H - footerH - pad * 2 }
-    : { x: pad, y: pad + Math.round(unit * 0.09), w: W - pad * 2, h: Math.round((H - footerH) * 0.44) };
-  const textX = landscape ? pad : pad;
-  const textW = landscape ? (hasImg ? Math.round(W * 0.52) - pad * 2 : W - pad * 2) : W - pad * 2;
-  const headingSize = Math.round(unit * (landscape ? 0.082 : hasImg ? 0.068 : 0.085) * (a === "luxury_minimalist" ? 0.92 : 1));
-  const bodySize = Math.round(headingSize * (a === "luxury_minimalist" ? 0.48 : 0.5));
-  const headLines = wrap(frame.heading, Math.max(10, Math.floor(textW / (headingSize * 0.56))), 3);
-  const bodyLines = wrap(frame.body, Math.max(16, Math.floor(textW / (bodySize * 0.52))), landscape ? 5 : hasImg ? 5 : 8);
+  const { imgBox, headingSize, bodySize, headLines, bodyLines, top } = fitText(frame, { format: o.format, aesthetic: a, hasImg, hasQr: Boolean(o.qrSvgInner), hasLogo: Boolean(o.logoHref) });
+  const textX = pad;
   const anchor = a === "luxury_minimalist" && !landscape ? "middle" : "start";
-  // Vertical layout: heading baseline `top`; text-only designs centre the block in the space.
-  const blockH = headLines.length * headingSize * 1.12 + headingSize * 0.35 + bodySize * 0.9 + bodyLines.length * bodySize * 1.42;
   const kickerGap = unit * 0.075;
-  let top: number;
-  if (landscape) top = pad + unit * 0.06 + kickerGap + headingSize;
-  else if (hasImg) top = imgBox.y + imgBox.h + Math.round(unit * 0.09);
-  else {
-    const areaTop = pad + unit * 0.08;
-    const areaBottom = H - footerH - pad - (o.qrSvgInner ? unit * 0.25 : unit * 0.05);
-    top = Math.max(areaTop + kickerGap + headingSize, areaTop + (areaBottom - areaTop - blockH) / 2 + headingSize);
-  }
   const tx = anchor === "middle" ? W / 2 : textX;
 
   // --- Background layers -----------------------------------------------------
@@ -162,10 +241,7 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
     const inset = Math.round(pad * 0.45);
     layers.push(`<rect x="${inset}" y="${inset}" width="${W - inset * 2}" height="${H - footerH - inset * 2}" fill="none" stroke="${P.line}" stroke-width="1.5" opacity="0.7"/>`);
   } else {
-    layers.push(
-      `<rect x="0" y="0" width="${Math.round(unit * 0.018)}" height="${H - footerH}" fill="${t.color_primary}"/>`,
-      `<rect x="${W - pad * 2.2}" y="${pad * 0.9}" width="${pad * 1.2}" height="${pad * 1.2}" fill="none" stroke="${P.line}" stroke-width="3"/>`,
-    );
+    layers.push(`<rect x="0" y="0" width="${Math.round(unit * 0.018)}" height="${H - footerH}" fill="${t.color_primary}"/>`);
   }
 
   // --- Photo / before-after ---------------------------------------------------
@@ -193,10 +269,11 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
   // --- Kicker, icon, counter -----------------------------------------------------
   const deco: string[] = [];
   const kicker = (o.kicker ?? "").toUpperCase().slice(0, 28);
-  const kickerY = landscape ? pad + unit * 0.06 : hasImg ? pad + unit * 0.045 : top - headingSize - kickerGap * 0.55;
+  const kickerY = hasImg && !landscape ? pad + unit * 0.045 : top - headingSize - kickerGap * 0.55;
   if (kicker) {
     const kw = Math.max(unit * 0.16, kicker.length * unit * 0.019 + unit * 0.06);
-    const kx = anchor === "middle" ? W / 2 - kw / 2 : textX;
+    // Left-aligned beside a photo when there is a logo, so the two never meet.
+    const kx = anchor === "middle" && !(hasImg && o.logoHref) ? W / 2 - kw / 2 : textX;
     const pillFill = a === "vibrant_clinic" ? "#FFFFFF" : a === "luxury_minimalist" ? "none" : mix(t.color_accent, "#FFFFFF", a === "warm_family" ? 0.2 : 0.75);
     const pillText = a === "vibrant_clinic" ? t.color_primary : a === "luxury_minimalist" ? P.line : readableOn(pillFill, t.color_text, 4.5);
     deco.push(
@@ -206,7 +283,8 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
   }
   const iconSize = unit * 0.07;
   const icon = a === "warm_family" ? ICONS.heart : a === "vibrant_clinic" ? ICONS.sparkle : ICONS.tooth;
-  if (a !== "luxury_minimalist") {
+  // Never over a photo or the QR code.
+  if (a !== "luxury_minimalist" && !hasImg && !(landscape && o.qrSvgInner)) {
     deco.push(
       `<g transform="translate(${W - pad - iconSize} ${landscape ? H - footerH - pad - iconSize : top - headingSize * 1.25 - iconSize * 0.4}) scale(${iconSize / 100})"><path d="${icon}" fill="${a === "modern_editorial" ? t.color_accent : a === "vibrant_clinic" ? "#FFFFFF" : t.color_primary}" opacity="${a === "vibrant_clinic" ? 0.9 : 0.85}"/></g>`,
     );
@@ -257,8 +335,9 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
   }
 
   // --- Logo + compliance footer (always legible) -------------------------------
+  const logoW = unit * 0.22;
   const logo = o.logoHref
-    ? `<image href="${escapeXml(o.logoHref)}" x="${pad}" y="${H - footerH - unit * 0.075 - pad * 0.3}" width="${unit * 0.22}" height="${unit * 0.06}" preserveAspectRatio="xMinYMid meet"/>`
+    ? `<image data-role="logo" href="${escapeXml(o.logoHref)}" x="${W - pad - logoW}" y="${pad * 0.9}" width="${logoW}" height="${unit * 0.08}" preserveAspectRatio="xMaxYMid meet"/>`
     : "";
   // Compliance text is never truncated: shrink (to a legible floor) until every word fits the band.
   const avail = W - pad * 2 - wmReserve;
@@ -283,7 +362,7 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
     .map((l, i) => `<text x="${pad}" y="${Math.round(firstY + i * fSize * 1.2)}" font-size="${fSize}" fill="${t.footerText}" font-family="${cf}">${escapeXml(l)}</text>`)
     .join("")}</g>`;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join("")}</defs>${layers.join("")}${img.join("")}${deco.join("")}${text.join("")}${o.qrSvgInner ? "" : logo}${footer}${wmSvg}${hasImg ? `<rect data-role="photo-area" data-box="${imgBox.x},${imgBox.y},${imgBox.w},${imgBox.h}" x="${imgBox.x}" y="${imgBox.y}" width="${imgBox.w}" height="${imgBox.h}" fill="none" stroke="none"/>` : ""}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join("")}</defs>${layers.join("")}${img.join("")}${deco.join("")}${text.join("")}${logo}${footer}${wmSvg}${hasImg ? `<rect data-role="photo-area" data-box="${imgBox.x},${imgBox.y},${imgBox.w},${imgBox.h}" x="${imgBox.x}" y="${imgBox.y}" width="${imgBox.w}" height="${imgBox.h}" fill="none" stroke="none"/>` : ""}</svg>`;
 }
 
 function qrViewBox(svg: string): string {

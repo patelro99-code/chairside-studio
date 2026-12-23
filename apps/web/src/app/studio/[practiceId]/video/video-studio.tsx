@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clampLook, type Look, NEUTRAL, PRESETS } from "@chairside/content/look";
 import { type Brand, drawEditFrame, drawShotsFrame, loadImage, recordCanvas, type Recording, sha256Hex } from "@/lib/video/compose";
+import { newConsentProblem, ukToday } from "@/lib/consent-date";
 import { takePendingVideo } from "@/lib/video/pending";
 import { autoShots, type Caption, channelForLayout, chunkCaptions, INTRO_SECONDS, LAYOUT_SIZE, type Layout, mapCaptions, sequencePhase, sequenceSeconds, totalSeconds } from "@/lib/video/timeline";
 import type { TestimonialCase, VideoBrand } from "@/lib/testimonials";
@@ -107,7 +108,7 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
   const [capBusy, setCapBusy] = useState<string | null>(null);
   const [subject, setSubject] = useState<"patient" | "team" | "nobody">("patient");
   const [caseId, setCaseId] = useState("");
-  const [signedOn, setSignedOn] = useState(() => new Date().toISOString().slice(0, 10));
+  const [signedOn, setSignedOn] = useState("");
   const [alsoChannels, setAlsoChannels] = useState<string[]>([]);
   const [consentDoc, setConsentDoc] = useState<{ name: string; sha: string } | null>(null);
   const [consentAgreed, setConsentAgreed] = useState(false);
@@ -129,7 +130,7 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
   const channel = channelForLayout(layout);
   const newPatient = subject === "patient" && !caseId;
   const consentBlock =
-    subject !== "patient" ? null : newPatient ? (consentAgreed && firstName.trim() ? null : "Confirm the patient's signed consent to appear in your marketing.") : !chosen ? "Choose the patient this testimonial belongs to." : channel === "social" ? chosen.social : chosen.inPractice;
+    subject !== "patient" ? null : newPatient ? newConsentProblem({ firstName, signedOn, agreed: consentAgreed }) : !chosen ? "Choose the patient this testimonial belongs to." : channel === "social" ? chosen.social : chosen.inPractice;
 
   useEffect(() => () => clips.forEach((c) => URL.revokeObjectURL(c.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -545,7 +546,7 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
                 <>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label="Consent signed on">
-                      <input type="date" value={signedOn} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setSignedOn(e.target.value)} className="w-full px-3 py-2" />
+                      <input type="date" required value={signedOn} max={ukToday()} onChange={(e) => setSignedOn(e.target.value)} className="w-full px-3 py-2" />
                     </Field>
                     <Field label="Signed form (optional)">
                       <label className="flex cursor-pointer items-center justify-between rounded-xl bg-surface px-3 py-2 ring-1 ring-line">
@@ -589,6 +590,7 @@ function ClipEditor({ practiceId, brand, cases, canExportTestimonials }: { pract
                       {alsoChannels.length ? " and the places ticked above" : ""}.
                     </span>
                   </label>
+                  {consentAgreed && firstName.trim() && consentBlock && <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-amber-900">{consentBlock}</p>}
                 </>
               ) : (
                 consentBlock && <p className="rounded-xl bg-amber-50 px-3 py-2 text-amber-900">{consentBlock}</p>

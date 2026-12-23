@@ -37,7 +37,7 @@ export function ScheduleCalendar({ cal, basePath, extraQuery = "" }: { cal: Cale
           </div>
         ))}
         {cal.weeks.flat().map((day) => (
-          <div key={day.date} className={`p-2 ${week ? "min-h-48" : "min-h-24"} ${day.inMonth ? "bg-enamel" : "bg-surface text-slate/60"}`}>
+          <div key={day.date} className={`p-2 ${week ? "min-h-48" : "min-h-24"} ${day.inMonth ? "bg-enamel" : "bg-surface text-slate"}`}>
             <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full tabular-nums ${day.isToday ? "bg-ink text-surface" : "text-ink/80"}`}>{day.day}</span>
             <ul className="mt-1 space-y-1">
               {day.events.slice(0, week ? 12 : 3).map((e) => (
@@ -45,7 +45,7 @@ export function ScheduleCalendar({ cal, basePath, extraQuery = "" }: { cal: Cale
                   {londonTime(e.at)} {e.title}
                 </li>
               ))}
-              {day.events.length > (week ? 12 : 3) && <li className="px-1.5 text-slate/80">+{day.events.length - (week ? 12 : 3)} more</li>}
+              {day.events.length > (week ? 12 : 3) && <li className="px-1.5 text-slate">+{day.events.length - (week ? 12 : 3)} more</li>}
             </ul>
           </div>
         ))}

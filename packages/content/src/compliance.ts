@@ -15,6 +15,8 @@
  * These checks are guard rails, not legal advice.
  */
 
+import { PHONE_MISSING } from "./contact";
+
 /** "global" has no regional rule pack: only the patient protections apply. */
 export type Region = "global" | "uk" | "eu" | "br" | "us" | "au";
 export type Severity = "block" | "warn";
@@ -151,14 +153,15 @@ const RULE_NOTICE: Record<string, { rating: Rating; source?: keyof typeof SOURCE
   "us.specialist": { rating: "amber", source: "ny" },
   "us.hipaa_authorization": { rating: "amber" },
   "global.no_rules": { rating: "amber" },
+  "all.phone_missing": { rating: "green" },
 };
 
 const UK_PATTERNS: PatternRule[] = [
-  { id: "uk.superlative", severity: "block", category: "claim", pattern: /\b(the )?(best|no\.?\s?1|number one|leading|top[- ]rated|finest|world[- ]class)\b/i, message: "Unverifiable superlatives break CAP Code 3.7 and GDC 1.3.3. Remove or substantiate.", fix: "Describe what you do instead of ranking it.", swap: "Ask us about our team's training and experience." },
+  { id: "uk.superlative", severity: "block", category: "claim", pattern: /\b(the )?(best|no\.?\s?1|number one|leading|top[- ]rated|finest|world[- ]class)\b|(?:\bnumber[- ]1|#1)\s+(?:choice|dentists?|dental|practice|clinic|surgery|team|provider|rated|for)\b|\b(?:voted|rated|ranked|(?:is|are|'re|as|your|our|town's|city's|area's)(?:\s+the)?)\s+(?:number[- ]1|#1)(?!\.?\d)(?!\s+(?:cause|reason|thing|question|tip|rule|way|risk)\b)/i, message: "Unverifiable superlatives break CAP Code 3.7 and GDC 1.3.3. Remove or substantiate.", fix: "Describe what you do instead of ranking it.", swap: "Ask us about our team's training and experience." },
   { id: "uk.guarantee", severity: "block", category: "claim", pattern: /\b(guarantee[ds]?|100% (success|safe)|permanent(ly)? (results|fix)|risk[- ]free|never fail)\b/i, message: "Guaranteed outcomes are misleading (CAP 3.1, GDC 1.3.3).", fix: "Say what the treatment aims to do and that results vary.", swap: "Results vary, and we'll explain what treatment can and can't do for you." },
   { id: "uk.painless", severity: "block", category: "claim", pattern: /\b(pain[- ]?free|painless|no pain|won'?t hurt)\b/i, message: "Absolute pain claims are misleading.", fix: "Say 'we'll keep you comfortable' or explain the anaesthetic used.", swap: "We'll talk you through how we keep you comfortable." },
-  { id: "uk.pom", severity: "block", category: "medicine", pattern: /\b(botox|botulinum|dysport|bocouture|azzalure|xeomin|anti[- ]wrinkle injections?)\b/i, message: "Prescription-only medicines can't be advertised to the public (Human Medicines Regs 2012, CAP 12.12).", fix: "Promote a consultation, not the medicine.", swap: "Book a consultation to talk about your options." },
-  { id: "uk.specialist", severity: "block", category: "registration", pattern: /\b(?:(?:specialist|consultant)\s+(?:in\s+)?(?:implant|cosmetic|aesthetic|invisalign|smile)|(?:implant|implantology|cosmetic|aesthetic|invisalign|smile)\s+(?:specialist|consultant))/i, message: "'Specialist' is restricted to GDC specialist lists, and implantology/cosmetic dentistry are not specialties.", fix: "Use 'dentist with a special interest in…' or the clinician's qualifications.", swap: "Ask us about our dentists' qualifications and training." },
+  { id: "uk.pom", severity: "block", category: "medicine", pattern: /\b(botox|botulinum|dysport|bocouture|azzalure|xeomin|anti[- ]?wrinkle (?:injections?|injectables?|treatments?|jabs?)|wrinkle[- ](?:relax\w*|injections?|jabs?|treatments?)|(?:injections?|jabs?) (?:for|to (?:treat|smooth|relax|soften)) (?:\w+ )?wrinkles)\b/i, message: "Prescription-only medicines can't be advertised to the public (Human Medicines Regs 2012, CAP 12.12).", fix: "Promote a consultation, not the medicine.", swap: "Book a consultation to talk about your options." },
+  { id: "uk.specialist", severity: "block", category: "registration", pattern: /\b(?:(?:specialist|consultant)s?\s+(?:in\s+)?(?:dental\s+)?(?:implant|cosmetic|aesthetic|invisalign|smile)|(?:implant|implantology|cosmetic|aesthetic|invisalign|smile)\s+(?:specialist|consultant))/i, message: "'Specialist' is restricted to GDC specialist lists, and implantology/cosmetic dentistry are not specialties.", fix: "Use 'dentist with a special interest in…' or the clinician's qualifications.", swap: "Ask us about our dentists' qualifications and training." },
   { id: "uk.urgency", severity: "warn", category: "pressure", pattern: /\b(limited time|act now|only \d+ (places|spots) left|hurry|today only)\b/i, message: "Pressure selling in healthcare is discouraged (GDC 1.7, CMA guidance).", fix: "Remove the urgency or make sure the offer is genuine, dated and conditions are stated.", swap: "Get in touch whenever you're ready." },
   { id: "uk.free", severity: "warn", category: "claim", pattern: /\bfree\b/i, message: "If something is 'free', it must have no hidden conditions (CAP 3.17-3.23).", fix: "Make sure 'free' has no conditions, or state them.", swap: "Ask us what's included and what it costs." },
   { id: "uk.cure", severity: "block", category: "claim", pattern: /\b(cures?|reverses?) (gum disease|periodontitis|decay|cavities)\b/i, message: "Avoid cure claims.", fix: "Describe treatment and ongoing management.", swap: "We'll explain treatment and how to look after your teeth and gums." },
@@ -202,10 +205,13 @@ const US_PATTERNS: PatternRule[] = [
 const CLINICAL = /\b(implants?|veneers?|bonding|whiten\w*|bleach\w*|aligners?|invisalign|braces|orthodont\w*|crowns?|bridges?|dentures?|root canal|endodont\w*|fillings?|extract\w*|wisdom t\w+|surg\w+|sedation|an(a)?esth\w*|graft\w*|sinus lift|gum disease|gingivitis|periodont\w*|plaque|tartar|decay|cavit\w+|fluoride|enamel|erosion|sensitiv\w*|infection|abscess|oral cancer|bad breath|halitosis|tooth ?ache|toothpaste|hygien\w*|scal(e|ing) and polish|check[- ]?ups?|x[- ]?rays?|scans?|treatments?|procedures?|diagnos\w*|symptoms?|pain\w*|heal\w*|cur(e|es|ed)|prevent\w*|risks?|clinical\w*|evidence|botox|filler|implantes?|facetas?|branqueamento|clareamento|aparelhos?|tratamentos?|cirurgia|gengiv\w*|cáries?|dor)\b/i;
 const OFFER = /(£|€|R?\$)\s?\d|\b\d+\s?% (off|discount|finance|apr)|\b(free|complimentary|discount\w*|offers?|sale|save|voucher|promo\w*|deal|package price|from only|finance|interest[- ]free|price[sd]?|fees?|cost\w*|giveaway|competition|win a|grátis|gratuit\w*|descontos?|promoç\w*|preços?)\b/i;
 
+/** Prescription-only medicines, by name or by description: always a clinician's decision. */
+const MEDICINE = UK_PATTERNS.find((r) => r.id === "uk.pom")!.pattern;
+
 export function signoffReasons(text: string, f: { patientCase: boolean; treatmentContent: boolean; editedOutside: boolean }): SignoffReason[] {
   const out: SignoffReason[] = [];
   if (f.patientCase) out.push("patient_case");
-  if (f.treatmentContent || CLINICAL.test(text)) out.push("clinical_claim");
+  if (f.treatmentContent || CLINICAL.test(text) || MEDICINE.test(text)) out.push("clinical_claim");
   if (OFFER.test(text)) out.push("offer");
   if (f.editedOutside) out.push("edited_outside");
   return out;
@@ -311,6 +317,11 @@ export function checkCompliance(text: string, c: ComplianceContext): ComplianceR
     findings.push({ rule: "all.invented_review", severity: "block", category: "claim", message: "Arc can't confirm this review is real, so it can't be used.", fix: "Remove the quote or stars. You can link to your reviews page instead." });
   }
 
+  // A reminder, not a notice: it's shown beside the draft and never blocks approval.
+  if (text.includes(PHONE_MISSING)) {
+    findings.push({ rule: "all.phone_missing", severity: "warn", category: "disclosure", message: `No phone number is saved, so this says "${PHONE_MISSING}".`, fix: "Edit the text and put your number in. Save your number on the Enquiries page and new drafts will include it." });
+  }
+
   const signoffMode = c.enforcement === "signoff";
   const signoff = signoffReasons(text, { patientCase: c.usesPatientImage || c.isBeforeAfter, treatmentContent: Boolean(c.treatmentContent), editedOutside: Boolean(c.editedOutside) });
   if (signoffMode && c.region === "global" && signoff.length) {
@@ -323,7 +334,7 @@ export function checkCompliance(text: string, c: ComplianceContext): ComplianceR
     if (n?.source) f.source = SOURCES[n.source];
     if (signoffMode && !f.protected) f.severity = "warn";
   }
-  const rating: Rating = findings.some((f) => f.rating === "red") ? "red" : findings.length ? "amber" : "green";
+  const rating: Rating = findings.some((f) => f.rating === "red") ? "red" : findings.some((f) => f.rating !== "green") ? "amber" : "green";
   const passed = !findings.some((f) => f.severity === "block");
   const clinicalSignoff = signoffMode ? signoff.length > 0 || rating !== "green" : c.usesPatientImage || c.isBeforeAfter || Boolean(c.treatmentContent);
   const status: ComplianceStatus = !passed ? "needs_revision" : clinicalSignoff ? "needs_clinician_signoff" : "pass";
@@ -331,6 +342,15 @@ export function checkCompliance(text: string, c: ComplianceContext): ComplianceR
   const summary = signoffMode ? noticeSummary(passed, rating, signoff) : complianceSummary(status, findings);
   return { region: c.region, passed, status, summary, findings, disclosures: disclosures.filter(Boolean), facts, rating, signoff, evaluatedAt: new Date().toISOString() };
 }
+
+/** Adds a stop when the words can't fit the design at a readable size. Nothing is ever cut to make it fit. */
+export function withFitCheck(r: ComplianceResult, tooLong: Array<"headline" | "text">): ComplianceResult {
+  if (!tooLong.length) return r;
+  const message = `The ${tooLong.join(" and the ")} ${tooLong.length > 1 ? "are" : "is"} too long for this design. Shorten ${tooLong.length > 1 ? "them" : "it"}.`;
+  const finding: Finding = { rule: TEXT_TOO_LONG, severity: "block", category: "claim", rating: "amber", protected: false, message, fix: "Shorten the words, then save." };
+  return { ...r, findings: [finding, ...r.findings], passed: false, status: "needs_revision", rating: r.rating === "red" ? "red" : "amber", summary: message };
+}
+export const TEXT_TOO_LONG = "all.text_too_long";
 
 export function noticeSummary(passed: boolean, rating: Rating, signoff: SignoffReason[]): string {
   if (!passed) return "This breaks a patient-protection rule. It has to change before it can be used.";

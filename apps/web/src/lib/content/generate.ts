@@ -2,6 +2,8 @@ import "server-only";
 import {
   buildPrompt,
   citationsFrom,
+  contactLine,
+  FORMATS,
   CATEGORIES,
   everydayDraft,
   enabledRegions,
@@ -14,6 +16,8 @@ import {
   scrubInternalRefs,
   sticksToTopic,
   subjectOf,
+  withContact,
+  withImplantRisks,
   type Aesthetic,
   type Category,
   type Citation,
@@ -26,6 +30,7 @@ import { spend } from "@/lib/ai-spend";
 import { searchKnowledgeBase } from "@/lib/kb/pipeline";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadPracticeBits, runCompliance } from "./context";
+import { pictureAlt } from "./draft-text";
 import { completeJson, llmConfigured } from "./llm";
 
 export type Engine = "bedrock" | "extractive" | "library" | "bedrock_general";
@@ -51,6 +56,8 @@ export async function draftBody(p: {
   voice: Record<string, unknown>;
   seed: string;
   callToAction?: string;
+  /** A photo goes with it. */
+  hasPhoto?: boolean;
   /** Whose allowance and cost ceiling pays for the AI call. At the ceiling, drafts come from the built-in library. */
   practiceId: string;
   userId?: string | null;
@@ -58,6 +65,14 @@ export async function draftBody(p: {
   const subject = p.category ? { category: p.category, everyday: null } : subjectOf(p.topic);
   const category = subject?.category ?? null;
   const everyday = subject?.everyday ?? null;
+  // The number goes in now, so it's read and approved with the rest. The database read is by the practice's own id.
+  const { data: contact } = await createAdminClient().from("practices").select("public_phone").eq("id", p.practiceId).maybeSingle();
+  const phone = (contact?.public_phone as string | null | undefined) ?? null;
+  const cta = p.callToAction ?? (p.audience === "patients" ? contactLine({ format: p.format, phone }) : undefined);
+  const finish = (b: ContentBody): ContentBody => {
+    const body = cta ? withContact(b, cta, FORMATS[p.format].captionLimit) : b;
+    return p.format === "leaflet" && category === "implants" ? withImplantRisks(body) : body;
+  };
   const write = (pr: { system: string; user: string }) => spend({ practiceId: p.practiceId, kind: "text", provider: "bedrock", cost: "text", actor: p.userId }, () => completeJson(pr.system, pr.user));
   let matches: Awaited<ReturnType<typeof searchKnowledgeBase>> = [];
   // Seminar notes have nothing to say about the reception team, so a post about them never draws on clinical passages.
@@ -75,7 +90,8 @@ export async function draftBody(p: {
       audience: p.audience,
       sources,
       practiceName: p.practiceName,
-      callToAction: p.callToAction,
+      callToAction: cta,
+      phone,
       voice: {
         formality: p.voice.formality as string,
         person: p.voice.person as string,
@@ -90,7 +106,7 @@ export async function draftBody(p: {
         const pr = buildPrompt(req);
         const body = parseDraft(await write(pr), p.format);
         if (!sticksToTopic(p.topic, body)) throw new Error("wrote about something else");
-        return { body, engine: "bedrock", citations: citationsFrom(sources), category };
+        return { body: finish(body), engine: "bedrock", citations: citationsFrom(sources), category };
       } catch (err) {
         console.error("Tier 1 LLM failed", (err as Error).message);
       }
@@ -98,24 +114,24 @@ export async function draftBody(p: {
     const extractive = extractiveDraft(req);
     // Extractive drafts need enough usable sentences; otherwise fall through to Tier 2.
     if (sticksToTopic(p.topic, { ...extractive, title: "", hook: "", caption: "", frames: extractive.frames.slice(1) }) && (extractive.frames.filter((f) => f.body).length >= 3 || (isDocumentFormat(p.format) && extractive.sections.length >= 2))) {
-      return { body: extractive, engine: "extractive", citations: citationsFrom(sources), category };
+      return { body: finish(extractive), engine: "extractive", citations: citationsFrom(sources), category };
     }
   }
 
   if (llmConfigured()) {
     try {
-      const pr = generalPrompt({ format: p.format, topic: p.topic, practiceName: p.practiceName });
+      const pr = generalPrompt({ format: p.format, topic: p.topic, practiceName: p.practiceName, callToAction: cta });
       const body = parseDraft(await write(pr), p.format);
       if (!sticksToTopic(p.topic, body)) throw new Error("wrote about something else");
-      return { body, engine: "bedrock_general", citations: [], category };
+      return { body: finish(body), engine: "bedrock_general", citations: [], category };
     } catch (err) {
       console.error("Tier 2 LLM failed, using library", (err as Error).message);
     }
   }
-  if (everyday) return { body: everydayDraft({ format: p.format, topic: p.topic, kind: everyday, practiceName: p.practiceName, callToAction: p.callToAction }), engine: "library", citations: [], category: null };
+  if (everyday) return { body: everydayDraft({ format: p.format, topic: p.topic, kind: everyday, practiceName: p.practiceName, callToAction: p.callToAction, phone, hasPhoto: p.hasPhoto }), engine: "library", citations: [], category: null };
   if (!category) throw new GenerateError(cantWrite(p.topic));
   return {
-    body: libraryDraft({ format: p.format, category, practiceName: p.practiceName, seed: p.seed, audience: p.audience, callToAction: p.callToAction }),
+    body: libraryDraft({ format: p.format, category, practiceName: p.practiceName, seed: p.seed, audience: p.audience, topic: p.topic, phone, callToAction: p.callToAction }),
     engine: "library",
     citations: [],
     category,
@@ -165,15 +181,18 @@ export async function generateContent(input: GenerateInput): Promise<string> {
     voice: (brand.tone_of_voice ?? {}) as Record<string, unknown>,
     seed: input.seed ?? `${input.practiceId}:${Date.now()}`,
     callToAction: input.callToAction,
+    hasPhoto: input.mediaAssetIds.length > 0,
     practiceId: input.practiceId,
     userId: input.userId,
   });
 
   let body = scrubInternalRefs(drafted);
   if (input.shape) body = input.shape(body);
+  // A single-picture post is described by the words drawn on it.
+  if (input.format === "social_post") body = { ...body, altText: pictureAlt(input.format, body) };
   body.frames = body.frames.map((f, i) => ({ ...f, imageAssetId: input.mediaAssetIds.length ? input.mediaAssetIds[i % input.mediaAssetIds.length] : null }));
 
-  const compliance = await runCompliance({ practice_id: input.practiceId, region, body, media_asset_ids: input.mediaAssetIds, clinician_ids: input.clinicianIds, case_id: input.caseId ?? null, before_after: input.beforeAfter });
+  const compliance = await runCompliance({ practice_id: input.practiceId, region, body, media_asset_ids: input.mediaAssetIds, clinician_ids: input.clinicianIds, case_id: input.caseId ?? null, before_after: input.beforeAfter, format: input.format, aesthetic: input.aesthetic ?? null, short_link_id: input.shortLinkId ?? null });
 
   const { data, error } = await createAdminClient()
     .from("content_items")

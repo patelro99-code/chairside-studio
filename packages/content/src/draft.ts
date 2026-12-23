@@ -1,5 +1,6 @@
 import { BALANCE_LINE, compliantText, type Region } from "./compliance";
-import { FORMATS, isDocumentFormat, type Citation, type ContentBody, type ContentFormat } from "./formats";
+import { captionWithin, contactLine } from "./contact";
+import { FORMATS, isDocumentFormat, screenSeconds, type Citation, type ContentBody, type ContentFormat } from "./formats";
 
 /**
  * Turns retrieved seminar passages into a structured draft. Two engines share
@@ -34,6 +35,8 @@ export interface DraftRequest {
   voice: Voice;
   practiceName: string;
   callToAction?: string;
+  /** The practice's saved public number. */
+  phone?: string | null;
 }
 
 const MAX_SENT = 220;
@@ -74,7 +77,7 @@ export function extractiveDraft(req: DraftRequest): ContentBody {
   const frameCount = spec.frames ? Math.min(spec.frames.max, Math.max(spec.frames.min, 5)) : 0;
   const picked = rankSentences(req.topic, req.sources, Math.max(6, frameCount + 3));
   const sentences = picked.map((p) => p.s);
-  const cta = req.callToAction ?? (req.audience === "patients" ? `Ask the ${req.practiceName} team at your next visit.` : `Refer with confidence to ${req.practiceName}.`);
+  const cta = req.callToAction ?? (req.audience === "patients" ? contactLine({ format: req.format, phone: req.phone }) : `Refer with confidence to ${req.practiceName}.`);
   const title = titleCase(req.topic);
   const hook = req.audience === "patients" ? `${title}: what to expect` : `${title}: key points from the evidence`;
 
@@ -93,8 +96,8 @@ export function extractiveDraft(req: DraftRequest): ContentBody {
     { heading: "Next step", body: cta },
   ].filter((s) => s.body);
 
-  const captionCore = sentences.slice(0, 3).join(" ");
-  const caption = spec.captionLimit ? `${hook}\n\n${captionCore}\n\n${cta}`.slice(0, spec.captionLimit) : "";
+  const caption = captionWithin(spec.captionLimit, { opening: hook, must: [], extra: sentences.slice(0, 3), closing: cta });
+  if (req.format === "tv_video") for (const f of frames) f.seconds = screenSeconds(f);
   const tagWords = [...new Set((req.topic.toLowerCase().match(/[a-z]{4,}/g) ?? []).slice(0, 3))];
   return {
     title,
@@ -118,7 +121,7 @@ export const PATIENT_APPEAL = [
   "Carousels and Reels follow: hook, the everyday problem, what the treatment involves in plain words, what to expect (time, comfort described honestly), a balanced line on suitability, risks or alternatives, then the invitation.",
   "Use \"you\", short sentences and concrete details. One idea per frame.",
   "Treatment angles, only where the sources support them: implants (eating, speaking, stability; alternatives such as bridges or dentures); clear aligners (discreet, fits around work, retainers afterwards); whitening (dentist-supervised and safer than shop kits; sensitivity can happen; fillings and crowns don't whiten); composite bonding (little or no drilling, can chip or stain, needs upkeep); veneers (change shape and colour; usually involve removing some enamel, so not reversible; alternatives exist).",
-  "End with a warm, specific invitation such as booking a consultation to see if it's right for them. Never urgency, countdowns, discounts or prizes. Never invent reviews, testimonials, results or numbers.",
+  "End with a warm, specific invitation such as booking a consultation to see if it's right for them. Don't assume the reader is already a patient: never say \"next visit\" or \"next check-up\". Never urgency, countdowns, discounts or prizes. Never invent reviews, testimonials, results or numbers.",
 ].join("\n");
 
 export function buildPrompt(req: DraftRequest): { system: string; user: string } {
@@ -143,7 +146,7 @@ export function buildPrompt(req: DraftRequest): { system: string; user: string }
     .join("\n");
   const user = [
     `TOPIC: ${req.topic}`,
-    req.callToAction ? `CALL TO ACTION: ${req.callToAction}` : "",
+    req.callToAction ? `CALL TO ACTION (use word for word): ${req.callToAction}` : "",
     "SOURCES:",
     ...req.sources.map((s, i) => `[${i + 1}] ${s.documentTitle}${s.heading ? ` — ${s.heading}` : ""}\n${s.content.slice(0, 2500)}`),
   ]
@@ -166,6 +169,7 @@ export function parseDraft(raw: string, format: ContentFormat): ContentBody {
         seconds: typeof f.seconds === "number" ? Math.min(15, Math.max(2, f.seconds)) : 5,
       }))
     : [];
+  if (format === "tv_video") for (const f of frames) f.seconds = Math.max(f.seconds, screenSeconds(f));
   return {
     title: str(o.title, 120),
     hook: str(o.hook, 160),

@@ -142,11 +142,17 @@ export function EditorSheet({ practiceId, item, editors, onClose }: { practiceId
                   <input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 h-10 w-full px-3 text-sm text-ink" />
                 </label>
                 {frames.slice(0, 8).map((f, i) => (
-                  <div key={i} className="space-y-1.5">
-                    <p className="text-xs font-medium text-slate/80">{frames.length > 1 ? `Slide ${i + 1}` : "Text"}</p>
-                    <input value={f.heading} onChange={(e) => setFrames(frames.map((x, j) => (j === i ? { ...x, heading: e.target.value } : x)))} className="h-10 w-full px-3 text-sm font-medium" />
-                    <textarea rows={2} value={f.body} onChange={(e) => setFrames(frames.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)))} className="w-full px-3 py-2 text-sm" />
-                  </div>
+                  <fieldset key={i} className="space-y-1.5">
+                    <legend className="text-xs font-medium text-slate">{frames.length > 1 ? `Slide ${i + 1} of ${frames.length}` : "Words on the picture"}</legend>
+                    <label className="block text-xs text-slate">
+                    Heading
+                    <input value={f.heading} onChange={(e) => setFrames(frames.map((x, j) => (j === i ? { ...x, heading: e.target.value } : x)))} className="mt-1 h-10 w-full px-3 text-sm font-medium text-ink" />
+                    </label>
+                    <label className="block text-xs text-slate">
+                    Text
+                    <textarea rows={2} value={f.body} onChange={(e) => setFrames(frames.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)))} className="mt-1 w-full px-3 py-2 text-sm text-ink" />
+                    </label>
+                  </fieldset>
                 ))}
                 <label className="block text-xs font-medium text-slate/80">
                   Call to action

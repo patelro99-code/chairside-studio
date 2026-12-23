@@ -1,10 +1,24 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 // Point fontconfig at bundled fonts before sharp/librsvg initialises (Vercel has no system fonts).
 process.env.FONTCONFIG_PATH ??= join(process.cwd(), "fonts");
 import sharp from "sharp";
 import { framesFor, LIBRARY, qrPng, qrSvg, renderFrameSvg, renderLeafletPdf, renderNewsletterHtml, type ContentFormat } from "@chairside/content";
 import { buildRenderContext, dataUrl, type ContentItemRow } from "./context";
+import { printFonts } from "./fonts";
+
+/** The small label on a design. A piece for patients with no treatment has none. */
+export const kickerFor = (item: Pick<ContentItemRow, "category" | "audience">): string | null =>
+  (item.category && LIBRARY[item.category]?.label) || (item.audience === "referring_dentists" ? "For colleagues" : null);
+
+/** Printed on an approved leaflet: when it was approved, and a code that changes whenever the leaflet does. */
+export function approvedNote(item: Pick<ContentItemRow, "status" | "approved_at" | "body" | "paper_size">): string | null {
+  if (item.status !== "approved" || !item.approved_at) return null;
+  const month = new Date(item.approved_at).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "Europe/London" });
+  const code = createHash("sha256").update(JSON.stringify([item.body, item.paper_size, item.approved_at])).digest("hex").slice(0, 6);
+  return `Approved ${month} · Version ${code}`;
+}
 
 export async function frameSvgs(item: ContentItemRow, shortUrl: string | null): Promise<string[]> {
   const ctx = await buildRenderContext(item, shortUrl);
@@ -19,7 +33,7 @@ export async function frameSvgs(item: ContentItemRow, shortUrl: string | null): 
   // Before/after split on the opening frame when two photos are attached.
   const split = !ctx.illustrative && ctx.images.length >= 2 && ["social_post", "carousel", "tv_video"].includes(format);
   const qr = format === "tv_video" && shortUrl ? await qrSvg(`${shortUrl}?q=1`, ctx.theme.color_primary) : null;
-  const kicker = item.category ? LIBRARY[item.category]?.label ?? "Patient guide" : item.audience === "referring_dentists" ? "For colleagues" : "Patient guide";
+  const kicker = kickerFor(item);
   return frames.map((f, i) =>
     renderFrameSvg(f, {
       format,
@@ -56,6 +70,8 @@ export async function leafletPdf(item: ContentItemRow, shortUrl: string | null):
     qrLabel: shortUrl ? item.body.callToAction || "Scan to find out more" : null,
     logoPng,
     imageJpeg,
+    fonts: await printFonts(ctx.theme),
+    approvedNote: approvedNote(item),
   });
 }
 

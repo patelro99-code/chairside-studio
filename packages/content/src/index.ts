@@ -24,3 +24,5 @@ export * from "./labels";
 export * from "./broll";
 export * from "./everyday";
 export * from "./phone";
+export * from "./contact";
+export * from "./ttf";

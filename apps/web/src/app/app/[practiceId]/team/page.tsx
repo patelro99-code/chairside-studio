@@ -6,6 +6,7 @@ import { changeRole, removeMember, revokeInvitation } from "./actions";
 import { InviteForm } from "./invite-form";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Team · Arc" };
 
 export default async function TeamPage({ params }: { params: Promise<{ practiceId: string }> }) {
   const { practiceId } = await params;

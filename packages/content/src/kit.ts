@@ -1,5 +1,5 @@
 import { CASE_TYPES, type CaseType } from "./classify";
-import type { ContentBody, ContentFormat, Frame, PaperSize } from "./formats";
+import { screenSeconds, type ContentBody, type ContentFormat, type Frame, type PaperSize } from "./formats";
 
 /**
  * Campaign kits: one cohesive set of assets per case (or per non-clinical topic batch).
@@ -79,7 +79,9 @@ export function shapeForKit(body: ContentBody, d: KitDeliverable, caseType: Case
     out.frames = [coverFrame(caseType, d.beforeAfter), ...middle, ...(risk ? [risk] : []), ...(last ? [last] : [])].slice(0, 8);
   } else if (risk && ["reel", "story", "tv_video"].includes(d.format) && out.frames.length) {
     // Insert before the call-to-action frame.
-    out.frames = [...out.frames.slice(0, -1), risk, out.frames.at(-1)!].slice(0, d.format === "story" ? 5 : 8);
+    // Make room by dropping a middle frame, never the risks or the next step.
+    const max = d.format === "story" ? 5 : 8;
+    out.frames = [...out.frames.slice(0, -1).slice(0, max - 2), d.format === "tv_video" ? { ...risk, seconds: screenSeconds(risk) } : risk, out.frames.at(-1)!];
   }
   if (risk && ["newsletter", "follow_up_email", "leaflet"].includes(d.format)) {
     out.sections = [...out.sections.filter((s) => s.heading !== "Next step"), { heading: risk.heading, body: risk.body }, ...out.sections.filter((s) => s.heading === "Next step")];

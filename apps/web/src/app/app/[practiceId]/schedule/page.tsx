@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { cancelScheduled, linkAccounts, refreshAccounts } from "./actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Schedule · Arc" };
 
 const fmt = (d: string) => new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" });
 

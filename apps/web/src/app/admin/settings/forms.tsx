@@ -96,7 +96,7 @@ export function RedPolicyRow({ region, label, policy }: { region: string; label:
         {[["block", "Block"], ["export", "Download only, once signed"]].map(([v, l]) => (
           <label key={v} className="flex items-center gap-1.5"><input type="radio" name="policy" value={v} defaultChecked={policy === v} className="accent-ink" />{l}</label>
         ))}
-        <label className="flex items-center gap-1.5 text-slate/60"><input type="radio" disabled />Publish (locked)</label>
+        <label className="flex items-center gap-1.5 text-slate"><input type="radio" disabled />Publish (locked)</label>
         <button disabled={pending} className="rounded-full px-3 py-1 text-xs font-medium ring-1 ring-ink/20">Save</button>
       </span>
       {s.message && <span className={`w-full text-right text-xs ${s.ok ? "text-ok" : "text-bad"}`}>{s.message}</span>}

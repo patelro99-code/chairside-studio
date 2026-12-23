@@ -8,10 +8,12 @@ import {
   parseImageDataUrl,
   type Aesthetic,
   type ContentBody,
+  type ContentFormat,
   type EditorAvailability,
   type EditorKey,
 } from "@chairside/content";
 import { ITEM_COLUMNS, runCompliance, type ContentItemRow } from "@/lib/content/context";
+import { followPicture, markEdited } from "@/lib/content/draft-text";
 import { framePng, frameSvgs } from "@/lib/content/output";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { openToken, sealToken } from "@/lib/vault";
@@ -178,7 +180,7 @@ export async function saveQuickEdit(practiceId: string, itemId: string, e: Quick
   const item = await loadItem(practiceId, itemId);
   // Only a 6-digit hex colour is a valid override (the database refuses anything else).
   e = { ...e, accent: e.accent && /^#[0-9a-f]{6}$/i.test(e.accent.trim()) ? e.accent.trim().toUpperCase() : null };
-  const body: ContentBody = structuredClone(item.body);
+  let body: ContentBody = structuredClone(item.body);
   body.title = e.title.slice(0, 120) || body.title;
   body.callToAction = e.callToAction.slice(0, 160);
   body.frames = body.frames.map((f, i) => ({
@@ -188,12 +190,13 @@ export async function saveQuickEdit(practiceId: string, itemId: string, e: Quick
     imageAssetId: e.showPhoto ? f.imageAssetId : null,
   }));
   if (body.frames[0] && e.frames[0]) body.hook = body.frames[0].heading;
+  body = followPicture(item.format as ContentFormat, item.body, body);
   const media = e.showPhoto ? item.media_asset_ids : [];
   const compliance = await runCompliance({ ...item, body, media_asset_ids: media });
   await createAdminClient()
     .from("content_items")
     .update({
-      body,
+      body: markEdited(item.body, body, userId),
       media_asset_ids: media,
       aesthetic: e.aesthetic,
       override_theme: Boolean(e.accent),

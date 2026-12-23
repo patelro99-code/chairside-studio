@@ -22,20 +22,20 @@ export function PipelineControls({ practiceId, quota, waiting }: { practiceId: s
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="font-semibold">Campaigns this week</h2>
-          <p className="mt-1 text-sm text-slate/80">
+          <p className="mt-1 text-sm text-slate">
             {quota.paused ? "Paused · " : ""}
             {quota.used} of {quota.cap} used · {quota.remaining} left · resets {resets}
           </p>
           <div className="mt-2 h-1.5 w-56 overflow-hidden rounded-full bg-parchment">
             <div className={`h-full rounded-full ${quota.paused ? "bg-line" : pct >= 100 ? "bg-bad" : pct >= 80 ? "bg-warn" : "bg-ink"}`} style={{ width: `${pct}%` }} />
           </div>
-          <p className="mt-2 text-xs text-slate/80">
+          <p className="mt-2 text-xs text-slate">
             {waiting.consent} case{waiting.consent === 1 ? "" : "s"} waiting for consent · {waiting.capped} ready but held by the limit
           </p>
         </div>
         <form action={action} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="practiceId" value={practiceId} />
-          <label className="text-xs text-slate/80">
+          <label className="text-xs text-slate">
             Weekly limit
             <input name="cap" type="number" min={0} max={100} defaultValue={quota.cap} className="mt-1 block h-9 w-20 px-2 text-sm text-ink" />
           </label>

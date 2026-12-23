@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requirePractice, requirePracticeRole } from "@/lib/practice";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Billing · Arc" };
 
 async function startCheckout(practiceId: string, plan: "studio" | "studio_pro") {
   "use server";

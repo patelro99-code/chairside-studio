@@ -1,5 +1,5 @@
 import "server-only";
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomUUID } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomUUID } from "node:crypto";
 import {
   checkCompliance,
   cleanLandingContent,
@@ -74,21 +74,57 @@ export const enquirySchema = z
     window: z.enum(Object.keys(CONTACT_WINDOWS) as ["morning", "afternoon", "evening", "any"]),
     existing: z.enum(["yes", "no"]),
     consent: z.literal("on", { error: "Please tick the box so the practice can contact you." }),
-    company: z.string().max(0).optional(), // honeypot: real people never fill it in
+    form: z.uuid().optional(), // one id per opened form, so a retry is recognised
+    trap: z.string().max(0).optional(), // honeypot: real people never fill it in
   })
   .refine((v) => v.phone || v.email, { message: "Please give a phone number or an email address.", path: ["phone"] });
 
-export type SubmitResult = { ok: true } | { ok: false; message: string };
+/** One message for each answer that needs another look, keyed by field. */
+export type EnquiryErrors = Partial<Record<"name" | "phone" | "email" | "consent", string>>;
+export type SubmitResult = { ok: true; errors?: undefined } | { ok: false; message: string; errors?: EnquiryErrors };
+
+const NOT_SENT = "Not sent. Please try again, or call the practice.";
+
+/**
+ * The same answers from the same open form always give the same enquiry id, so sending again after a lost
+ * connection can't make a second enquiry. Changed answers give a new id, so a correction is never dropped.
+ */
+function enquiryId(practiceId: string, v: z.infer<typeof enquirySchema>): string {
+  if (!v.form) return randomUUID();
+  const h = createHmac("sha256", contactKey(practiceId))
+    .update(JSON.stringify([v.form, v.page, v.name, v.phone, v.email, v.treatment, v.window, v.existing]))
+    .digest();
+  h[6] = (h[6] & 0x0f) | 0x80;
+  h[8] = (h[8] & 0x3f) | 0x80;
+  return h.toString("hex").slice(0, 32).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+}
+
+/** Every problem at once, so nobody fixes one only to be told about the next. */
+function enquiryErrors(raw: Record<string, unknown>, issues: z.core.$ZodIssue[]): EnquiryErrors {
+  const errors: EnquiryErrors = {};
+  for (const i of issues) {
+    const k = i.path[0];
+    if ((k === "name" || k === "phone" || k === "email" || k === "consent") && !errors[k]) errors[k] = i.message;
+  }
+  const blank = (x: unknown) => typeof x !== "string" || !x.trim();
+  if (blank(raw.phone) && blank(raw.email)) errors.phone = "Please give a phone number or an email address.";
+  return errors;
+}
 
 export async function submitEnquiry(raw: Record<string, unknown>): Promise<SubmitResult> {
-  if (typeof raw.company === "string" && raw.company.length > 0) return { ok: true }; // quietly drop bots
+  if (typeof raw.trap === "string" && raw.trap.length > 0) return { ok: true }; // quietly drop bots
   const parsed = enquirySchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Please check the form." };
+  if (!parsed.success) {
+    const errors = enquiryErrors(raw, parsed.error.issues);
+    const n = Object.keys(errors).length;
+    return n ? { ok: false, message: `Not sent yet. Please check the ${n === 1 ? "answer" : `${n} answers`} marked above.`, errors } : { ok: false, message: NOT_SENT };
+  }
   const v = parsed.data;
   const db = createAdminClient();
-  const { data: page } = await db.from("landing_pages").select("practice_id, treatment").eq("slug", v.page).eq("status", "approved").maybeSingle();
-  if (!page) return { ok: false, message: "This page is no longer available. Please call the practice." };
-  const id = randomUUID();
+  const { data: page, error: pageError } = await db.from("landing_pages").select("practice_id, treatment").eq("slug", v.page).eq("status", "approved").maybeSingle();
+  if (pageError) return { ok: false, message: NOT_SENT };
+  if (!page) return { ok: false, message: "Not sent. This page is no longer available. Please call the practice." };
+  const id = enquiryId(page.practice_id as string, v);
   const sealed = sealContact(page.practice_id as string, id, { name: v.name, phone: v.phone, email: v.email });
   const { error } = await db.rpc("submit_enquiry", {
     p_id: id,
@@ -100,7 +136,9 @@ export async function submitEnquiry(raw: Record<string, unknown>): Promise<Submi
     p_existing: v.existing === "yes",
     p_sealed: sealed,
   });
-  if (error) return { ok: false, message: /too many/i.test(error.message) ? "We can't take more enquiries right now. Please call the practice." : "Something went wrong. Please call the practice." };
+  // Already saved by an earlier try whose answer never reached the visitor. The practice was told then.
+  if (error && v.form && (error.code === "23505" || /duplicate key/i.test(error.message))) return { ok: true };
+  if (error) return { ok: false, message: /too many/i.test(error.message) ? "Not sent. We can't take more enquiries right now. Please call the practice." : NOT_SENT };
   await notifyPractice(page.practice_id as string, v.treatment).catch(() => undefined);
   return { ok: true };
 }

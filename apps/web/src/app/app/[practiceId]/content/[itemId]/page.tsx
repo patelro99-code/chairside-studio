@@ -3,25 +3,36 @@ import { notFound } from "next/navigation";
 import { FORMATS, framesFor, isDocumentFormat, isEmailFormat, PLATFORMS, platformsFor, type ContentFormat } from "@chairside/content";
 import { ScheduleForm } from "../../schedule/schedule-form";
 import { ITEM_COLUMNS, type ContentItemRow } from "@/lib/content/context";
+import { editMark, frameWords } from "@/lib/content/draft-text";
 import { sourceNote, writtenBy } from "@/lib/content/sources";
 import { shortUrlFor } from "@/lib/links";
 import { loadNotice } from "@/lib/notices";
+import { approvedLine, peopleIn } from "@/lib/people";
 import { requirePractice } from "@/lib/practice";
+import { approvedCaption, exportBlock } from "@/lib/signoff";
+import { ayrshareConfigured } from "@/lib/social";
 import { NoticePanel } from "@/app/studio/[practiceId]/notices/panel";
 import { createClient } from "@/lib/supabase/server";
-import { archiveContent } from "../actions";
-import { ApproveButton, ContentEditor, LinkForm } from "./forms";
+import { archiveContent, restoreContent } from "../actions";
+import { UnsavedEdits } from "../unsaved-edits";
+import { ApproveButton, ContentEditor, CopyCaption, LinkForm } from "./forms";
 import { VideoExport } from "./video-export";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ practiceId: string; itemId: string }> }) {
+  const { practiceId, itemId } = await params;
+  const { data } = await (await createClient()).from("content_items").select("topic").eq("id", itemId).eq("practice_id", practiceId).maybeSingle();
+  return { title: `${(data?.topic as string | undefined) ?? "Design"} · Arc` };
+}
 
 export default async function ItemPage({ params }: { params: Promise<{ practiceId: string; itemId: string }> }) {
   const { practiceId, itemId } = await params;
   const { role } = await requirePractice(practiceId);
   const supabase = await createClient();
-  const { data } = await supabase.from("content_items").select(ITEM_COLUMNS).eq("id", itemId).eq("practice_id", practiceId).maybeSingle();
+  const { data } = await supabase.from("content_items").select(`${ITEM_COLUMNS}, approved_by, approved_via`).eq("id", itemId).eq("practice_id", practiceId).maybeSingle();
   if (!data) notFound();
-  const item = data as ContentItemRow;
+  const item = data as unknown as ContentItemRow & { approved_by: string | null; approved_via: string | null };
   const format = item.format as ContentFormat;
   const [{ data: link }, { data: brand }] = await Promise.all([
     item.short_link_id ? supabase.from("short_links").select("slug, destination").eq("id", item.short_link_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -29,52 +40,64 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
   ]);
   const notice = item.status === "archived" ? null : await loadNotice(practiceId, { itemId });
   const approved = item.status === "approved";
+  const archived = item.status === "archived";
+  const mark = editMark(item.body);
+  const people = await peopleIn(practiceId, [item.approved_by, mark?.by]);
+  // Approved isn't enough on its own: consent can be withdrawn later. Nothing is offered to take away unless the database allows it.
+  const blocked = approved ? await exportBlock(practiceId, itemId) : null;
+  const caption = approved && !blocked && !isDocumentFormat(format) && format !== "tv_video" ? approvedCaption(item) : null;
   const mayApprove = role === "owner" || role === "clinician" || (role === "marketing" && notice?.rating === "green" && !notice.signoff.length);
   const waiting = notice ? !notice.passed || (notice.rating !== "green" && !notice.signed) : true;
   const dl = (k: string, inline = false) => `/app/${practiceId}/content/${itemId}/download/${k}${inline ? "?inline=1" : ""}`;
   const frames = framesFor(format, item.body);
   const visual = !isDocumentFormat(format);
   const video = format === "reel" || format === "tv_video";
-  const v = Date.parse(item.approved_at ?? item.created_at) + JSON.stringify(item.body).length + (item.override_theme ? 1 : 0);
+  const v = Date.parse(item.approved_at ?? mark?.at ?? item.created_at) + JSON.stringify(item.body).length + (item.override_theme ? 1 : 0);
 
   return (
+    <UnsavedEdits>
     <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <Link href={`/app/${practiceId}/content`} className="text-sm text-slate/80 hover:text-brand">
-            ← Content
-          </Link>
-          <h1 className="mt-2 text-2xl font-semibold">{item.topic}</h1>
-          <p className="text-sm text-slate">
-            {FORMATS[format].label}
-            {item.paper_size ? ` · ${item.paper_size === "LETTER" ? "US Letter" : item.paper_size}` : ""} · {writtenBy(item.engine)} · {item.status}
+      <div>
+        <Link href={`/app/${practiceId}/content`} className="text-sm text-slate/80 hover:text-brand">
+          ← Content
+        </Link>
+        <h1 className="mt-2 text-2xl font-semibold">{item.topic}</h1>
+        <p className="text-sm text-slate">
+          {FORMATS[format].label}
+          {item.paper_size ? ` · ${item.paper_size === "LETTER" ? "US Letter" : item.paper_size}` : ""} · {writtenBy(item.engine, Boolean(mark))} · {item.status}
+        </p>
+        {approved && (
+          <p className="mt-3 inline-block rounded bg-green-100 px-3 py-1 text-sm text-green-900">
+            {approvedLine({ by: item.approved_by ? (people.get(item.approved_by) ?? null) : null, at: item.approved_at, via: item.approved_via })}
           </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {!approved && mayApprove && <ApproveButton practiceId={practiceId} itemId={itemId} disabled={waiting} />}
-          {!approved && !mayApprove && <span className="text-sm text-slate">The owner or a clinician approves this.</span>}
-          {item.status === "approved" && <span className="rounded bg-green-100 px-3 py-1 text-sm text-green-900">Approved</span>}
-          <form action={archiveContent.bind(null, practiceId, itemId)}>
-            <button className="text-sm text-slate/80 underline">Archive</button>
+        )}
+        {archived && (
+          <form action={restoreContent.bind(null, practiceId, itemId)} className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            <span>This design is archived.</span>
+            <button className="min-h-11 rounded-md border border-stone-300 px-4 py-2">Bring it back as a draft</button>
           </form>
-        </div>
+        )}
       </div>
-
-      {notice && <NoticePanel practiceId={practiceId} subject={{ itemId }} view={notice} isOwner={role === "owner"} editHref="#edit" />}
-      <p className="text-xs text-slate">
-        {(notice?.disclosures ?? item.compliance.disclosures)?.length ? `Added to the caption: ${(notice?.disclosures ?? item.compliance.disclosures).join(" · ")}. ` : ""}Automated checks support, but don&apos;t replace, your professional judgement.
-      </p>
 
       {visual && (
         <section>
           <h2 className="font-semibold">Preview</h2>
-          <div className="mt-3 flex gap-4 overflow-x-auto pb-2">
-            {frames.map((_, i) => (
-              <a key={i} href={approved ? dl(`frame-${i}.png`) : undefined} className="shrink-0">
+          <div className={frames.length > 1 ? "mt-3 flex gap-6 overflow-x-auto pb-2" : "mt-3"}>
+            {frames.map((f, i) => (
+              <figure key={i} className={frames.length > 1 ? `${format === "tv_video" ? "w-[90%] sm:w-[560px]" : "w-[85%] sm:w-[400px]"} shrink-0` : "grid gap-6 lg:grid-cols-[minmax(0,640px)_1fr]"}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`${dl(`frame-${i}.svg`, true)}&v=${v}`} alt={`Frame ${i + 1}`} className={`${format === "tv_video" ? "h-48" : "h-72"} rounded-md border border-stone-200 bg-white`} />
-                {approved && <span className="mt-1 block text-center text-xs text-brand underline">PNG {i + 1}</span>}
-              </a>
+                <img src={`${dl(`frame-${i}.svg`, true)}&v=${v}`} alt={frameWords(f) || `Picture ${i + 1}`} className="w-full max-w-[640px] rounded-md border border-stone-200 bg-white" />
+                <figcaption className="mt-3 text-sm">
+                  <span className="block text-xs text-slate">{frames.length > 1 ? `Words on ${video ? "scene" : "slide"} ${i + 1} of ${frames.length}` : "Words on the picture"}</span>
+                  {f.heading && <span className="mt-1 block font-medium">{f.heading}</span>}
+                  {f.body && <span className="mt-1 block whitespace-pre-line">{f.body}</span>}
+                  {approved && !blocked && (
+                    <a href={dl(`frame-${i}.png`)} className="mt-3 inline-flex min-h-11 items-center rounded-md border border-stone-300 px-4 py-2 text-sm">
+                      Download picture{frames.length > 1 ? ` ${i + 1}` : ""}
+                    </a>
+                  )}
+                </figcaption>
+              </figure>
             ))}
           </div>
           {video && approved && <VideoExport frameUrls={frames.map((_, i) => `${dl(`frame-${i}.svg`, true)}&v=${v}`)} seconds={frames.map((f) => f.seconds ?? 5)} format={format} filename={`${item.topic.slice(0, 40)}${item.status === "approved" ? "" : "-DRAFT"}`} />}
@@ -104,6 +127,45 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
         </section>
       )}
 
+      {visual && format !== "tv_video" && (
+        <section className="max-w-3xl space-y-2 text-sm">
+          <h2 className="font-semibold">Caption</h2>
+          <p className="whitespace-pre-line">{[item.body.caption, (item.body.hashtags ?? []).join(" ")].filter(Boolean).join("\n\n") || "No caption."}</p>
+        </section>
+      )}
+      <p className="text-xs text-slate">
+        {(notice?.disclosures ?? item.compliance.disclosures)?.length ? `Added to the caption: ${(notice?.disclosures ?? item.compliance.disclosures).join(" · ")}. ` : ""}Automated checks support, but don&apos;t replace, your professional judgement.
+      </p>
+      {caption && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <CopyCaption caption={caption} />
+          </div>
+          {!ayrshareConfigured() && <p className="text-sm text-slate">Posting from Arc isn&apos;t switched on yet. Post these yourself.</p>}
+        </div>
+      )}
+      {blocked && <p className="text-sm text-red-700">{blocked}</p>}
+
+      <section className="max-w-3xl text-sm">
+        <h2 className="font-semibold">Where the words come from</h2>
+        <p className="mt-2 text-slate">{sourceNote(item.engine, item.category, (item.citations as unknown[]).length, mark ? { name: people.get(mark.by)?.name ?? "a team member", at: mark.at } : null)}</p>
+        {role === "super_admin" && (item.citations as unknown[]).length > 0 && (
+          <ul className="mt-2 space-y-1 text-xs text-slate">
+            {(item.citations as Array<{ documentTitle: string; heading: string | null; evidenceLevel: string | null }>).map((c, i) => (
+              <li key={i}>
+                [{i + 1}] {c.documentTitle}
+                {c.heading ? `, ${c.heading}` : ""}
+                {c.evidenceLevel ? ` (${c.evidenceLevel.replace(/_/g, " ")})` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {notice && <NoticePanel practiceId={practiceId} subject={{ itemId }} view={notice} isOwner={role === "owner"} editHref="#edit" />}
+      {!approved && !archived && mayApprove && <ApproveButton practiceId={practiceId} itemId={itemId} seen={notice?.fingerprint ?? ""} disabled={waiting} />}
+      {!approved && !archived && !mayApprove && <p className="text-sm text-slate">The owner or a clinician approves this.</p>}
+
       <section className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div id="edit">
         <ContentEditor
@@ -115,6 +177,7 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
           overrideTheme={item.override_theme}
           themeOverride={item.theme_override}
           brand={brand!}
+          approved={approved}
         />
         </div>
         <div className="space-y-4">
@@ -122,7 +185,7 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
             <ScheduleForm
               practiceId={practiceId}
               itemId={itemId}
-              caption={[item.body.caption, item.body.hashtags.join(" "), item.compliance.disclosures?.join(" · ")].filter(Boolean).join("\n\n").slice(0, 2200)}
+              caption={approvedCaption(item)}
               platforms={platformsFor(format).map((k) => ({ key: k, label: PLATFORMS[k].label }))}
             />
           )}
@@ -143,23 +206,16 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
               <LinkForm practiceId={practiceId} itemId={itemId} />
             )}
           </div>
-          <div className="rounded-lg border border-stone-200 bg-white p-4 text-sm">
-            <h3 className="font-semibold">Where the words come from</h3>
-            <p className="mt-2 text-xs text-slate">{sourceNote(item.engine, item.category, (item.citations as unknown[]).length)}</p>
-            {role === "super_admin" && (item.citations as unknown[]).length > 0 && (
-              <ul className="mt-2 space-y-1 text-xs text-slate">
-                {(item.citations as Array<{ documentTitle: string; heading: string | null; evidenceLevel: string | null }>).map((c, i) => (
-                  <li key={i}>
-                    [{i + 1}] {c.documentTitle}
-                    {c.heading ? `, ${c.heading}` : ""}
-                    {c.evidenceLevel ? ` (${c.evidenceLevel.replace(/_/g, " ")})` : ""}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
         </div>
       </section>
+
+      {!archived && (
+        <form action={archiveContent.bind(null, practiceId, itemId)} className="border-t border-stone-200 pt-6">
+          <button className="min-h-11 rounded-md border border-stone-300 px-4 py-2 text-sm">Archive this design</button>
+          <p className="mt-2 text-xs text-slate">{approved ? "Queued posts of it are cancelled. You can bring it back, but as a draft that needs approving again." : "You can bring it back afterwards."}</p>
+        </form>
+      )}
     </div>
+    </UnsavedEdits>
   );
 }

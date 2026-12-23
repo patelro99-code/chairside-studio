@@ -57,7 +57,7 @@ export function EmailFrame({ children, subject, from, className = "" }: { childr
       </div>
       <div className="border-b border-stone-100 px-4 py-2 text-[11px]">
         <p className="font-semibold text-stone-900">{subject}</p>
-        <p className="text-slate/80">{from}</p>
+        <p className="text-slate">{from}</p>
       </div>
       {children}
     </div>

@@ -7,6 +7,8 @@ import { libraryDraft, qrSvg, renderDesignSvg, renderNewsletterHtml, resolveThem
  */
 
 const DEMO_PRACTICE = "Harbour Smile Studio";
+/** From the range Ofcom keeps for made-up numbers. */
+const DEMO_PHONE = "01632 960 112";
 const DISCLOSURE = "Harbour Smile Studio · NHS & private · Dr A Example GDC 000000 · Individual results vary";
 
 const brand = (primary: string, accent: string, secondary: string, preset: string): BrandTokens => ({
@@ -64,7 +66,7 @@ async function build() {
   const lux = resolveTheme(brand("#1E3A5F", "#C9A66B", "#9FB3C8", "luxury_aesthetic"), null, false);
   const opts = (theme: typeof teal, aesthetic: Aesthetic) => ({ theme, aesthetic, practiceName: DEMO_PRACTICE, disclosure: DISCLOSURE });
 
-  const bonding = libraryDraft({ format: "carousel", category: "bonding", practiceName: DEMO_PRACTICE, seed: "home-1" });
+  const bonding = libraryDraft({ format: "carousel", category: "bonding", practiceName: DEMO_PRACTICE, phone: DEMO_PHONE, seed: "home-1" });
   const carousel = [
     renderDesignSvg({ heading: "A brighter, more even smile", body: "Composite bonding repairs chips and small gaps with tooth-coloured material, usually with little or no drilling." }, {
       ...opts(violet, "vibrant_clinic"),
@@ -76,7 +78,7 @@ async function build() {
       total: 3,
     }),
     renderDesignSvg(bonding.frames[1] ?? { heading: "Good to know", body: bonding.hook }, { ...opts(violet, "vibrant_clinic"), format: "carousel", index: 1, total: 3 }),
-    renderDesignSvg({ heading: "Is bonding right for you?", body: "Ask us at your next visit and we'll talk through every option, including whitening first." }, { ...opts(violet, "vibrant_clinic"), format: "carousel", index: 2, total: 3 }),
+    renderDesignSvg({ heading: "Is bonding right for you?", body: "Call us and we'll talk through every option, including whitening first." }, { ...opts(violet, "vibrant_clinic"), format: "carousel", index: 2, total: 3 }),
   ].map(dataUri);
 
   // The homepage Reel: patient-led copy, 9:16 so nothing is letterboxed.
@@ -98,7 +100,7 @@ async function build() {
 
   const qr = await qrSvg("https://chairside-studio-five.vercel.app", lux.color_primary);
   const tv = dataUri(
-    renderDesignSvg({ heading: "Life with a dental implant", body: "Healing usually takes three to six months while the bone bonds to the implant. Scan to see if implants could suit you." }, {
+    renderDesignSvg({ heading: "Life with a dental implant", body: "Healing usually takes three to six months while the bone bonds to the implant." }, {
       ...opts(lux, "luxury_minimalist"),
       format: "tv_video",
       kicker: "Dental implants",
@@ -115,9 +117,9 @@ async function build() {
     }),
   );
 
-  const news = libraryDraft({ format: "newsletter", category: "whitening", practiceName: DEMO_PRACTICE, seed: "home-news" });
+  const news = libraryDraft({ format: "newsletter", category: "whitening", practiceName: DEMO_PRACTICE, phone: DEMO_PHONE, seed: "home-news" });
   const newsletter = renderNewsletterHtml({ ...news, title: "Thinking about whitening this spring?" }, teal, { practiceName: DEMO_PRACTICE, disclosure: DISCLOSURE, link: "https://chairside-studio-five.vercel.app" });
-  const leaflet = libraryDraft({ format: "leaflet", category: "implants", practiceName: DEMO_PRACTICE, seed: "home-leaflet" });
+  const leaflet = libraryDraft({ format: "leaflet", category: "implants", practiceName: DEMO_PRACTICE, phone: DEMO_PHONE, seed: "home-leaflet" });
 
   return { carousel, reel, smile: smileIllustration("after", "#E9D5C3"), story, tv, warmPost, newsletter, leaflet, qr, practice: DEMO_PRACTICE, disclosure: DISCLOSURE, leafletTheme: lux };
 }

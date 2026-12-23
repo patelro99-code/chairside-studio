@@ -65,37 +65,37 @@ export function IngestionFeed({ practices }: { practices: Array<{ id: string; na
             </option>
           ))}
         </select>
-        <label className="flex items-center gap-1.5 text-xs text-slate/80">
+        <label className="flex items-center gap-1.5 text-xs text-slate">
           <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="accent-ink" />
           Live
         </label>
       </div>
       {rows === null ? (
-        <p className="px-5 py-6 text-sm text-slate/70">Loading…</p>
+        <p className="px-5 py-6 text-sm text-slate">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="px-5 py-6 text-sm text-slate/80">Nothing here yet. Files appear the moment a mapped folder changes.</p>
+        <p className="px-5 py-6 text-sm text-slate">Nothing here yet. Files appear the moment a mapped folder changes.</p>
       ) : (
         <ul className="max-h-[28rem] divide-y divide-line overflow-y-auto">
           {rows.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-x-5 gap-y-1 px-5 py-3 text-sm">
-              <span className="w-16 shrink-0 text-xs tabular-nums text-slate/70">{new Date(r.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+              <span className="w-16 shrink-0 text-xs tabular-nums text-slate">{new Date(r.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate">
                   <span className="font-medium">{r.mediaType === "video" ? "Video" : "Photo"}</span>
-                  <span className="text-slate/70"> · #{r.ref}</span>
-                  <span className="text-slate/80">
+                  <span className="text-slate"> · #{r.ref}</span>
+                  <span className="text-slate">
                     {" "}
                     to {r.practice}
                     {r.folder ? ` · ${r.folder}` : ""}
                   </span>
                 </p>
-                <p className="truncate text-xs text-slate/70">
+                <p className="truncate text-xs text-slate">
                   via {r.trigger.replace("_", " ")} · {r.capture === "unknown" ? "camera unknown" : r.capture === "dslr" ? "DSLR" : "mobile"} · {formatBytes(r.sizeBytes)}
                   {r.hint ? ` · ${r.hint}` : ""}
                   {r.attempts ? ` · retry ${r.attempts}` : ""}
                 </p>
                 {(r.caseType || r.caseStatus) && (
-                  <p className="truncate text-xs text-slate/80">
+                  <p className="truncate text-xs text-slate">
                     {r.caseType && r.caseType !== "unclassified" ? r.caseType.replace("_", " ") : "unclassified (treated as clinical)"}
                     {r.stage && r.stage !== "other" ? ` · ${r.stage}` : ""}
                     {r.classifiedBy ? ` · by ${r.classifiedBy}${r.confidence !== null ? ` ${Math.round(r.confidence * 100)}%` : ""}` : ""}
@@ -105,10 +105,10 @@ export function IngestionFeed({ practices }: { practices: Array<{ id: string; na
                 )}
                 {r.error && <p className="text-xs text-bad">{r.error}</p>}
                 {r.deferred && <p className="text-xs text-warn">{DEFERRED[r.deferred] ?? r.deferred}</p>}
-                {msg[r.id] && <p className="text-xs text-slate/80">{msg[r.id]}</p>}
+                {msg[r.id] && <p className="text-xs text-slate">{msg[r.id]}</p>}
               </div>
               <Steps row={r} />
-              <span className={`w-20 text-right text-xs ${r.status === "failed" ? "text-bad" : r.status === "done" ? "text-ok" : "text-slate/80"}`}>
+              <span className={`w-20 text-right text-xs ${r.status === "failed" ? "text-bad" : r.status === "done" ? "text-ok" : "text-slate"}`}>
                 {r.status === "failed" ? "Failed" : STEP_LABEL[r.status]}
               </span>
               {r.status === "failed" && (

@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { CreateForm } from "./create-form";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Create content · Arc" };
 
 export default async function CreatePage({ params }: { params: Promise<{ practiceId: string }> }) {
   const { practiceId } = await params;

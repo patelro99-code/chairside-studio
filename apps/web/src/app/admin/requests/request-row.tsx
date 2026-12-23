@@ -24,9 +24,9 @@ export function RequestRow({ row }: { row: QueueRow }) {
           <Link href={`/admin/practices/${row.practiceId}`} className="font-semibold hover:underline">
             {row.practiceName}
           </Link>
-          {row.kitTitle && <span className="text-slate/80"> · {row.kitTitle}</span>}
+          {row.kitTitle && <span className="text-slate"> · {row.kitTitle}</span>}
         </div>
-        <span className="text-xs text-slate/80">
+        <span className="text-xs text-slate">
           {LABEL[row.status]} · {new Date(row.createdAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}
         </span>
       </div>

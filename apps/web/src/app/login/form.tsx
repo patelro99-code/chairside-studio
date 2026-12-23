@@ -20,7 +20,7 @@ export function LoginForm({ next }: { next: string }) {
       <button disabled={pending} className="h-12 w-full rounded-full bg-ink text-sm font-semibold text-surface transition hover:bg-ink/90 disabled:opacity-60">
         {pending ? "Signing in…" : "Enter your studio"}
       </button>
-      <p className="border-t border-line pt-5 text-[13px] leading-relaxed text-slate">Forgotten your password? Ask your practice owner, or the Arc team, for a reset link.</p>
+      <p className="border-t border-line pt-5 text-[13px] leading-relaxed text-slate">Forgotten your password? Ask the Arc team for a reset link. If you don&apos;t know how to reach them, ask your practice owner.</p>
     </form>
   );
 }

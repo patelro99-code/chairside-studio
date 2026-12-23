@@ -13,7 +13,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const user = await getSessionUser();
   if (user) redirect(safeNextPath(next, homeFor(user)));
   return (
-    <main className="grid min-h-screen bg-surface lg:grid-cols-[1fr_1.05fr]">
+    <main id="main" tabIndex={-1} className="grid min-h-screen bg-surface lg:grid-cols-[1fr_1.05fr]">
       {/* The private-portal side: calm, navy, one statement. */}
       <aside className="relative hidden flex-col justify-between overflow-hidden bg-ink p-12 text-surface lg:flex">
         <div className="flex items-center gap-3">
@@ -27,14 +27,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </p>
           <ul className="mt-10 space-y-3 border-t border-white/10 pt-6 text-sm text-surface/70">
             <li>Patient data stored in London</li>
-            <li>Clinical results never retouched</li>
-            <li>Nothing published without clinician sign-off</li>
+            <li>Before and after photos never retouched</li>
+            <li>Clinical content needs the owner&rsquo;s or a clinician&rsquo;s approval</li>
           </ul>
         </div>
-        <svg aria-hidden viewBox="0 0 600 300" className="pointer-events-none absolute -bottom-24 -right-24 w-[34rem] opacity-30">
+        <svg aria-hidden width="544" height="272" viewBox="0 0 600 300" className="pointer-events-none absolute -bottom-24 -right-24 h-auto w-[34rem] opacity-30">
           <path d="M20 40 C 180 290, 420 290, 580 40" fill="none" stroke="var(--color-accent)" strokeWidth="1.2" />
         </svg>
-        <p className="text-xs text-surface/45">By invitation. UK practices only.</p>
+        <p className="text-xs text-surface/70">By invitation. UK practices only.</p>
       </aside>
 
       <section className="flex flex-col px-6 sm:px-12">

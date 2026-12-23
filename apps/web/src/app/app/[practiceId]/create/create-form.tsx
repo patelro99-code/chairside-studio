@@ -67,7 +67,7 @@ export function CreateForm({
         )}
         <label className="block text-sm sm:col-span-1">
           <span className="font-medium">Call to action (optional)</span>
-          <input name="callToAction" maxLength={160} placeholder="Ask us at your next check-up" className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2" />
+          <input name="callToAction" maxLength={160} placeholder="Call us to ask a question" className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2" />
         </label>
       </div>
 

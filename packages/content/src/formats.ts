@@ -63,3 +63,9 @@ export interface Citation {
   location: Record<string, unknown>;
   evidenceLevel: string | null;
 }
+
+/** Seconds a waiting-room frame stays up: long enough to read from across the room, never under 7. */
+export function screenSeconds(f: { heading: string; body: string }): number {
+  const words = `${f.heading} ${f.body}`.split(/\s+/).filter(Boolean).length;
+  return Math.min(15, Math.max(7, Math.ceil(words / 2.5) + 2));
+}

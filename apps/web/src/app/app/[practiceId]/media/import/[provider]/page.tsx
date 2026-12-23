@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ImportPicker } from "./picker";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Import photos · Arc" };
 
 export default async function ImportPage({
   params,

@@ -4,6 +4,7 @@ import { requirePractice, requirePracticeRole } from "@/lib/practice";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Clinician register · Arc" };
 
 async function addClinician(practiceId: string, formData: FormData) {
   "use server";

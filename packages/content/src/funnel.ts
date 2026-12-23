@@ -111,13 +111,16 @@ interface Topic {
   cosmetic: boolean;
 }
 
+/** Also printed on every new implant leaflet, so the page and the leaflet always say the same. */
+export const IMPLANT_RISKS =
+  "As with any surgery there can be swelling, bruising and discomfort afterwards, and a small risk of infection, nerve injury or the implant not fusing with the bone. Smoking, diabetes and gum disease raise the risk of problems. Implants need daily cleaning and regular check-ups to last.";
+
 const TOPICS: Record<Treatment, Topic> = {
   implants: {
     intro: "A dental implant is a titanium or ceramic post placed in the jaw to support a crown, bridge or denture where teeth are missing.",
     involves:
       "It starts with a consultation, an examination and usually a 3D scan to check the bone and gums. The implant is placed under local anaesthetic, then left to heal, usually for a few months, before the final teeth are fitted. Some people need bone grafting first.",
-    risks:
-      "As with any surgery there can be swelling, bruising and discomfort afterwards, and a small risk of infection, nerve injury or the implant not fusing with the bone. Smoking, diabetes and gum disease raise the risk of problems. Implants need daily cleaning and regular check-ups to last.",
+    risks: IMPLANT_RISKS,
     alternatives: "Alternatives include a bridge, a removable denture, or leaving the space. Your dentist will explain the pros and cons of each for you.",
     faqs: [
       { q: "Am I suitable for implants?", a: "That can only be decided after an examination and scan at a consultation. Bone levels, gum health and general health all play a part." },
@@ -272,7 +275,7 @@ export function emergencyBanner(practiceName: string, phone: string | null): str
   return `In pain, or have swelling, bleeding or an injury? Don't use this form: ${call}. Out of hours, call NHS 111. If you have difficulty breathing or swallowing, call 999.`;
 }
 
-export const FORM_NOTICE = "Please don't include medical details. Reception will contact you to talk about your enquiry.";
+export const FORM_NOTICE = "Please don't include medical details. Reception will reply using the details you give.";
 
 /** Sanitise a clinician's edits: plain text only, bounded sizes. */
 export function cleanLandingContent(raw: unknown): LandingContent | null {

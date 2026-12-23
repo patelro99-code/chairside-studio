@@ -1,15 +1,21 @@
 import "server-only";
 import {
   type Aesthetic,
+  aestheticFor,
   type Category,
   checkCompliance,
   cleanLabels,
   composeLabels,
   draftText,
+  FORMATS,
+  framesFor,
   resolveTheme,
+  tooLongFor,
+  withFitCheck,
   type BrandTokens,
   type ComplianceResult,
   type ContentBody,
+  type ContentFormat,
   type Region,
   type ResolvedTheme,
   type ThemeOverride,
@@ -79,7 +85,7 @@ export async function loadPracticeBits(practiceId: string) {
 }
 
 export async function runCompliance(
-  item: Pick<ContentItemRow, "practice_id" | "region" | "body" | "media_asset_ids" | "clinician_ids"> & Partial<Pick<ContentItemRow, "case_id" | "format" | "edited_via" | "edited_export_paths">> & { before_after?: boolean },
+  item: Pick<ContentItemRow, "practice_id" | "region" | "body" | "media_asset_ids" | "clinician_ids"> & Partial<Pick<ContentItemRow, "case_id" | "format" | "aesthetic" | "short_link_id" | "edited_via" | "edited_export_paths">> & { before_after?: boolean },
 ): Promise<ComplianceResult> {
   const db = createAdminClient();
   // Case kits: consent and "treatment promotion" come from the case, before/after from the locked pair.
@@ -128,7 +134,7 @@ export async function runCompliance(
   const labels = cleanLabels((brand as { label_settings?: unknown } | null)?.label_settings);
   const wm = brand as { watermark_enabled?: boolean; watermark_text?: string | null } | null;
   const text = [draftText(item.body), labels.custom, wm?.watermark_enabled ? wm.watermark_text : null].filter(Boolean).join("\n");
-  return checkCompliance(text, {
+  const result = checkCompliance(text, {
     region: ((practice.region as Region | null) ?? "global"),
     practiceName: practice.name,
     nhsStatus: practice.nhs_status,
@@ -144,6 +150,21 @@ export async function runCompliance(
     editedOutside,
     enforcement: "signoff",
   });
+  // Pictures only: every word has to fit at a readable size. A design finished elsewhere is drawn there, not here.
+  const format = item.format as ContentFormat | undefined;
+  if (!format || !FORMATS[format]?.width || !FORMATS[format].height || editedOutside) return result;
+  const look = item.aesthetic ?? aestheticFor((brand as { style_preset?: string } | null)?.style_preset ?? "");
+  const frames = framesFor(format, item.body);
+  const tooLong = frames.flatMap((f, i) =>
+    tooLongFor(f, {
+      format,
+      aesthetic: look,
+      hasImage: item.media_asset_ids.length > 0,
+      hasQr: format === "tv_video" && Boolean(item.short_link_id) && i === frames.length - 1,
+      hasLogo: Boolean((brand as { logo_primary_path?: string | null } | null)?.logo_primary_path),
+    }),
+  );
+  return withFitCheck(result, [...new Set(tooLong)]);
 }
 
 export async function buildRenderContext(item: ContentItemRow, shortUrl: string | null): Promise<RenderContext> {

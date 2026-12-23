@@ -108,7 +108,7 @@ export default async function AdminHome() {
         <tbody>
           {rows.length === 0 && (
             <tr>
-              <td colSpan={6} className="px-4 py-6 text-center text-slate/80">
+              <td colSpan={6} className="px-4 py-6 text-center text-slate">
                 No practices yet. Create one with “New practice”.
               </td>
             </tr>
@@ -130,7 +130,7 @@ export default async function AdminHome() {
                   const q = quotas.get(r.practice_id);
                   if (!q) return "–";
                   const full = q.used >= q.cap;
-                  if (q.paused) return <span className="text-slate/70">Paused</span>;
+                  if (q.paused) return <span className="text-slate">Paused</span>;
                   return (
                     <span className="flex items-center gap-2.5">
                       <span className="h-1 w-20 overflow-hidden rounded-full bg-line">
@@ -159,7 +159,7 @@ export default async function AdminHome() {
       <section className="mt-10">
         <h2>Pilot invitation requests</h2>
         {(requests ?? []).length === 0 ? (
-          <p className="mt-2 text-sm text-slate/80">No requests yet. They arrive from the public homepage form.</p>
+          <p className="mt-2 text-sm text-slate">No requests yet. They arrive from the public homepage form.</p>
         ) : (
           <table className="mt-4 w-full rounded-xl border border-line bg-enamel text-sm">
             <tbody>
@@ -170,7 +170,7 @@ export default async function AdminHome() {
                   <td className="px-4 py-3"><a className="text-gold-deep underline-offset-4 hover:underline" href={`mailto:${r.email}`}>{r.email}</a></td>
                   <td className="px-4 py-3 text-slate">{r.role}</td>
                   <td className="max-w-xs px-4 py-2 text-slate">{r.message}</td>
-                  <td className="px-4 py-3 text-slate/80">{new Date(r.created_at).toLocaleDateString("en-GB")}</td>
+                  <td className="px-4 py-3 text-slate">{new Date(r.created_at).toLocaleDateString("en-GB")}</td>
                 </tr>
               ))}
             </tbody>

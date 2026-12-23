@@ -22,14 +22,17 @@ import { casesAwaitingConsent } from "@/lib/cases";
 import { editorsFor } from "@/lib/editors";
 import { requirePractice } from "@/lib/practice";
 import { createClient } from "@/lib/supabase/server";
+import { campaignWaits, flagOf, homeLine, statusLabel, waitingFirst } from "@/lib/waiting";
 import { AssetCard, type CardItem } from "./asset-card";
 import { CommandBar, type Chip } from "./command-bar";
 import { ConsentQueue } from "./consent-queue";
 import { KitCard, type KitView } from "./kit-card";
 import { PhotoCheck } from "./photo-check";
 import { VideoDropTile } from "./video-drop";
+import { WaitingList } from "./waiting-list";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Create and review · Arc" };
 // Commands can draft several assets (and call the model) in one request.
 export const maxDuration = 300;
 
@@ -85,7 +88,7 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
   const isOwner = role === "owner" || role === "super_admin";
   const isClinical = isOwner || role === "clinician";
 
-  const [{ data: kits }, { data: items }, { data: commands }, { data: posts }, { data: openEdits }, { data: toCheck }, { data: profile }, flags] = await Promise.all([
+  const [{ data: kits }, { data: items }, { data: commands }, { data: posts }, { data: openEdits }, { data: toCheck }, { data: profile }, flags, { data: drafts, count: draftCount }, { count: kitsReady }, { data: folders }] = await Promise.all([
     supabase.from("campaign_kits").select("id, title, status, is_clinical, created_at, theme_override, case_id, consent_blocked_at, consent_block_reason").eq("practice_id", practiceId).neq("status", "archived").order("created_at", { ascending: false }).limit(12),
     supabase
       .from("content_items")
@@ -103,6 +106,10 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
       : Promise.resolve({ data: [] as { id: string }[] }),
     supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
     workspaceFlags(practiceId),
+    // Every single design still waiting, however old, so home never says all is done while one waits.
+    supabase.from("content_items").select("id, format, topic, status, compliance_passed, rating:compliance->>rating, created_at", { count: "exact" }).eq("practice_id", practiceId).is("kit_id", null).eq("status", "draft").order("created_at", { ascending: false }).limit(500),
+    supabase.from("campaign_kits").select("id", { count: "exact", head: true }).eq("practice_id", practiceId).eq("status", "ready_for_review"),
+    supabase.from("folder_mappings").select("id").eq("practice_id", practiceId).eq("enabled", true).limit(1),
   ]);
 
   const scheduled = new Map((posts ?? []).filter((p) => p.status !== "failed").map((p) => [p.content_item_id as string, p.scheduled_for as string]));
@@ -208,7 +215,9 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
       })),
     };
   }).map((v) => ({ ...v, cover: v.cover?.heading ? v.cover : null, risk: v.risk?.heading ? v.risk : null }));
-  const toReview = kitViews.filter((k) => k.status === "ready_for_review" || k.status === "generating").length;
+  const waitingDesigns = waitingFirst((drafts ?? []).map((d) => ({ id: d.id as string, format: d.format as ContentFormat, topic: d.topic as string, status: d.status as string, compliance_passed: Boolean(d.compliance_passed), compliance: { rating: d.rating as string | null }, created_at: d.created_at as string })));
+  const designsWaiting = Math.max(draftCount ?? 0, waitingDesigns.length);
+  const campaignsWaiting = (kitsReady ?? 0) + kitViews.filter((k) => k.status !== "ready_for_review" && campaignWaits(k, k.tabs.flatMap((t) => t.items))).length;
   const calendar = buildCalendar(
     cal === "week" ? "week" : "month",
     parseAnchor(d),
@@ -227,10 +236,12 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
   const { data: weekRows } = await supabase.from("value_summaries").select("*").eq("practice_id", practiceId).order("week_start", { ascending: false }).limit(6);
   const growth = growthStrip((weekRows ?? []) as WeekRow[]);
   const { count: pagesToApprove } = await supabase.from("landing_pages").select("id", { count: "exact", head: true }).eq("practice_id", practiceId).eq("status", "draft");
+  let noDentist = false;
   const setupGaps: Array<{ text: string; href: string }> = [];
   if (practice.region === "uk") {
     if (!practice.nhs_status) setupGaps.push({ text: "say whether you're NHS, private or both", href: `/app/${practiceId}/onboarding` });
     const { data: named } = await supabase.from("practice_clinicians").select("registration_number").eq("practice_id", practiceId).eq("active", true);
+    noDentist = (named ?? []).length === 0;
     if ((named ?? []).some((c) => !/^\d{4,6}$/.test((c.registration_number as string | null) ?? ""))) setupGaps.push({ text: "add your clinicians' GDC numbers", href: `/app/${practiceId}/clinicians` });
   }
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Europe/London" }).format(new Date()));
@@ -246,7 +257,10 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
             {firstName ? `, ${firstName}` : ""}.
           </h1>
           <p className="mt-3 text-[15px] text-slate">
-            {toReview ? `${toReview} campaign${toReview === 1 ? " is" : "s are"} ready for your review.` : "You're all caught up. New patient cases appear here on their own."}
+            {homeLine(
+              { designs: designsWaiting, campaigns: campaignsWaiting, pages: pagesToApprove ?? 0, casesAndPhotos: consentCases.length + (toCheck ?? []).length },
+              { role, hasWork: rows.length + kitViews.length + (commands ?? []).filter((c) => c.status === "done").length > 0, folderConnected: (folders ?? []).length > 0 },
+            )}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -291,15 +305,33 @@ export default async function StudioHome({ params, searchParams }: { params: Pro
           <span className="font-medium underline underline-offset-4">Add now</span>
         </Link>
       )}
+      {setupGaps.length === 0 && noDentist && isOwner && (
+        <Link href={`/app/${practiceId}/clinicians`} className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-enamel px-6 py-4 text-sm text-ink">
+          <span>
+            <strong className="font-semibold">Next step:</strong> add a dentist and their GDC number.
+          </span>
+          <span className="font-medium underline underline-offset-4">Add a dentist</span>
+        </Link>
+      )}
       <ConsentQueue practiceId={practiceId} cases={consentCases} canConfirm={isClinical} />
       {isClinical && (toCheck ?? []).length > 0 && <PhotoCheck practiceId={practiceId} assetIds={(toCheck ?? []).map((a) => a.id)} />}
 
       <section className="mt-14">
         <div className="flex items-baseline justify-between border-b border-line pb-4">
           <h2 className="font-display text-[1.9rem] font-normal">Ready for review</h2>
-          <span className="text-[13px] text-slate">{kitViews.length ? `${kitViews.length} campaign${kitViews.length === 1 ? "" : "s"}` : ""}</span>
+          <span className="text-[13px] text-slate">{[designsWaiting ? `${designsWaiting} design${designsWaiting === 1 ? "" : "s"}` : "", kitViews.length ? `${kitViews.length} campaign${kitViews.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</span>
         </div>
-        {kitViews.length === 0 && <p className="py-10 text-[15px] text-slate">Nothing waiting. When a new patient case arrives, its campaign appears here ready for you to sign off.</p>}
+        <WaitingList
+          practiceId={practiceId}
+          designs={waitingDesigns.slice(0, 10).map((d) => ({ id: d.id, title: d.topic, format: FORMATS[d.format].label.replace(/ \(.*\)$/, ""), flag: flagOf(d), status: statusLabel(d) }))}
+          more={designsWaiting - Math.min(10, waitingDesigns.length)}
+          canDismiss={canCreate}
+        />
+        {designsWaiting + kitViews.length === 0 && (
+          <p className="py-10 text-[15px] text-slate">
+            {(folders ?? []).length > 0 ? "No designs are waiting. When a new patient case arrives, its campaign appears here ready for you to sign off." : "No designs are waiting. Anything you make appears here until it's approved."}
+          </p>
+        )}
         <div className="mt-8 space-y-10">
           {kitViews.map((k) => (
             <KitCard key={k.id} practiceId={practiceId} kit={k} canApproveClinical={isClinical} canCreate={canCreate} editors={editors} />

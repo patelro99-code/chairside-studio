@@ -44,16 +44,16 @@ export interface MappingView {
 const PUSH: Record<ConnectionView["push"], { label: string; cls: string }> = {
   live: { label: "Instant", cls: "bg-ok-soft text-ok" },
   polling_only: { label: "Every 5 min", cls: "bg-parchment text-slate" },
-  off: { label: "Not set up", cls: "bg-parchment text-slate/80" },
+  off: { label: "Not set up", cls: "bg-parchment text-slate" },
   error: { label: "Push error · polling", cls: "bg-warn-soft text-warn" },
 };
 
 function Quota({ used, total, checked }: { used: number | null; total: number | null; checked: string | null }) {
-  if (used === null && total === null) return <span className="text-xs text-slate/70">Quota not read yet</span>;
+  if (used === null && total === null) return <span className="text-xs text-slate">Quota not read yet</span>;
   const pct = quotaPercent(used, total);
   return (
     <div className="w-44" title={checked ? `Checked ${checked}` : undefined}>
-      <div className="flex justify-between text-[11px] text-slate/80">
+      <div className="flex justify-between text-[11px] text-slate">
         <span>{formatBytes(used)}</span>
         <span>{total ? `of ${formatBytes(total)}` : "no fixed limit"}</span>
       </div>
@@ -93,17 +93,17 @@ export function MappingRow({ m }: { m: MappingView }) {
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{m.practice}</p>
-        <p className="truncate text-xs text-slate/80">
+        <p className="truncate text-xs text-slate">
           {m.folder} · {PURPOSE[m.purpose]} · {m.source}
         </p>
         {m.error && <p className="mt-1 text-xs text-bad">{m.error}</p>}
         {msg && !msg.ok && <p className="mt-1 text-xs text-bad">{msg.message}</p>}
       </div>
-      <span className="w-32 text-xs text-slate/80">
+      <span className="w-32 text-xs text-slate">
         Synced {m.lastSynced}
-        {m.lastEvent && <span className="block text-slate/70">Notified {m.lastEvent}</span>}
+        {m.lastEvent && <span className="block text-slate">Notified {m.lastEvent}</span>}
       </span>
-      <span className="w-20 text-xs text-slate/80">{m.files} files</span>
+      <span className="w-20 text-xs text-slate">{m.files} files</span>
       <div className="flex gap-1">
         {m.enabled && (
           <button disabled={pending} onClick={() => run(() => (m.sandbox ? simulateArrival(m.id) : forceSync(m.id)))} className="rounded-full bg-ink px-3 py-1.5 text-xs font-medium text-surface disabled:opacity-50">
@@ -116,7 +116,7 @@ export function MappingRow({ m }: { m: MappingView }) {
         <button
           disabled={pending}
           onClick={() => confirm(`Unmap ${m.folder} from ${m.practice}?`) && run(() => unmap(m.id))}
-          className="rounded-full px-3 py-1.5 text-xs text-slate/80 hover:bg-parchment"
+          className="rounded-full px-3 py-1.5 text-xs text-slate hover:bg-parchment"
         >
           Unmap
         </button>
@@ -131,9 +131,9 @@ export function ConnectionRow({ c }: { c: ConnectionView }) {
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line px-5 py-4 last:border-0">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">
-          {c.provider} <span className="font-normal text-slate/80">· {c.account}</span>
+          {c.provider} <span className="font-normal text-slate">· {c.account}</span>
         </p>
-        <p className="text-xs text-slate/80">
+        <p className="text-xs text-slate">
           {c.ownerKind === "founder" ? "Founder account" : `Owned by ${c.owner}`} · {c.folders} folder{c.folders === 1 ? "" : "s"} mapped
           {!c.live && " · sandbox"}
         </p>
@@ -142,7 +142,7 @@ export function ConnectionRow({ c }: { c: ConnectionView }) {
       </div>
       <span className="w-40 text-xs" title={c.pushExpires ? `Channel renews before ${new Date(c.pushExpires).toLocaleString("en-GB")}` : undefined}>
         <span className={`rounded-full px-2 py-0.5 ${PUSH[c.push].cls}`}>{c.live ? PUSH[c.push].label : "Sandbox"}</span>
-        <span className="mt-1 block text-slate/70">Last notice {c.lastNotification}</span>
+        <span className="mt-1 block text-slate">Last notice {c.lastNotification}</span>
       </span>
       <Quota used={c.quotaUsed} total={c.quotaTotal} checked={c.quotaChecked} />
       <div className="flex gap-1">
@@ -160,7 +160,7 @@ export function ConnectionRow({ c }: { c: ConnectionView }) {
             confirm(c.ownerKind === "founder" ? "Disconnect this account? Its folders will be paused." : `Disconnect ${c.owner}'s account here? Its folders will be paused until the practice reconnects.`) &&
             run(() => disconnect(c.id))
           }
-          className="rounded-full px-3 py-1.5 text-xs text-slate/80 hover:bg-parchment"
+          className="rounded-full px-3 py-1.5 text-xs text-slate hover:bg-parchment"
         >
           Disconnect
         </button>
@@ -192,7 +192,7 @@ export function MapFolder({ connections, practices }: { connections: ConnectionV
       setMsg(null);
     });
 
-  if (!usable.length) return <p className="mt-3 rounded-3xl bg-enamel px-5 py-6 text-sm text-slate/80 ring-1 ring-line">Connect a cloud account first.</p>;
+  if (!usable.length) return <p className="mt-3 rounded-3xl bg-enamel px-5 py-6 text-sm text-slate ring-1 ring-line">Connect a cloud account first.</p>;
 
   return (
     <div className="mt-3 space-y-4 rounded-3xl bg-enamel p-5 ring-1 ring-line">
@@ -220,7 +220,7 @@ export function MapFolder({ connections, practices }: { connections: ConnectionV
 
       {folders && (
         <div>
-          <p className="text-xs text-slate/80">
+          <p className="text-xs text-slate">
             {trail.length ? (
               <>
                 <button className="underline" onClick={() => open(trail.slice(0, -1))}>
@@ -238,12 +238,12 @@ export function MapFolder({ connections, practices }: { connections: ConnectionV
                 <li key={f.id}>
                   <button disabled={pending} onClick={() => open([...trail, f])} className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm hover:bg-parchment">
                     <span className="truncate">📁 {f.name}</span>
-                    <span className="text-xs text-slate/70">open</span>
+                    <span className="text-xs text-slate">open</span>
                   </button>
                 </li>
               ))
             ) : (
-              <li className="px-4 py-3 text-sm text-slate/80">No subfolders.</li>
+              <li className="px-4 py-3 text-sm text-slate">No subfolders.</li>
             )}
           </ul>
         </div>

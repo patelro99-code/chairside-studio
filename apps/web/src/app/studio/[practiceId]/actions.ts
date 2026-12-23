@@ -72,6 +72,14 @@ export async function dismissAsset(practiceId: string, itemId: string): Promise<
   revalidatePath(`/studio/${practiceId}`);
 }
 
+/** Undo for Dismiss. It comes back as a draft, so it still needs approving. */
+export async function undoDismiss(practiceId: string, itemId: string): Promise<void> {
+  await requirePracticeRole(practiceId, [...CREATORS]);
+  if (!uuid.safeParse(itemId).success) return;
+  await createAdminClient().from("content_items").update({ status: "draft" }).eq("id", itemId).eq("practice_id", practiceId).eq("status", "archived");
+  revalidatePath(`/studio/${practiceId}`);
+}
+
 // --- Settings drawer: autopilot, photo sync ---------------------------------
 
 export async function setAutopilot(practiceId: string, input: { weekly?: boolean; mode?: "one_tap" | "full" }): Promise<StudioResult> {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { statusLabel } from "@/lib/waiting";
 import { approveAsset, confirmDisclosures, confirmPhotos, dismissAsset, tweakAsset } from "./actions";
 import { EditorSheet, type EditorConfig } from "./editor-sheet";
 
@@ -48,6 +49,7 @@ export function AssetCard({ practiceId, item, canApprove, isClinical, editors, a
   const [pending, start] = useTransition();
   const menuRef = useRef<HTMLDivElement>(null);
   const approved = item.status === "approved";
+  const name = `${item.topic}, ${item.formatLabel.toLowerCase()}`;
   const when = item.scheduledFor ?? item.plannedFor;
 
   useEffect(() => {
@@ -75,7 +77,7 @@ export function AssetCard({ practiceId, item, canApprove, isClinical, editors, a
 
   return (
     <article className="group flex flex-col">
-      <button onClick={() => setEditing(true)} className={`relative ${item.aspect} overflow-hidden rounded-2xl bg-parchment ring-1 ring-line transition group-hover:ring-ink/25`} aria-label={`Edit ${item.formatLabel}`}>
+      <button onClick={() => setEditing(true)} className={`relative ${item.aspect} overflow-hidden rounded-2xl bg-parchment ring-1 ring-line transition group-hover:ring-ink/25`} aria-label={`Edit ${name}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={item.preview} alt={`${item.formatLabel}: ${item.topic}`} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.015]" />
         <span className="absolute inset-x-0 bottom-0 flex translate-y-2 justify-center pb-3 opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100">
@@ -87,25 +89,24 @@ export function AssetCard({ practiceId, item, canApprove, isClinical, editors, a
         <div className="min-w-0">
           <p className="line-clamp-2 text-[15px] font-medium leading-snug">{item.topic}</p>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate/80">
-            <span className={`h-1.5 w-1.5 rounded-full ${approved ? "bg-ok" : !item.passed || item.rating === "red" ? "bg-bad" : item.rating === "amber" ? "bg-warn" : "bg-gold-deep"}`} />
-            {item.formatLabel}
+            {statusLabel({ status: item.status, compliance_passed: item.passed, compliance: { rating: item.rating } })} · {item.formatLabel}
             {item.editedVia ? ` · edited in ${item.editedVia === "canva" ? "Canva" : "Adobe Express"}` : ""}
             {when ? ` · ${new Date(when).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}` : ""}
           </p>
         </div>
         <div className="relative flex items-center gap-1" ref={menuRef}>
           {primary && (
-            <button onClick={primary.onClick} disabled={pending} className="h-8 rounded-full bg-ink px-3.5 text-xs font-medium text-surface hover:bg-ink/90 disabled:opacity-50">
+            <button onClick={primary.onClick} disabled={pending} aria-label={`${primary.label}: ${name}`} className="h-8 rounded-full bg-ink px-3.5 text-xs font-medium text-surface hover:bg-ink/90 disabled:opacity-50">
               {pending ? "…" : primary.label}
             </button>
           )}
           {!approved && (!item.passed || item.rating === "amber" || item.rating === "red") && (
-            <Link href={`${item.detailsHref}#notice`} className={`inline-flex h-8 items-center rounded-full px-3.5 text-xs font-medium ring-1 ${item.rating === "amber" && item.passed ? "text-warn ring-warn/40" : "text-bad ring-bad/40"}`}>
+            <Link href={`${item.detailsHref}#notice`} aria-label={`${!item.passed ? "Must change" : item.rating === "red" ? "Red notice" : "Amber notice"}: ${name}`} className={`inline-flex h-8 items-center rounded-full px-3.5 text-xs font-medium ring-1 ${item.rating === "amber" && item.passed ? "text-warn ring-warn/40" : "text-bad ring-bad/40"}`}>
               {!item.passed ? "Must change" : item.rating === "red" ? "Red notice" : "Amber notice"}
             </Link>
           )}
           {!approved && item.passed && item.rating === "green" && item.needsClinician && !isClinical && <span className="text-xs text-slate/80">Waiting for the owner or a clinician</span>}
-          <button onClick={() => setMenu((m) => !m)} aria-label="More actions" aria-expanded={menu} className="grid h-8 w-8 place-items-center rounded-full text-slate/80 hover:bg-parchment hover:text-ink">
+          <button onClick={() => setMenu((m) => !m)} aria-label={`More actions for ${name}`} aria-expanded={menu} className="grid h-8 w-8 place-items-center rounded-full text-slate/80 hover:bg-parchment hover:text-ink">
             ⋯
           </button>
           {menu && (
@@ -147,7 +148,7 @@ export function AssetCard({ practiceId, item, canApprove, isClinical, editors, a
           }}
           className="mt-3 flex gap-2 px-1"
         >
-          <input autoFocus value={tweak} onChange={(e) => setTweak(e.target.value)} placeholder="Make it warmer · swap the photo · shorter" className="h-9 min-w-0 flex-1 px-3 text-sm" />
+          <input autoFocus aria-label={`What to change in ${name}`} value={tweak} onChange={(e) => setTweak(e.target.value)} placeholder="Make it warmer · swap the photo · shorter" className="h-9 min-w-0 flex-1 px-3 text-sm" />
           <button disabled={pending} className="h-9 rounded-full bg-ink px-4 text-xs font-medium text-surface disabled:opacity-50">
             Go
           </button>
@@ -156,7 +157,7 @@ export function AssetCard({ practiceId, item, canApprove, isClinical, editors, a
       {mode === "download" && (
         <div className="mt-3 flex flex-wrap gap-1.5 px-1">
           {item.downloads.map((d) => (
-            <a key={d.href} href={d.href} className="rounded-full bg-enamel px-3 py-1 text-xs font-medium ring-1 ring-line hover:ring-ink/30">
+            <a key={d.href} href={d.href} aria-label={`${d.label}: ${name}`} className="rounded-full bg-enamel px-3 py-1 text-xs font-medium ring-1 ring-line hover:ring-ink/30">
               {d.label}
             </a>
           ))}

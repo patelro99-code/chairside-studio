@@ -5,6 +5,7 @@ import { BrandEditor } from "./brand-editor";
 import { LogoUploader } from "./logo-uploader";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Brand kit · Arc" };
 
 export default async function BrandPage({
   params,

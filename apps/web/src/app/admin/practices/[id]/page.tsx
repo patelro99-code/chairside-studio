@@ -46,7 +46,7 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
   return (
     <div className="space-y-8">
       <div>
-        <Link href="/admin" className="text-sm text-slate/80 hover:text-gold-deep">
+        <Link href="/admin" className="text-sm text-slate hover:text-gold-deep">
           ← Practices
         </Link>
         <h1 className="mt-2 text-2xl font-semibold">{practice.name}</h1>
@@ -94,12 +94,12 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
             ["Posts published", `${v.engagement.postsPublished}${value.simulatedPosts ? ` (+${value.simulatedPosts} simulated)` : ""}`],
           ].map(([k, val]) => (
             <div key={k as string}>
-              <dt className="text-xs uppercase tracking-wide text-slate/80">{k}</dt>
+              <dt className="text-xs uppercase tracking-wide text-slate">{k}</dt>
               <dd className="text-lg font-semibold tabular-nums">{val}</dd>
             </div>
           ))}
         </dl>
-        <p className="mt-3 text-xs text-slate/80">
+        <p className="mt-3 text-xs text-slate">
           Hours saved assumes typical hands-on minutes per approved asset:{" "}
           {Object.entries(value.assumptions).map(([f, m]) => `${f.replace("_", " ")} ${m}`).join(", ")}. Practices never see this panel.
         </p>
@@ -113,7 +113,7 @@ export default async function AdminPracticePage({ params }: { params: Promise<{ 
               <tr key={m.user_id} className="border-t border-line">
                 <td className="px-4 py-2">{emails.get(m.user_id) ?? m.user_id}</td>
                 <td className="px-4 py-2">{ROLE_LABEL[m.role as PracticeRole]}</td>
-                <td className="px-4 py-2 text-slate/80">since {new Date(m.created_at).toLocaleDateString("en-GB")}</td>
+                <td className="px-4 py-2 text-slate">since {new Date(m.created_at).toLocaleDateString("en-GB")}</td>
               </tr>
             ))}
           </tbody>

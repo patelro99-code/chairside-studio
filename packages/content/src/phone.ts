@@ -24,3 +24,9 @@ export function phoneParts(text: string): TextPart[] {
   if (at < text.length) out.push({ text: text.slice(at) });
   return out;
 }
+
+/** Words to wrap on, with each phone number kept in one piece so it never splits over two lines. */
+export function wrapWords(text: string): string[] {
+  const glued = phoneParts(text.replace(/\s+/g, " ").trim()).map((p) => (p.tel ? p.text.replace(/ /g, "\u00a0") : p.text)).join("");
+  return glued.split(" ").filter(Boolean).map((w) => w.replace(/\u00a0/g, " "));
+}

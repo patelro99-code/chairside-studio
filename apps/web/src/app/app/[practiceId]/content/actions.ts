@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { FORMATS, type ContentBody } from "@chairside/content";
+import { FORMATS, type ContentBody, type ContentFormat } from "@chairside/content";
 import { ITEM_COLUMNS, runCompliance, type ContentItemRow } from "@/lib/content/context";
+import { followPicture, markEdited } from "@/lib/content/draft-text";
 import { generateContent, GenerateError } from "@/lib/content/generate";
 import { createShortLink } from "@/lib/links";
 import { requirePracticeRole } from "@/lib/practice";
@@ -12,7 +13,7 @@ import { approveItemAsMe } from "@/lib/signoff";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-export type ContentState = { ok: boolean; message: string | null };
+export type ContentState = { ok: boolean; message: string | null; /** The words exactly as they were saved. */ saved?: ContentBody };
 const CREATORS = ["owner", "clinician", "marketing"] as const;
 const APPROVERS = ["owner", "clinician", "marketing"] as const;
 
@@ -105,6 +106,7 @@ export async function saveContent(practiceId: string, itemId: string, _prev: Con
       })),
       sections: (raw.sections ?? []).slice(0, 8).map((s) => ({ heading: String(s.heading ?? "").slice(0, 90), body: String(s.body ?? "").slice(0, 1200) })),
     };
+    body = followPicture(item.format as ContentFormat, item.body, body);
   } catch {
     return { ok: false, message: "Couldn't read the edited content." };
   }
@@ -115,10 +117,10 @@ export async function saveContent(practiceId: string, itemId: string, _prev: Con
     ? { color_primary: parsed.data.color_primary, color_accent: parsed.data.color_accent, color_surface: parsed.data.color_surface, color_text: parsed.data.color_text }
     : null;
   const compliance = await runCompliance({ ...item, body });
-  await createAdminClient()
+  const { error } = await createAdminClient()
     .from("content_items")
     .update({
-      body,
+      body: markEdited(item.body, body, userId),
       compliance,
       compliance_passed: compliance.passed,
       override_theme: override,
@@ -129,13 +131,18 @@ export async function saveContent(practiceId: string, itemId: string, _prev: Con
       approved_by: null,
     })
     .eq("id", itemId);
+  if (error) return { ok: false, message: "Your changes weren't saved. Try again." };
   revalidatePath(`/app/${practiceId}/content/${itemId}`);
   void brand;
-  return { ok: true, message: `Saved. ${compliance.summary}` };
+  return { ok: true, message: `Saved. ${compliance.summary}`, saved: body };
 }
 
-export async function approveContent(practiceId: string, itemId: string): Promise<ContentState> {
+const CHANGED = "This design has changed since you opened it. Read the new version, then approve it.";
+
+/** Approves only the exact draft the person was looking at. `seen` is that draft's fingerprint, worked out by the database. */
+export async function approveContent(practiceId: string, itemId: string, seen: string): Promise<ContentState> {
   await requirePracticeRole(practiceId, [...APPROVERS]);
+  if (!/^[0-9a-f]{64}$/.test(String(seen))) return { ok: false, message: CHANGED };
   const item = await loadItem(practiceId, itemId);
   if (!item) return { ok: false, message: "Not found." };
   const compliance = await runCompliance(item);
@@ -143,14 +150,27 @@ export async function approveContent(practiceId: string, itemId: string): Promis
     await createAdminClient().from("content_items").update({ compliance, compliance_passed: false }).eq("id", itemId);
     return { ok: false, message: compliance.findings.find((f) => f.protected)?.message ?? "This has to change before it can be approved." };
   }
-  await createAdminClient()
+  // Saving the check makes the database work out the fingerprint of what is stored now.
+  const { data: now } = await createAdminClient()
     .from("content_items")
     .update({ compliance, compliance_passed: true })
-    .eq("id", itemId);
+    .eq("id", itemId)
+    .select("checked_fingerprint")
+    .single();
+  if (now?.checked_fingerprint !== seen) {
+    revalidatePath(`/app/${practiceId}/content/${itemId}`);
+    return { ok: false, message: CHANGED };
+  }
   // Approval runs as the signed-in person; the database decides whether they may.
   const r = await approveItemAsMe(itemId);
   revalidatePath(`/app/${practiceId}/content/${itemId}`);
   if (!r.ok) return { ok: false, message: r.message };
+  // Someone saved between the check above and the approval: take the approval back.
+  const { data: done } = await createAdminClient().from("content_items").select("approved_fingerprint").eq("id", itemId).single();
+  if (done?.approved_fingerprint !== seen) {
+    await createAdminClient().from("content_items").update({ status: "draft" }).eq("id", itemId);
+    return { ok: false, message: CHANGED };
+  }
   return { ok: true, message: compliance.rating === "red" ? "Approved for download. Arc doesn't post red items." : "Approved." };
 }
 
@@ -171,5 +191,13 @@ export async function attachLink(practiceId: string, itemId: string, _prev: Cont
 export async function archiveContent(practiceId: string, itemId: string): Promise<void> {
   await requirePracticeRole(practiceId, [...CREATORS]);
   await createAdminClient().from("content_items").update({ status: "archived" }).eq("id", itemId).eq("practice_id", practiceId);
-  redirect(`/app/${practiceId}/content`);
+  redirect(`/app/${practiceId}/content?archived=${itemId}`);
+}
+
+/** Undo for Archive. It always comes back as a draft, so nothing returns already approved. */
+export async function restoreContent(practiceId: string, itemId: string): Promise<void> {
+  await requirePracticeRole(practiceId, [...CREATORS]);
+  await createAdminClient().from("content_items").update({ status: "draft" }).eq("id", itemId).eq("practice_id", practiceId).eq("status", "archived");
+  revalidatePath(`/studio/${practiceId}`);
+  redirect(`/app/${practiceId}/content/${itemId}`);
 }

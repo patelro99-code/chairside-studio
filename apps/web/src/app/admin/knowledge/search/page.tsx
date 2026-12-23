@@ -57,13 +57,13 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             <div className="flex items-baseline justify-between gap-4 text-sm">
               <span className="font-medium">
                 {r.document_title}
-                <span className="font-normal text-slate/80">
+                <span className="font-normal text-slate">
                   {" "}
                   · {describeLocation(r.location)}
                   {r.heading ? ` · ${r.heading}` : ""}
                 </span>
               </span>
-              <span className="shrink-0 text-slate/80">similarity {r.similarity.toFixed(3)}</span>
+              <span className="shrink-0 text-slate">similarity {r.similarity.toFixed(3)}</span>
             </div>
             <p className="mt-2 whitespace-pre-line text-sm text-ink">{r.content}</p>
           </li>

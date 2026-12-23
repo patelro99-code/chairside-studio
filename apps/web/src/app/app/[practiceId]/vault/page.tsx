@@ -5,6 +5,7 @@ import { vaultLive } from "@/lib/vault";
 import { AddPatientForm, EnableForm, ShredForm } from "./forms";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Clinical vault · Arc" };
 
 export default async function VaultPage({ params }: { params: Promise<{ practiceId: string }> }) {
   const { practiceId } = await params;

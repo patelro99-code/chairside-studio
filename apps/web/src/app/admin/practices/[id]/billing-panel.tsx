@@ -80,7 +80,7 @@ export function BillingControls({ practiceId, facts, today, pro }: { practiceId:
         <input type="hidden" name="practiceId" value={practiceId} />
         <input type="hidden" name="action" value={pro ? "pro_off" : "pro_on"} />
         <span>
-          Studio Pro <span className="text-slate/80">· higher AI allowances</span>
+          Studio Pro <span className="text-slate">· higher AI allowances</span>
         </span>
         <button disabled={pending} className={`rounded-full px-3 py-1 text-xs font-medium ${pro ? "bg-ink text-surface" : "ring-1 ring-line"}`}>
           {pro ? "On · switch off" : "Grant"}

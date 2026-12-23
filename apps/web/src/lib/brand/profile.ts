@@ -8,10 +8,9 @@ export const STYLE_PRESETS = [
   { value: "custom", label: "Custom" },
 ] as const;
 
+/** Only fonts whose files are in apps/web/fonts, so what is chosen is what is drawn and printed. */
 export const FONT_CHOICES = [
-  "Inter", "Lato", "Open Sans", "Montserrat", "Poppins", "Nunito Sans", "Source Sans 3", "Work Sans", "DM Sans",
-  "Raleway", "Roboto", "Manrope", "Playfair Display", "Cormorant Garamond", "Lora", "Merriweather", "Libre Baskerville",
-  "Fraunces",
+  "Inter", "DM Sans", "Poppins", "Lora", "Cormorant Garamond",
 ] as const;
 
 export const SERIF_FONTS = new Set(["Playfair Display", "Cormorant Garamond", "Lora", "Merriweather", "Libre Baskerville", "Fraunces"]);

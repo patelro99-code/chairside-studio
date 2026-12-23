@@ -17,6 +17,7 @@ import {
   type ContentFormat,
 } from "@chairside/content";
 import { ITEM_COLUMNS, runCompliance, type ContentItemRow } from "@/lib/content/context";
+import { followPicture, markEdited, pictureAlt } from "@/lib/content/draft-text";
 import { draftBody, generateContent } from "@/lib/content/generate";
 import { createShortLink } from "@/lib/links";
 import { approvedCaption, approveItemAsMe, approveItemByAutopilot } from "@/lib/signoff";
@@ -207,6 +208,7 @@ export async function tweakItem(practiceId: string, itemId: string, prompt: stri
       practiceName: practice!.name,
       voice: (brand?.tone_of_voice ?? {}) as Record<string, unknown>,
       seed: `${itemId}:${Date.now()}`,
+      hasPhoto: media.length > 0,
       practiceId,
       userId,
     });
@@ -214,12 +216,14 @@ export async function tweakItem(practiceId: string, itemId: string, prompt: stri
     update.engine = fresh.engine;
     update.citations = fresh.citations;
   }
+  if (t.regenerate && item.format === "social_post") body = { ...body, altText: pictureAlt("social_post", body) };
+  else if (!t.regenerate) body = followPicture(item.format as ContentFormat, item.body, body);
   body.frames = body.frames.map((f, i) => ({ ...f, imageAssetId: media.length ? media[i % media.length] : null }));
 
   const compliance = await runCompliance({ ...item, body, media_asset_ids: media });
   await db
     .from("content_items")
-    .update({ ...update, body, media_asset_ids: media, compliance, compliance_passed: compliance.passed, status: "draft", approved_at: null, approved_by: null })
+    .update({ ...update, body: t.regenerate ? body : markEdited(item.body, body, userId), media_asset_ids: media, compliance, compliance_passed: compliance.passed, status: "draft", approved_at: null, approved_by: null })
     .eq("id", itemId);
   return `Done: ${t.understood.join(", ")}.`;
 }

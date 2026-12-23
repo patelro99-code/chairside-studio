@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { CONSENT_CHANNEL_LABEL, CONSENT_CHANNELS, type ConsentChannel } from "@chairside/content/consent";
+import { signedOnProblem, ukToday as today } from "@/lib/consent-date";
 import { confirmCaseConsent, declineCase } from "./actions";
 
-const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
 
 /** SHA-256 of the consent scan, computed in the browser: the document itself is never uploaded. */
 async function fingerprint(file: File): Promise<string> {
@@ -12,11 +12,11 @@ async function fingerprint(file: File): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function ConsentForm({ onSubmit, onCancel, pending }: { onSubmit: (f: { channels: ConsentChannel[]; fullFace: boolean; photosCheckedNoFullFace: boolean; signedOn: string; expiresOn: string | null; documentSha256: string | null }) => void; onCancel: () => void; pending: boolean }) {
+export function ConsentForm({ onSubmit, onCancel, pending }: { onSubmit: (f: { channels: ConsentChannel[]; fullFace: boolean; photosCheckedNoFullFace: boolean; signedOn: string; expiresOn: string | null; documentSha256: string | null }) => void; onCancel: () => void; pending: boolean }) {
   const [channels, setChannels] = useState<ConsentChannel[]>([]);
   const [fullFace, setFullFace] = useState(false);
   const [checked, setChecked] = useState(false);
-  const [signedOn, setSignedOn] = useState(today());
+  const [signedOn, setSignedOn] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
   const [doc, setDoc] = useState<{ name: string; hash: string } | null>(null);
   const toggle = (c: ConsentChannel) => setChannels((cs) => (cs.includes(c) ? cs.filter((x) => x !== c) : [...cs, c]));
@@ -46,7 +46,7 @@ function ConsentForm({ onSubmit, onCancel, pending }: { onSubmit: (f: { channels
       <div className="flex flex-wrap gap-4 text-xs text-slate">
         <label className="flex items-center gap-2">
           Signed on
-          <input type="date" value={signedOn} max={today()} onChange={(e) => setSignedOn(e.target.value)} className="rounded-lg border border-line bg-enamel px-2 py-1" />
+          <input type="date" required value={signedOn} max={today()} onChange={(e) => setSignedOn(e.target.value)} className="rounded-lg border border-line bg-enamel px-2 py-1" />
         </label>
         <label className="flex items-center gap-2">
           Expires (optional)
@@ -71,7 +71,7 @@ function ConsentForm({ onSubmit, onCancel, pending }: { onSubmit: (f: { channels
       </p>
       <div className="flex gap-2">
         <button
-          disabled={pending}
+          disabled={pending || Boolean(signedOnProblem(signedOn))}
           onClick={() => onSubmit({ channels, fullFace, photosCheckedNoFullFace: checked, signedOn, expiresOn: expiresOn || null, documentSha256: doc?.hash ?? null })}
           className="h-9 rounded-full bg-ink px-4 text-xs font-medium text-surface disabled:opacity-50"
         >
@@ -80,6 +80,7 @@ function ConsentForm({ onSubmit, onCancel, pending }: { onSubmit: (f: { channels
         <button onClick={onCancel} className="h-9 rounded-full px-3 text-xs text-slate/80 hover:bg-parchment">
           Cancel
         </button>
+        {signedOnProblem(signedOn) && <span className="self-center text-xs text-slate">{signedOnProblem(signedOn)}</span>}
       </div>
     </div>
   );

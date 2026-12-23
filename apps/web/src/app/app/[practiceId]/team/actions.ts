@@ -18,7 +18,7 @@ const inviteSchema = z.object({
 export async function inviteMember(practiceId: string, _prev: TeamActionState, formData: FormData): Promise<TeamActionState> {
   const { practice, userId } = await requirePracticeRole(practiceId, ["owner"]);
   const parsed = inviteSchema.safeParse({ email: formData.get("email"), role: formData.get("role") });
-  if (!parsed.success) return { ok: false, message: "Enter a valid email and role." };
+  if (!parsed.success) return { ok: false, message: "Enter a valid email and choose a role." };
   const me = await getSessionUser();
   try {
     const r = await createInvitation({

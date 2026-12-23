@@ -38,7 +38,7 @@ function Toggle({ checked, disabled, onChange, label }: { checked: boolean; disa
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="border-t border-line py-5 first:border-t-0">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate/70">{title}</h3>
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate">{title}</h3>
       <div className="mt-3 space-y-3">{children}</div>
     </section>
   );
@@ -85,7 +85,7 @@ export function SettingsDrawer({ s }: { s: DrawerState }) {
           <aside className="relative h-full w-full max-w-sm overflow-y-auto bg-enamel px-6 pb-10 pt-5 shadow-2xl">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">Settings</h2>
-              <button onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full text-slate/80 hover:bg-parchment" aria-label="Close">
+              <button onClick={() => setOpen(false)} className="grid h-8 w-8 place-items-center rounded-full text-slate hover:bg-parchment" aria-label="Close">
                 ✕
               </button>
             </div>
@@ -104,14 +104,14 @@ export function SettingsDrawer({ s }: { s: DrawerState }) {
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <p className="text-sm font-medium">Weekly content pack</p>
-                  <p className="text-xs text-slate/80">Posts, a story and a TV slide every Monday.</p>
+                  <p className="text-xs text-slate">Posts, a story and a TV slide every Monday.</p>
                 </div>
                 <Toggle label="Weekly content pack" checked={s.autopilotWeekly} disabled={!s.isOwner || pending} onChange={(v) => run(() => setAutopilot(s.practiceId, { weekly: v }))} />
               </div>
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <p className="text-sm font-medium">Post automatically</p>
-                  <p className="text-xs text-slate/80">Only plain content with no photos of your own, no clinical claims, no offers and no legal notice. A named person approves the rest.</p>
+                  <p className="text-xs text-slate">Only plain content with no photos of your own, no clinical claims, no offers and no legal notice. A named person approves the rest.</p>
                 </div>
                 <Toggle label="Post automatically" checked={s.autopilotMode === "full"} disabled={!s.isOwner || pending} onChange={(v) => run(() => setAutopilot(s.practiceId, { mode: v ? "full" : "one_tap" }))} />
               </div>
@@ -137,7 +137,7 @@ export function SettingsDrawer({ s }: { s: DrawerState }) {
                   <li key={c.provider} className="flex items-center justify-between px-3 py-2.5 text-sm">
                     <span>
                       {c.label}
-                      {!c.live && <span className="ml-1.5 text-[10px] uppercase text-slate/70">sandbox</span>}
+                      {!c.live && <span className="ml-1.5 text-[10px] uppercase text-slate">sandbox</span>}
                     </span>
                     {c.connected ? (
                       s.isClinical && (
@@ -173,7 +173,7 @@ export function SettingsDrawer({ s }: { s: DrawerState }) {
               <div className="flex items-center justify-between rounded-2xl p-3 ring-1 ring-line">
                 <div>
                   <p className="text-sm font-medium">Canva &amp; Adobe Express</p>
-                  <p className="text-xs text-slate/80">Open any design in a full editor and bring it back.</p>
+                  <p className="text-xs text-slate">Open any design in a full editor and bring it back.</p>
                 </div>
                 {s.pro ? <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">Included</span> : <span className="rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 px-2.5 py-1 text-[11px] font-semibold text-surface">Studio Pro</span>}
               </div>

@@ -79,7 +79,7 @@ export default async function KnowledgePage() {
           <tbody>
             {docs.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-slate/80">
+                <td colSpan={5} className="px-4 py-6 text-center text-slate">
                   Nothing uploaded yet.
                 </td>
               </tr>
@@ -88,7 +88,7 @@ export default async function KnowledgePage() {
               <tr key={d.id} className="border-t border-line align-top">
                 <td className="px-4 py-3">
                   <div className="font-medium">{d.title}</div>
-                  <div className="text-xs text-slate/80">
+                  <div className="text-xs text-slate">
                     {d.original_filename} · {(d.byte_size / 1024 / 1024).toFixed(1)} MB
                     {d.page_count ? ` · ${d.page_count} ${d.source_type === "pptx" ? "slides" : "pages"}` : ""}
                     {d.embedding_model ? ` · ${d.embedding_model}` : ""}

@@ -4,6 +4,7 @@ import { finishOnboarding } from "../brand/actions";
 import { DetailsForm, ImportForm } from "./forms";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Set up your practice · Arc" };
 
 export default async function OnboardingPage({ params }: { params: Promise<{ practiceId: string }> }) {
   const { practiceId } = await params;

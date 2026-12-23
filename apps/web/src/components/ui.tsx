@@ -66,7 +66,7 @@ export function Badge({ tone = "neutral", children, dot = true }: { tone?: Tone;
 /** The smile-arc mark, in navy and gold. */
 export function ArcMark({ className = "h-8 w-8" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" aria-hidden className={className}>
+    <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden className={className}>
       <circle cx="16" cy="16" r="15.25" fill="none" stroke="var(--color-accent)" strokeWidth="1" />
       <path d="M8.5 13.5c4.6 6.8 10.4 6.8 15 0" fill="none" stroke="var(--color-ink)" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
@@ -76,10 +76,10 @@ export function ArcMark({ className = "h-8 w-8" }: { className?: string }) {
 /** Wordmark, set like drpatel.dentist: serif name over a small gold descriptor. */
 export function Logo({ href = "/", subtitle }: { href?: string; subtitle?: string }) {
   return (
-    <Link href={href} className="flex items-center gap-3">
-      <ArcMark />
-      <span className="leading-none">
-        <span className="font-display block text-[22px] font-normal leading-none">{subtitle ?? "Arc"}</span>
+    <Link href={href} className="flex min-w-0 items-center gap-3">
+      <ArcMark className="h-8 w-8 shrink-0" />
+      <span className="min-w-0 leading-none">
+        <span className="font-display block break-words text-[22px] font-normal leading-none">{subtitle ?? "Arc"}</span>
         <span className="mt-1.5 block text-[10px] font-semibold uppercase tracking-[0.2em] text-gold-deep">{subtitle ? "Arc studio" : "Clinical marketing studio"}</span>
       </span>
     </Link>
