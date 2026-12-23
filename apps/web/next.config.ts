@@ -31,6 +31,8 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
       },
+      // Arc shows a leaflet or newsletter inside its own page. Only Arc may: other sites still can't frame it.
+      { source: "/app/:practiceId/content/:itemId/download/:kind", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] },
     ];
   },
 };
