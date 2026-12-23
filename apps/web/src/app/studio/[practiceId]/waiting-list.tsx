@@ -40,8 +40,11 @@ export function WaitingList({ practiceId, designs, more, canDismiss }: { practic
                 <span className="block text-xs text-slate">{d.format}</span>
               </span>
               <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${TONE[d.flag]}`}>{d.status}</span>
+              <Link href={`/app/${practiceId}/content/${d.id}`} aria-label={`Review ${d.title}, ${d.format}`} className="inline-flex min-h-11 items-center rounded-full bg-ink px-5 font-semibold text-surface hover:bg-ink/90">
+                Review
+              </Link>
               {canDismiss && (
-                <button type="button" disabled={pending} aria-label={`Dismiss ${d.title}, ${d.format}`} onClick={() => start(async () => { await dismissAsset(practiceId, d.id); setGone({ id: d.id, title: d.title }); })} className="min-h-11 px-2 text-slate underline underline-offset-4 hover:text-ink">
+                <button type="button" disabled={pending} aria-label={`Dismiss ${d.title}, ${d.format}`} onClick={() => start(async () => { await dismissAsset(practiceId, d.id); setGone({ id: d.id, title: d.title }); })} className="ml-2 min-h-11 px-2 text-xs text-slate underline underline-offset-4 hover:text-ink">
                   Dismiss
                 </button>
               )}

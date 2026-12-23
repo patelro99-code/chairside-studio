@@ -8,7 +8,7 @@ import type { ResolvedTheme } from "./theme";
  * (sharp) and the browser draw frames for video export with the same layout.
  */
 
-import { aestheticFor, escapeXml, renderDesignSvg, wrap, type Watermark } from "./design";
+import { aestheticFor, escapeXml, renderDesignSvg, sharedHeadline, wrap, type SharedHeadline, type Watermark } from "./design";
 import type { Aesthetic } from "./orchestrator";
 
 export { escapeXml, wrap };
@@ -29,6 +29,7 @@ export interface RenderOptions {
   index?: number;
   total?: number;
   watermark?: Watermark | null;
+  headline?: SharedHeadline | null;
 }
 
 /** One frame of any visual format, in the asset's aesthetic (defaults from the Brand Kit style). */
@@ -37,6 +38,18 @@ export function renderFrameSvg(frame: Frame, o: RenderOptions): string {
     ...o,
     aesthetic: o.aesthetic ?? aestheticFor(o.theme.style_preset),
   });
+}
+
+/** Every frame of one piece, with the headline the same size and in the same place on each. */
+export function renderFrameSet(frames: Frame[], options: (i: number) => RenderOptions): string[] {
+  const all = frames.map((frame, i) => ({ frame, o: options(i) }));
+  if (!all.length) return [];
+  const { format, aesthetic, theme } = all[0].o;
+  const headline = sharedHeadline(
+    all.map(({ frame, o }) => ({ frame, hasImage: Boolean(o.imageHref), hasQr: Boolean(o.qrSvgInner), hasLogo: Boolean(o.logoHref) })),
+    { format, aesthetic: aesthetic ?? aestheticFor(theme.style_preset) },
+  );
+  return all.map(({ frame, o }) => renderFrameSvg(frame, { ...o, headline }));
 }
 
 /** Frames to render for a format (posts become one frame from the hook). */

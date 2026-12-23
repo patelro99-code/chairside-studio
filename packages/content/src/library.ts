@@ -33,8 +33,8 @@ interface Angle {
   hooks: Array<{ text: string; section: string }>;
   /** The first fact is always used; the rest vary. */
   facts: Fact[];
-  /** Finishes the contact line for this subject, when it differs from the category's. */
-  reason?: string;
+  /** Finishes "Ask at reception … " on the waiting-room screen. Public pieces always use the category's reason, so anyone is invited to ask. */
+  screenReason?: string;
 }
 
 interface CategoryCopy {
@@ -43,6 +43,8 @@ interface CategoryCopy {
   /** Finishes "Call us on … ". */
   reason: string;
   hashtags: string[];
+  /** Who it suits, or the other options, longest first. Every caption about this treatment keeps one. Missing for everyday prevention. */
+  suits?: string[];
   angles: Angle[];
   /** In reading order: what it is, is it for me, how long, risks, looking after it. */
   sections: Array<{ heading: string; body: string; leafletOnly?: true }>;
@@ -102,6 +104,7 @@ export const LIBRARY: Record<Category, CategoryCopy> = {
     keywords: /\b(implant|osseo|abutment|missing tooth|missing teeth|denture|crown on implant)\w*/i,
     reason: "to ask about dental implants",
     hashtags: ["#dentalimplants", "#missingtooth", "#implantcare"],
+    suits: [F.implantOptions.text],
     angles: [
       {
         headlines: ["Replacing a missing tooth, step by step", "Is an implant right for you?"],
@@ -114,7 +117,7 @@ export const LIBRARY: Record<Category, CategoryCopy> = {
         headlines: ["Life with a dental implant", "Caring for your new implant"],
         hooks: [{ text: "Implants need daily care too.", section: "Looking after it" }],
         facts: [F.implantBrush, F.implantReview, F.implantGums, F.implantRaise],
-        reason: "if you have a question about your implant",
+        screenReason: "if you have a question about your implant",
       },
     ],
     sections: [
@@ -130,6 +133,7 @@ export const LIBRARY: Record<Category, CategoryCopy> = {
     keywords: /\b(bonding|composite|edge bonding|chipped|chip|veneer)\w*/i,
     reason: "to ask about composite bonding",
     hashtags: ["#compositebonding", "#smiledesign", "#cosmeticdentistry"],
+    suits: ["We'll explain all your options before you decide."],
     angles: [
       {
         headlines: ["Composite bonding explained", "Small changes, carefully planned", "Bonding: what to expect"],
@@ -155,6 +159,7 @@ export const LIBRARY: Record<Category, CategoryCopy> = {
     keywords: /\b(whiten|whitening|bleach|stain|shade)\w*/i,
     reason: "to ask about teeth whitening",
     hashtags: ["#teethwhitening", "#brightersmile", "#safewhitening"],
+    suits: [F.whiteCheck.text],
     angles: [
       {
         headlines: ["Professional whitening, explained", "Brighter teeth, safely", "Whitening: your questions answered"],
@@ -179,6 +184,7 @@ export const LIBRARY: Record<Category, CategoryCopy> = {
     keywords: /\b(hygien|gum|periodont|scale|plaque|bleeding|calculus|tartar|interdental)\w*/i,
     reason: "to ask about a hygiene visit",
     hashtags: ["#gumhealth", "#dentalhygiene", "#healthygums"],
+    suits: [F.visitOften.text],
     angles: [
       {
         headlines: ["Healthy gums, healthy smile"],
@@ -215,6 +221,7 @@ export const LIBRARY: Record<Category, CategoryCopy> = {
     keywords: /\b(ortho|aligner|brace|invisalign|retainer|crowding|straighten)\w*/i,
     reason: "to ask about straightening your teeth",
     hashtags: ["#orthodontics", "#clearaligners", "#straightteeth"],
+    suits: ["The right choice depends on how your teeth sit, your goals and how you live day to day.", F.orthoLength.text],
     angles: [
       {
         headlines: ["Straighter teeth: your options", "Aligners and braces explained"],
@@ -334,6 +341,25 @@ function shuffled<T>(arr: T[], r: () => number): T[] {
   return a;
 }
 
+/** Requests for the treatment as a whole: the first subject in each category. */
+const OVERVIEW = /\b(what to expect|what happens|what(['’]?s| is| are) (it |they )?(involved|like)|what (it|they) involves?|how (it|they) works?|how does|step by step|explained|right for|suit(s|ed|able|ability)?|options?|alternatives?|replac\w*)\b/i;
+
+const FILLER = new Set("a an and are be can dental do for from how i in is it my of on or our teeth that the their they to tooth us we when with you your".split(" "));
+const distinctive = (text: string, category: Category) =>
+  text.toLowerCase().replace(new RegExp(LIBRARY[category].keywords.source, "gi"), " ").match(/[a-z]+/g)?.filter((w) => w.length > 1 && !FILLER.has(w)) ?? [];
+
+/** The library headline a request is really asking for: every telling word of the headline (two or more) is in the request. The fullest match wins. */
+function headlineAsked(topic: string, category: Category): { angle: Angle; headline: string } | null {
+  const said = new Set(distinctive(topic, category));
+  let best: { angle: Angle; headline: string; score: number } | null = null;
+  for (const angle of LIBRARY[category].angles)
+    for (const headline of angle.headlines) {
+      const w = distinctive(headline, category);
+      if (w.length > 1 && w.every((x) => said.has(x)) && w.length > (best?.score ?? 0)) best = { angle, headline, score: w.length };
+    }
+  return best;
+}
+
 export interface LibraryRequest {
   format: ContentFormat;
   category: Category;
@@ -352,11 +378,15 @@ export function libraryDraft(p: LibraryRequest): ContentBody {
   const r = rng(`${p.category}|${p.format}|${p.seed}`);
   const spec = FORMATS[p.format];
   const long = isDocumentFormat(p.format);
-  const asked = p.topic ? c.angles.find((a) => a.match?.test(p.topic!)) : undefined;
+  // A named subject first, then a headline that says the same thing, then the treatment as a whole. Only then at random.
+  const topic = p.topic ?? "";
+  const headline = headlineAsked(topic, p.category);
+  const asked = c.angles.find((a) => a.match?.test(topic)) ?? headline?.angle ?? (OVERVIEW.test(topic) ? c.angles[0] : undefined);
   const angle = asked ?? pick(c.angles.filter((a) => !(long && a.short)), r);
-  const title = pick(angle.headlines, r);
+  const drawn = pick(angle.headlines, r);
+  const title = headline?.angle === angle ? headline.headline : drawn;
   const { text: hook, section: answer } = pick(angle.hooks, r);
-  const ctaText = p.callToAction ?? contactLine({ format: p.format, phone: p.phone, reason: angle.reason ?? c.reason });
+  const ctaText = p.callToAction ?? contactLine({ format: p.format, phone: p.phone, reason: (p.format === "tv_video" && angle.screenReason) || c.reason });
 
   // The lead fact first, a risk or limit always kept, and the rest at random.
   const [lead, ...others] = angle.facts;
@@ -373,21 +403,42 @@ export function libraryDraft(p: LibraryRequest): ContentBody {
       : target === 1
         ? [{ heading: title, body: hook, seconds: 5 }]
         : [];
-  const said = choose(3);
-  const must = said.filter((f) => f.limit).map((f) => f.text);
+  const said = choose(3).filter((f) => !c.suits?.includes(f.text));
+  const caption = balancedCaption(spec.captionLimit, {
+    opening: hook,
+    // The chosen limit first, then any shorter one, for captions with little room.
+    limits: limit ? [limit, ...angle.facts.filter((f) => f.limit && f !== limit)].map((f) => f.text) : [],
+    suits: c.suits ?? [],
+    extra: said.filter((f) => !f.limit).map((f) => f.text),
+    closing: ctaText,
+  });
   const sections = long
     ? c.sections.filter((s) => p.format === "leaflet" || !s.leafletOnly)
     : c.sections.filter((s) => s.heading === answer);
   return {
     title,
     hook,
-    caption: captionWithin(spec.captionLimit, { opening: hook, must, extra: said.filter((f) => !f.limit).map((f) => f.text), closing: ctaText }),
+    caption,
     hashtags: [...c.hashtags, "#dentist", "#ukdentist"].slice(0, 6),
     altText: `Graphic from ${p.practiceName} titled "${title}" about ${c.label.toLowerCase()}.`,
     frames,
     sections: [...sections.map((s) => ({ heading: s.heading, body: s.body })), { heading: "Next step", body: ctaText }],
     callToAction: ctaText,
   };
+}
+
+/**
+ * A caption that keeps one limit and one line on who it suits. If both don't fit with the opening line, shorter
+ * ones are tried, and then the opening line goes (it is on the picture already).
+ */
+function balancedCaption(max: number, p: { opening: string; limits: string[]; suits: string[]; extra: string[]; closing: string }): string {
+  const pairs = (p.limits.length ? p.limits : [""]).flatMap((l) => (p.suits.length ? p.suits : [""]).map((s) => [l, s].filter(Boolean)));
+  for (const opening of [p.opening, ""])
+    for (const must of pairs) {
+      const caption = captionWithin(max, { opening, must, extra: p.extra, closing: p.closing });
+      if (must.every((m) => caption.includes(m)) && caption.endsWith(p.closing)) return caption;
+    }
+  return captionWithin(max, { opening: p.opening, must: pairs[0], extra: p.extra, closing: p.closing });
 }
 
 /** Every new implant leaflet carries the treatment page's risks, whoever or whatever wrote the rest of it. */

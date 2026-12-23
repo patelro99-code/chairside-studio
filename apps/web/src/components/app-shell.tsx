@@ -65,10 +65,10 @@ export async function AppShell({ practiceId, children, legacy = false }: { pract
           </div>
         </div>
       </header>
-      {/* Outside the sticky header, so it scrolls away and leaves room to read when zoomed in. */}
-      <nav aria-label="Studio" className="flex flex-wrap gap-x-1 border-b border-line px-2 py-1 text-sm sm:px-4 md:hidden">
+      {/* Outside the sticky header, so it scrolls away and leaves room to read when zoomed in. One row: it scrolls sideways if the text is large. */}
+      <nav aria-label="Studio" className="flex scroll-px-2 overflow-x-auto border-b border-line px-2 py-1 text-[0.8125rem] sm:px-4 md:hidden">
         {links.map(([label, href]) => (
-          <Link key={href} href={href} className="inline-flex min-h-11 items-center rounded-full px-3 text-slate hover:bg-parchment hover:text-ink">
+          <Link key={href} href={href} className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-2 text-slate hover:bg-parchment hover:text-ink">
             {label}
           </Link>
         ))}

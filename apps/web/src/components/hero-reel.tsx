@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { PhoneFrame } from "@/components/mockups";
+import { buttonClass } from "@/components/ui";
 import { reelClock, shouldPlay } from "@/lib/reel-clock";
 import { type Brand, drawShotsFrame, loadImage } from "@/lib/video/compose";
 import { autoShots, totalSeconds } from "@/lib/video/timeline";
@@ -81,15 +83,25 @@ export function HeroReel({ frames, practiceName, disclosure }: { frames: string[
   };
 
   return (
-    <div className="relative h-full w-full">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={frames[0]} alt="" width={540} height={960} className="absolute inset-0 h-full w-full object-contain" />
-      <canvas ref={ref} width={540} height={960} role="img" aria-label="An example Reel made by Arc for a fictional practice" className={`relative h-full w-full transition-opacity duration-700 ${ready ? "opacity-100" : "opacity-0"}`} />
-      {ready && (
-        <button type="button" onClick={toggle} aria-label={paused ? "Play the example Reel" : "Pause the example Reel"} className="absolute bottom-[16%] right-3 inline-flex min-h-11 items-center rounded-full bg-white px-4 text-sm font-semibold text-ink shadow">
-          {paused ? "Play" : "Pause"}
-        </button>
-      )}
-    </div>
+    <>
+      <div className="relative">
+        <div aria-hidden className="absolute -right-3 -top-3 h-full w-full rounded-[2.4rem] border border-accent/50" />
+        <PhoneFrame>
+          <div className="relative aspect-[9/16] bg-ink">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={frames[0]} alt="" width={540} height={960} className="absolute inset-0 h-full w-full object-contain" />
+            <canvas ref={ref} width={540} height={960} role="img" aria-label="An example Reel made by Arc for a fictional practice" className={`relative h-full w-full transition-opacity duration-700 ${ready ? "opacity-100" : "opacity-0"}`} />
+          </div>
+        </PhoneFrame>
+      </div>
+      {/* Under the phone, never over the Reel. The space is kept while it loads, so nothing jumps. */}
+      <div className="mt-4 flex min-h-8 justify-center">
+        {ready && (
+          <button type="button" onClick={toggle} aria-label={paused ? "Play the example Reel" : "Pause the example Reel"} className={buttonClass("secondary", "sm")}>
+            {paused ? "Play" : "Pause"}
+          </button>
+        )}
+      </div>
+    </>
   );
 }

@@ -1,12 +1,11 @@
 import { readFileSync } from "node:fs";
-import { emergencyBanner } from "@chairside/content";
+import { emergencyBanner, FORM_NOTICE } from "@chairside/content";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EnquiryForm, type EnquiryFormProps } from "@/app/t/[slug]/enquiry-form";
 import { PilotForm } from "@/app/pilot-form";
 import { PhoneText } from "@/components/phone-text";
 import { sendOrKeep } from "@/components/use-send";
-import { bannerLines } from "@/lib/banner-lines";
 import { reelClock, shouldPlay } from "@/lib/reel-clock";
 
 let count: number | null = 0;
@@ -74,6 +73,20 @@ describe("enquiry form", () => {
     expect(read("app/t/[slug]/enquiry-form.tsx")).not.toContain("text-[15px]");
   });
 
+  it("doesn't ask anyone to type how they feel, and still asks for no medical details", () => {
+    const html = renderToStaticMarkup(<EnquiryForm {...props} notice={FORM_NOTICE} />);
+    expect(html).toContain("Nervous about the dentist? You can tell us when we call.");
+    expect(html).not.toMatch(/please tell us/i);
+    expect(html).toMatch(/include medical details/);
+  });
+
+  it("consent words use the full width under the tick box at any text size", () => {
+    const label = renderToStaticMarkup(<EnquiryForm {...props} />).match(/<label[^>]*>(?=<input type="checkbox")[\s\S]*?<\/label>/)![0];
+    expect(label).not.toMatch(/class="[^"]*\bflex\b|overflow-wrap:anywhere/);
+    expect(label).toContain("float-left");
+    expect(label.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'")).toBe("I agree that Riverside Dental may contact me about this enquiry using the details above. They won't be used for marketing, and are deleted when no longer needed.");
+  });
+
   it("sends none of the content package to the patient's phone", () => {
     expect(read("app/t/[slug]/enquiry-form.tsx")).not.toMatch(/import (?!type)[^;]*"@chairside\/content/);
   });
@@ -85,13 +98,15 @@ describe("enquiry form", () => {
 });
 
 describe("emergency banner", () => {
-  it("puts each number on its own line without changing a word", () => {
+  it("runs on as one short paragraph, keeps every word, and links every number", () => {
     for (const phone of ["01234 567890", null]) {
       const text = emergencyBanner("St. Mary's Dental", phone);
-      const lines = bannerLines(text);
-      expect(lines).toHaveLength(3);
-      expect(lines.join(" ")).toBe(text);
+      const html = renderToStaticMarkup(<PhoneText inline>{text}</PhoneText>);
+      expect(html.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'")).toBe(text);
+      for (const n of [...(phone ? ["01234567890"] : []), "111", "999"]) expect(html).toContain(`href="tel:${n}"`);
+      expect(html).not.toMatch(/inline-flex|min-h-/);
     }
+    expect(read("app/t/[slug]/page.tsx")).toMatch(/<PhoneText inline>\{emergencyBanner\(/);
   });
 
   it("keeps the full stop with the number", () => {
@@ -127,6 +142,12 @@ describe("invitation form", () => {
 });
 
 describe("homepage Reel", () => {
+  it("has its Pause button under the phone, not over the Reel", () => {
+    const s = read("components/hero-reel.tsx");
+    expect(s.indexOf("<button")).toBeGreaterThan(s.indexOf("</PhoneFrame>"));
+    expect(s.slice(s.indexOf("<button"))).not.toMatch(/absolute/);
+    expect(s).toMatch(/<button[^>]*className=\{buttonClass\("secondary", "sm"\)\}/);
+  });
   it("moves only while on screen, in an open tab and not paused", () => {
     expect(shouldPlay({ paused: false, onScreen: true, tabVisible: true })).toBe(true);
     expect(shouldPlay({ paused: true, onScreen: true, tabVisible: true })).toBe(false);
@@ -164,7 +185,9 @@ describe("finding your way", () => {
   });
   it("shows the main menu on phones too, from the same list of links", () => {
     const shell = read("components/app-shell.tsx");
-    expect(shell).toMatch(/<nav aria-label="Studio" className="flex flex-wrap[^"]*md:hidden"/);
+    expect(shell).toMatch(/<nav aria-label="Studio" className="flex [^"]*overflow-x-auto[^"]*md:hidden"/);
+    // One row on a phone: it scrolls if it must, and never leaves one link alone on a second row.
+    expect(shell).not.toMatch(/<nav[^>]*flex-wrap/);
     expect(shell.match(/links\.map\(/g)).toHaveLength(2);
   });
 });

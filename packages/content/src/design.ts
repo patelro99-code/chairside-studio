@@ -74,6 +74,8 @@ export interface DesignOptions {
   qrSvgInner?: string | null;
   index?: number;
   total?: number;
+  /** Headline size and place shared by every frame of one story or loop. See sharedHeadline. */
+  headline?: SharedHeadline | null;
   /** Practice watermark. Always drawn in the border bands, never over the photo. */
   watermark?: Watermark | null;
 }
@@ -94,7 +96,17 @@ export const boxesOverlap = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a
 
 const isScreen = (f: ContentFormat) => f === "tv_video";
 
+/** What the frames of one story or loop have in common, so the headline doesn't change size or jump between them. */
+export interface SharedHeadline {
+  size: number;
+  /** First baseline, for frames whose words are placed on the page rather than under a photo. */
+  top: number;
+  /** The photo's share of the page. */
+  imgShare: number;
+}
+
 interface Layout {
+  imgShare: number;
   imgBox: Box;
   headingSize: number;
   bodySize: number;
@@ -112,7 +124,7 @@ interface Layout {
  * Finds the largest size at which every word fits. The photo gives up some room first, then the text shrinks to a
  * readable floor. Past the floor `tooLong` says what to shorten, and the words still aren't cut.
  */
-function fitText(frame: Frame, o: Pick<DesignOptions, "format" | "aesthetic"> & { hasImg: boolean; hasQr: boolean; hasLogo: boolean }): Layout {
+function fitText(frame: Frame, o: Pick<DesignOptions, "format" | "aesthetic"> & { hasImg: boolean; hasQr: boolean; hasLogo: boolean }, shared?: SharedHeadline | null): Layout {
   const spec = FORMATS[o.format];
   const W = spec.width || 1080;
   const H = spec.height || 1350;
@@ -131,14 +143,15 @@ function fitText(frame: Frame, o: Pick<DesignOptions, "format" | "aesthetic"> & 
   const bodyFloor = Math.min(1, (unit * (screen ? 0.041 : 0.026)) / bodyBase);
 
   // imgShare: the photo's share of the height (portrait) or of the width (landscape).
-  const at = (imgShare: number, headScale: number, bodyScale: number) => {
+  const at = (share: number, headScale: number, bodyScale: number) => {
+    const imgShare = Math.min(share, shared?.imgShare ?? share);
     const split = Math.round(W * (1 - imgShare));
     const textW = landscape ? (hasImg ? split - pad * 2 : W - pad * 2 - (hasQr ? unit * 0.2 + pad : 0)) : W - pad * 2;
     const logoRoom = landscape && o.hasLogo ? Math.round(unit * 0.09) : 0;
     const imgBox = landscape
       ? { x: split, y: pad + logoRoom, w: W - split - pad, h: H - footerH - pad * 2 - logoRoom }
       : { x: pad, y: pad + Math.round(unit * 0.09), w: W - pad * 2, h: Math.round((H - footerH) * imgShare) };
-    const headingSize = headBase * headScale;
+    const headingSize = Math.min(headBase * headScale, shared?.size ?? Infinity);
     const bodySize = bodyBase * bodyScale;
     const spacing = lux ? 1 : 0;
     const headLines = wrapBy(frame.heading, (l) => lineWidth(l, true) * headingSize + l.length * spacing <= textW);
@@ -148,11 +161,11 @@ function fitText(frame: Frame, o: Pick<DesignOptions, "format" | "aesthetic"> & 
     const areaTop = pad + unit * 0.08 + kickerGap;
     const bottom = hasQr && (!landscape || hasImg) ? qrTop - unit * 0.02 : landscape && !hasImg && !hasQr && !lux ? H - footerH - pad - unit * 0.08 : H - footerH - pad * 0.95;
     const blockH = headingSize + below;
-    const top = hasImg && !landscape ? imgBox.y + imgBox.h + Math.round(unit * 0.09) : areaTop + headingSize + Math.max(0, (bottom - areaTop - blockH) / 2);
+    const top = hasImg && !landscape ? imgBox.y + imgBox.h + Math.round(unit * 0.09) : Math.min(areaTop + headingSize + Math.max(0, (bottom - areaTop - blockH) / 2), shared?.top ?? Infinity);
     const wordFits = (s: string, size: number, bold: boolean) => wrapWords(s).every((w) => lineWidth(w, bold) * size <= textW);
     const headOk = headLines.length <= 4 && wordFits(frame.heading, headingSize, true) && top + headLines.length * headingSize * 1.12 <= bottom;
     const ok = headOk && wordFits(frame.body, bodySize, false) && top + below <= bottom;
-    return { imgBox, headingSize, bodySize, headLines, bodyLines, top, bottom, textW, headOk, ok };
+    return { imgShare, imgBox, headingSize, bodySize, headLines, bodyLines, top, bottom, textW, headOk, ok };
   };
 
   const steps: Array<[number, number, number]> = [];
@@ -171,6 +184,19 @@ function fitText(frame: Frame, o: Pick<DesignOptions, "format" | "aesthetic"> & 
   let l = floor;
   for (let s = 0.95; !l.ok && s > 0.1; s *= 0.95) l = at(least, 0.6 * s, bodyFloor * s);
   return { ...l, tooLong };
+}
+
+/** The size, height and photo share that suit the longest frame, for all of them to use. Frames too long to approve are left out. */
+export function sharedHeadline(frames: Array<{ frame: Frame; hasImage: boolean; hasQr?: boolean; hasLogo?: boolean }>, o: { format: ContentFormat; aesthetic: Aesthetic }): SharedHeadline | null {
+  const fit = (f: (typeof frames)[number], s?: SharedHeadline) => fitText(f.frame, { ...o, hasImg: f.hasImage, hasQr: Boolean(f.hasQr), hasLogo: Boolean(f.hasLogo) }, s);
+  const usable = frames.filter((f) => !fit(f).tooLong.length);
+  if (usable.length < 2) return null;
+  const own = usable.map((f) => fit(f));
+  const imgShare = Math.min(1, ...own.filter((_, i) => usable[i].hasImage).map((l) => l.imgShare));
+  const size = Math.min(...own.map((l) => l.headingSize));
+  const portrait = FORMATS[o.format].height >= FORMATS[o.format].width;
+  const placed = usable.filter((f) => !(portrait && f.hasImage)).map((f) => fit(f, { size, imgShare, top: Infinity }).top);
+  return { size, imgShare, top: Math.min(...placed) };
 }
 
 /** What has to be shortened before this frame can be approved. Empty when it all fits at a readable size. */
@@ -213,7 +239,7 @@ export function renderDesignSvg(frame: Frame, o: DesignOptions): string {
 
   const hasImg = Boolean(o.imageHref);
   const split = hasImg && Boolean(o.afterImageHref);
-  const { imgBox, headingSize, bodySize, headLines, bodyLines, top } = fitText(frame, { format: o.format, aesthetic: a, hasImg, hasQr: Boolean(o.qrSvgInner), hasLogo: Boolean(o.logoHref) });
+  const { imgBox, headingSize, bodySize, headLines, bodyLines, top } = fitText(frame, { format: o.format, aesthetic: a, hasImg, hasQr: Boolean(o.qrSvgInner), hasLogo: Boolean(o.logoHref) }, o.headline);
   const textX = pad;
   const anchor = a === "luxury_minimalist" && !landscape ? "middle" : "start";
   const kickerGap = unit * 0.075;

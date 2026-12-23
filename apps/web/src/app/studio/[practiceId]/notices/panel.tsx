@@ -61,7 +61,7 @@ export function NoticePanel({ practiceId, subject, view, isOwner, editHref }: { 
     });
 
   return (
-    <section id="notice" className={`rounded-2xl border p-5 text-sm text-ink ${t.box}`} aria-label="Legal notice">
+    <section id="notice" className={`scroll-mt-24 rounded-2xl border p-5 text-sm text-ink ${t.box}`} aria-label="Legal notice">
       <h2 className="flex items-center gap-2 text-base font-semibold">
         <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${t.dot}`} />
         {view.passed ? t.title : "This can't be used as it is"}

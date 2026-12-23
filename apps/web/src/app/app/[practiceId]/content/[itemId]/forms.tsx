@@ -119,6 +119,7 @@ export function ContentEditor({
   useReportUnsaved(dirty || pending);
   const drawn = pictureTextField(format, b);
   const isVideo = format === "reel" || format === "tv_video";
+  const timed = isVideo || format === "story";
   const setPictureText = (v: string) => drawn && set(drawn.list, b[drawn.list].map((x, j) => (j === drawn.index ? { ...x, body: v } : x)) as never);
   const set = <K extends keyof ContentBody>(k: K, v: ContentBody[K]) => setB((x) => ({ ...x, [k]: v }));
   const input = "w-full rounded-md border border-stone-300 px-2 py-1.5 text-sm";
@@ -149,7 +150,7 @@ export function ContentEditor({
               <legend className="text-sm font-medium">
                 {isVideo ? "Scene" : "Slide"} {i + 1} of {b.frames.length}
               </legend>
-              <div className={`grid gap-2 ${isVideo ? "sm:grid-cols-[1fr_2fr_90px]" : "sm:grid-cols-[1fr_2fr]"}`}>
+              <div className={`grid gap-2 ${timed ? "sm:grid-cols-[1fr_2fr_90px]" : "sm:grid-cols-[1fr_2fr]"}`}>
                 <label className="block text-xs text-slate">
                   Heading
                   <input value={f.heading} onChange={(e) => set("frames", b.frames.map((x, j) => (j === i ? { ...x, heading: e.target.value } : x)))} className={input} />
@@ -160,7 +161,7 @@ export function ContentEditor({
                     <GrowingText value={f.body} onChange={(v) => set("frames", b.frames.map((x, j) => (j === i ? { ...x, body: v } : x)))} className={input} />
                   </label>
                 )}
-                {isVideo && (
+                {timed && (
                   <label className="block text-xs text-slate">
                     Seconds on screen
                     <input type="number" min={2} max={15} value={f.seconds ?? 5} onChange={(e) => set("frames", b.frames.map((x, j) => (j === i ? { ...x, seconds: Number(e.target.value) } : x)))} className={input} />

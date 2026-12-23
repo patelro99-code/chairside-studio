@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { FORMATS, framesFor, isDocumentFormat, isEmailFormat, PLATFORMS, platformsFor, type ContentFormat } from "@chairside/content";
 import { ScheduleForm } from "../../schedule/schedule-form";
 import { ITEM_COLUMNS, type ContentItemRow } from "@/lib/content/context";
-import { editMark, frameWords } from "@/lib/content/draft-text";
+import { editMark } from "@/lib/content/draft-text";
 import { sourceNote, writtenBy } from "@/lib/content/sources";
 import { shortUrlFor } from "@/lib/links";
 import { loadNotice } from "@/lib/notices";
@@ -15,6 +15,7 @@ import { NoticePanel } from "@/app/studio/[practiceId]/notices/panel";
 import { createClient } from "@/lib/supabase/server";
 import { archiveContent, restoreContent } from "../actions";
 import { UnsavedEdits } from "../unsaved-edits";
+import { ReviewStrip } from "./review-strip";
 import { ApproveButton, ContentEditor, CopyCaption, LinkForm } from "./forms";
 import { VideoExport } from "./video-export";
 
@@ -66,6 +67,9 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
           {FORMATS[format].label}
           {item.paper_size ? ` · ${item.paper_size === "LETTER" ? "US Letter" : item.paper_size}` : ""} · {writtenBy(item.engine, Boolean(mark))} · {item.status}
         </p>
+        {!archived && (
+          <ReviewStrip notice={notice} approved={approved} canApprove={mayApprove} />
+        )}
         {approved && (
           <p className="mt-3 inline-block rounded bg-green-100 px-3 py-1 text-sm text-green-900">
             {approvedLine({ by: item.approved_by ? (people.get(item.approved_by) ?? null) : null, at: item.approved_at, via: item.approved_via })}
@@ -82,12 +86,12 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
       {visual && (
         <section>
           <h2 className="font-semibold">Preview</h2>
-          <div className={frames.length > 1 ? "mt-3 flex gap-6 overflow-x-auto pb-2" : "mt-3"}>
+          <div className={frames.length > 1 ? `mt-3 grid gap-x-4 gap-y-6 ${format === "tv_video" ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"}` : "mt-3"}>
             {frames.map((f, i) => (
-              <figure key={i} className={frames.length > 1 ? `${format === "tv_video" ? "w-[90%] sm:w-[560px]" : "w-[85%] sm:w-[400px]"} shrink-0` : "grid gap-6 lg:grid-cols-[minmax(0,640px)_1fr]"}>
+              <figure key={i} className={frames.length > 1 ? "min-w-0" : "grid gap-x-6 sm:grid-cols-[minmax(0,400px)_1fr]"}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`${dl(`frame-${i}.svg`, true)}&v=${v}`} alt={frameWords(f) || `Picture ${i + 1}`} className="w-full max-w-[640px] rounded-md border border-stone-200 bg-white" />
-                <figcaption className="mt-3 text-sm">
+                <img src={`${dl(`frame-${i}.svg`, true)}&v=${v}`} alt={frames.length > 1 ? `${item.topic}, ${video ? "scene" : "slide"} ${i + 1} of ${frames.length}` : `${item.topic}, the picture`} className={`w-full rounded-md border border-stone-200 bg-white ${frames.length === 1 && format === "story" ? "max-w-[320px]" : "max-w-[400px]"}`} />
+                <figcaption className="mt-3 min-w-0 text-sm [overflow-wrap:break-word]">
                   <span className="block text-xs text-slate">{frames.length > 1 ? `Words on ${video ? "scene" : "slide"} ${i + 1} of ${frames.length}` : "Words on the picture"}</span>
                   {f.heading && <span className="mt-1 block font-medium">{f.heading}</span>}
                   {f.body && <span className="mt-1 block whitespace-pre-line">{f.body}</span>}
@@ -163,8 +167,11 @@ export default async function ItemPage({ params }: { params: Promise<{ practiceI
       </section>
 
       {notice && <NoticePanel practiceId={practiceId} subject={{ itemId }} view={notice} isOwner={role === "owner"} editHref="#edit" />}
-      {!approved && !archived && mayApprove && <ApproveButton practiceId={practiceId} itemId={itemId} seen={notice?.fingerprint ?? ""} disabled={waiting} />}
-      {!approved && !archived && !mayApprove && <p className="text-sm text-slate">The owner or a clinician approves this.</p>}
+      {!approved && !archived && mayApprove && (
+        <div id="approve" className="scroll-mt-24">
+          <ApproveButton practiceId={practiceId} itemId={itemId} seen={notice?.fingerprint ?? ""} disabled={waiting} />
+        </div>
+      )}
 
       <section className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div id="edit">

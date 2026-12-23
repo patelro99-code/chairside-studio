@@ -4,7 +4,7 @@ import { join } from "node:path";
 // Point fontconfig at bundled fonts before sharp/librsvg initialises (Vercel has no system fonts).
 process.env.FONTCONFIG_PATH ??= join(process.cwd(), "fonts");
 import sharp from "sharp";
-import { framesFor, LIBRARY, qrPng, qrSvg, renderFrameSvg, renderLeafletPdf, renderNewsletterHtml, type ContentFormat } from "@chairside/content";
+import { framesFor, LIBRARY, qrPng, qrSvg, renderFrameSet, renderLeafletPdf, renderNewsletterHtml, type ContentFormat } from "@chairside/content";
 import { buildRenderContext, dataUrl, type ContentItemRow } from "./context";
 import { printFonts } from "./fonts";
 
@@ -34,23 +34,21 @@ export async function frameSvgs(item: ContentItemRow, shortUrl: string | null): 
   const split = !ctx.illustrative && ctx.images.length >= 2 && ["social_post", "carousel", "tv_video"].includes(format);
   const qr = format === "tv_video" && shortUrl ? await qrSvg(`${shortUrl}?q=1`, ctx.theme.color_primary) : null;
   const kicker = kickerFor(item);
-  return frames.map((f, i) =>
-    renderFrameSvg(f, {
-      format,
-      theme: ctx.theme,
-      aesthetic: item.aesthetic,
-      kicker: i === 0 ? kicker : null,
-      practiceName: ctx.practiceName,
-      disclosure: ctx.disclosure,
-      imageHref: split && i === 0 ? dataUrl(ctx.images[0]) : imageFor(i),
-      afterImageHref: split && i === 0 ? dataUrl(ctx.images[1]) : null,
-      qrSvgInner: qr && i === frames.length - 1 ? qr : null,
-      logoHref: ctx.logo ? dataUrl(ctx.logo) : null,
-      watermark: ctx.watermark,
-      index: i,
-      total: frames.length,
-    }),
-  );
+  return renderFrameSet(frames, (i) => ({
+    format,
+    theme: ctx.theme,
+    aesthetic: item.aesthetic,
+    kicker: i === 0 ? kicker : null,
+    practiceName: ctx.practiceName,
+    disclosure: ctx.disclosure,
+    imageHref: split && i === 0 ? dataUrl(ctx.images[0]) : imageFor(i),
+    afterImageHref: split && i === 0 ? dataUrl(ctx.images[1]) : null,
+    qrSvgInner: qr && i === frames.length - 1 ? qr : null,
+    logoHref: ctx.logo ? dataUrl(ctx.logo) : null,
+    watermark: ctx.watermark,
+    index: i,
+    total: frames.length,
+  }));
 }
 
 export async function framePng(svg: string): Promise<Buffer> {

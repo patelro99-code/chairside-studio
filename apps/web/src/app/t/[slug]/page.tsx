@@ -5,7 +5,6 @@ import { CONTACT_WINDOWS, emergencyBanner, FORM_NOTICE, readableOn, telHref, TRE
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PhoneText } from "@/components/phone-text";
 import { SkipLink } from "@/components/skip-link";
-import { bannerLines } from "@/lib/banner-lines";
 import { EnquiryForm } from "./enquiry-form";
 
 export const dynamic = "force-dynamic";
@@ -44,19 +43,15 @@ export default async function TreatmentPage({ params, searchParams }: { params: 
     <div className="min-h-screen bg-surface text-ink">
       <SkipLink />
       <div className="h-1.5" style={{ backgroundColor: primary }} />
-      <div className="border-b border-line bg-warn-soft px-5 py-1 text-sm text-ink sm:text-center" role="note">
-        {bannerLines(emergencyBanner(practice.name, practice.public_phone as string | null)).map((line) => (
-          <p key={line}>
-            <PhoneText bigLinks>{line}</PhoneText>
-          </p>
-        ))}
-      </div>
-      <main id="main" tabIndex={-1} className="mx-auto max-w-3xl px-5 pb-24 pt-12 sm:px-8">
+      <p className="border-b border-line bg-warn-soft px-[min(1.25rem,5vw)] py-2 text-sm leading-6 text-ink sm:text-center" role="note">
+        <PhoneText inline>{emergencyBanner(practice.name, practice.public_phone as string | null)}</PhoneText>
+      </p>
+      <main id="main" tabIndex={-1} className="mx-auto max-w-3xl px-[min(1.25rem,5vw)] pb-24 pt-12 sm:px-8">
         <p className="text-sm font-medium text-slate">
           {practice.name}
           {nhs ? ` · ${nhs}` : ""}
         </p>
-        <h1 className="mt-3 font-display text-[2.6rem] font-light leading-[1.05] hyphens-auto [overflow-wrap:anywhere] sm:text-[3.4rem]">{c.headline}</h1>
+        <h1 className="mt-3 font-display text-[2.6rem] font-light leading-[1.05] [overflow-wrap:break-word] sm:text-[3.4rem]">{c.headline}</h1>
         <p className="mt-5 text-lg leading-relaxed text-slate"><PhoneText>{c.intro}</PhoneText></p>
         <div className="mt-6 flex flex-wrap gap-3">
           {practice.public_phone && (

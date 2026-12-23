@@ -115,15 +115,8 @@ export default async function Home() {
             </ul>
           </div>
           <figure className="relative mx-auto w-full max-w-[18.5rem]">
-            <div className="relative">
-              <div aria-hidden className="absolute -right-3 -top-3 h-full w-full rounded-[2.4rem] border border-accent/50" />
-              <PhoneFrame>
-                <div className="aspect-[9/16] bg-ink">
-                  <HeroReel frames={s.reel} practiceName={s.practice} disclosure={s.disclosure} />
-                </div>
-              </PhoneFrame>
-            </div>
-            <figcaption className="mt-6 text-center text-xs leading-relaxed text-slate">A Reel made in Arc, playing live. Fictional practice; illustrated smiles.</figcaption>
+            <HeroReel frames={s.reel} practiceName={s.practice} disclosure={s.disclosure} />
+            <figcaption className="mt-3 text-center text-xs leading-relaxed text-slate">A Reel made in Arc, playing live. Fictional practice; illustrated smiles.</figcaption>
           </figure>
         </div>
       </section>

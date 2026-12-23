@@ -153,8 +153,7 @@ describe("approval screen", () => {
       expect(outside.match(/<(textarea|select)|<input(?![^>]*type="hidden")/g)).toBeNull();
     }
     expect(editor("story", two)).toMatch(/Slide (<!-- -->)?2(<!-- -->)? of (<!-- -->)?2/);
-    expect(editor("story", two)).not.toMatch(/Seconds on screen/);
-    expect(editor("reel", two)).toMatch(/Seconds on screen/);
+    for (const f of ["story", "reel"] as const) expect(editor(f, two).match(/<label[^>]*>Seconds on screen<input type="number"/g), f).toHaveLength(2);
   });
   it("shows the words drawn on the picture, bound to the field that is drawn (AP2-11)", () => {
     for (const b of [body, two]) {

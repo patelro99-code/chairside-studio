@@ -63,7 +63,7 @@ export function EnquiryForm(p: EnquiryFormProps) {
     "aria-describedby": [errors[k] && `enquiry-${k}-error`, also].filter(Boolean).join(" ") || undefined,
   });
   return (
-    <form ref={form} action={formAction} onSubmit={onSubmit} className="rounded-2xl border border-line bg-white p-6 sm:p-8" noValidate>
+    <form ref={form} action={formAction} onSubmit={onSubmit} className="rounded-2xl border border-line bg-white p-[min(1.5rem,6vw)] sm:p-8" noValidate>
       <input type="hidden" name="form" value={p.formId} />
       <input type="hidden" name="page" value={p.page} />
       {p.via && <input type="hidden" name="via" value={p.via} />}
@@ -75,9 +75,9 @@ export function EnquiryForm(p: EnquiryFormProps) {
           <input name="q7x" tabIndex={-1} autoComplete="off" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other" />
         </label>
       </div>
-      <h2 className="font-display text-[clamp(1.5rem,8vw,1.875rem)] font-light leading-tight text-ink hyphens-auto [overflow-wrap:anywhere]">Ask about a consultation</h2>
+      <h2 className="font-display text-[clamp(1.5rem,8vw,1.875rem)] font-light leading-tight text-ink [overflow-wrap:break-word]">Ask about a consultation</h2>
       <p className="mt-2 text-sm text-slate">{p.notice}</p>
-      <p className="mt-2 text-sm text-slate">If you feel nervous about seeing a dentist, please tell us when we reply.</p>
+      <p className="mt-2 text-sm text-slate">Nervous about the dentist? You can tell us when we call.</p>
 
       <div className="mt-6 grid grid-cols-1 gap-5">
         <label className="block text-sm font-medium text-ink">
@@ -136,12 +136,10 @@ export function EnquiryForm(p: EnquiryFormProps) {
           </div>
         </fieldset>
         <div>
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-control p-3 text-sm sm:p-4 text-ink">
-            <input type="checkbox" name="consent" required defaultChecked={v?.consent} className="h-6 w-6 shrink-0 accent-ink" {...invalid("consent", "enquiry-consent-hint")} />
-            <span className="min-w-0 [overflow-wrap:anywhere]">
-              I agree that {p.practiceName} may contact me about this enquiry using the details above. They won&apos;t be used for marketing, and are deleted when no longer
-              needed.
-            </span>
+          {/* The words flow round the tick box and then use the full width, so large text never ends up in a thin column. */}
+          <label className="flow-root cursor-pointer rounded-xl border border-control p-[min(0.75rem,3vw)] text-sm leading-6 text-ink [overflow-wrap:break-word] sm:p-4">
+            <input type="checkbox" name="consent" required defaultChecked={v?.consent} className="float-left mr-3 h-6 w-6 accent-ink" {...invalid("consent", "enquiry-consent-hint")} />
+            I agree that {p.practiceName} may contact me about this enquiry using the details above. They won&apos;t be used for marketing, and are deleted when no longer needed.
           </label>
           <p id="enquiry-consent-hint" className="mt-1.5 text-xs text-slate">
             You need to tick this box to send the form.

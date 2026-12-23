@@ -121,6 +121,7 @@ export const PATIENT_APPEAL = [
   "Carousels and Reels follow: hook, the everyday problem, what the treatment involves in plain words, what to expect (time, comfort described honestly), a balanced line on suitability, risks or alternatives, then the invitation.",
   "Use \"you\", short sentences and concrete details. One idea per frame.",
   "Treatment angles, only where the sources support them: implants (eating, speaking, stability; alternatives such as bridges or dentures); clear aligners (discreet, fits around work, retainers afterwards); whitening (dentist-supervised and safer than shop kits; sensitivity can happen; fillings and crowns don't whiten); composite bonding (little or no drilling, can chip or stain, needs upkeep); veneers (change shape and colour; usually involve removing some enamel, so not reversible; alternatives exist).",
+  "A caption about a treatment always has one line on a risk or limit, and one on who it suits or the other options.",
   "End with a warm, specific invitation such as booking a consultation to see if it's right for them. Don't assume the reader is already a patient: never say \"next visit\" or \"next check-up\". Never urgency, countdowns, discounts or prizes. Never invent reviews, testimonials, results or numbers.",
 ].join("\n");
 
