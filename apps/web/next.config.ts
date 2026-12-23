@@ -1,4 +1,7 @@
 import type { NextConfig } from "next";
+import { assertPreviewIsNotLive } from "./preview-guard";
+
+assertPreviewIsNotLive(process.env);
 
 const nextConfig: NextConfig = {
   // The RAG package is TypeScript source inside the monorepo.
